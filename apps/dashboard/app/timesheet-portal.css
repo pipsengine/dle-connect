@@ -207,6 +207,13 @@
 .ts-portal .alsoNight{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;font-weight:800;color:#17233c;cursor:pointer}
 .ts-portal .alsoNight input{width:16px;height:16px;accent-color:#1769e0}
 .ts-portal .nightTag{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#1e3a8a;background:#dbe7ff;border-radius:999px;padding:3px 8px}
+.ts-portal .punchFact{white-space:nowrap;vertical-align:top;min-width:128px}
+.ts-portal .punchFact b{font-size:13px}
+.ts-portal .punchFact b span{color:#7a879d;font-weight:700}
+.ts-portal .punchFact small{color:#66758f}
+.ts-portal .punchFact .badge{display:inline-flex;margin:0 4px 4px 0}
+.ts-portal .punchStatus{white-space:normal}
+.ts-portal .punchStatus .badge{display:flex;width:fit-content;margin:0 0 4px}
 .ts-portal .bookingMatrix tr.nightBand td{background:#f4f7fb}
 .ts-portal .bookingMatrix tr.nightBand td:first-child{background:#e8eef8}
 .ts-portal .hourHead .link{display:inline-block;margin-top:2px;font-size:11px;font-weight:700}

@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import {
+  liveAttendanceRevision,
   readLiveClockingActivity,
+  readLivePunchWatermark,
   type LiveAttendanceRecord,
 } from '@/lib/biometric-live-attendance-store';
 import { getUiPermissions, resolveAccessContext } from '@/lib/hris-access';
@@ -79,6 +81,7 @@ type ClockingPayload = {
   };
   records: ClockingRecord[];
   insights: StructureInsight[];
+  revision: string;
 };
 
 const ok = <T,>(data: T) => NextResponse.json({ status: 'success', data });
@@ -136,7 +139,9 @@ const buildPayload = async (request: Request): Promise<ClockingPayload> => {
   const requestedDate = searchParams.get('date') || undefined;
   const access = resolveAccessContext(request);
   const uiPermissions = getUiPermissions(access);
-  const dailyAttendance = await readLiveClockingActivity(requestedDate);
+  const dailyAttendance = await readLiveClockingActivity(requestedDate, {
+    fresh: searchParams.get('fresh') === '1',
+  });
 
   const records: ClockingRecord[] = dailyAttendance.records.map((record) => {
     const mode = resolveClockingMode(record);
@@ -205,6 +210,12 @@ const buildPayload = async (request: Request): Promise<ClockingPayload> => {
 
   const lateRecords = records.filter((item) => item.minutesLate > 0);
   const totalPunches = records.reduce((sum, item) => sum + item.punchCount, 0);
+  const lastPunchTime = records.reduce<string | null>((latest, item) => {
+    const stamp = item.clockOutTime || item.clockInTime;
+    if (!stamp) return latest;
+    return !latest || stamp > latest ? stamp : latest;
+  }, null);
+  const revision = liveAttendanceRevision(dailyAttendance.attendanceDate, records.length, totalPunches, lastPunchTime);
 
   return {
     generatedAt: new Date().toISOString(),
@@ -238,11 +249,16 @@ const buildPayload = async (request: Request): Promise<ClockingPayload> => {
     },
     records,
     insights: buildInsights(records, totalPunches),
+    revision,
   };
 };
 
 export async function GET(request: Request) {
   try {
+    const { searchParams } = new URL(request.url);
+    if (searchParams.get('probe') === '1') {
+      return ok(await readLivePunchWatermark(searchParams.get('date') || undefined));
+    }
     return ok(await buildPayload(request));
   } catch (error) {
     console.error('Clock In / Clock Out API Error:', error);

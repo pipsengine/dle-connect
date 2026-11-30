@@ -199,7 +199,7 @@ const cachedLiveRead = async <T>(key: string, loader: () => Promise<T>): Promise
   return pending;
 };
 
-const getPool = () => {
+const createPool = () => {
   loadWorkspaceEnv();
   return mysql.createPool({
     host: process.env.BIOMETRIC_DB_HOST || '192.168.5.5',
@@ -211,6 +211,14 @@ const getPool = () => {
     connectionLimit: 4,
     connectTimeout: Number(process.env.BIOMETRIC_DB_CONNECT_TIMEOUT || 20000),
   });
+};
+
+const getPool = () => createPool();
+
+let sharedPool: mysql.Pool | null = null;
+const getSharedPool = () => {
+  if (!sharedPool) sharedPool = createPool();
+  return sharedPool;
 };
 
 const formatMysqlDate = (date = new Date()) =>
@@ -465,9 +473,11 @@ const readLiveClockingActivityRaw = async (requestedDate?: string): Promise<{ at
   }
 };
 
+const freshClockingReads = new Map<string, Promise<{ attendanceDate: string; records: LiveClockingActivityRecord[] }>>();
+
 export const readLiveClockingActivity = async (
   requestedDate?: string,
-  options?: { shiftKind?: 'Day' | 'Night' },
+  options?: { shiftKind?: 'Day' | 'Night'; fresh?: boolean },
 ): Promise<{ attendanceDate: string; records: LiveClockingActivityRecord[] }> => {
   const shiftKind = options?.shiftKind;
   if (shiftKind === 'Night') {
@@ -482,7 +492,112 @@ export const readLiveClockingActivity = async (
       () => readPairedShiftClockingActivityRaw(requestedDate, 'Day'),
     );
   }
-  return cachedLiveRead(`clocking-activity:${requestedDate || 'today'}`, () => readLiveClockingActivityRaw(requestedDate));
+  const cacheKey = `clocking-activity:${requestedDate || 'today'}`;
+  if (options?.fresh) {
+    const inflight = freshClockingReads.get(cacheKey);
+    if (inflight) return inflight;
+    const pending = readLiveClockingActivityRaw(requestedDate)
+      .then((value) => {
+        void storeLiveCache(cacheKey, value);
+        return value;
+      })
+      .finally(() => {
+        if (freshClockingReads.get(cacheKey) === pending) freshClockingReads.delete(cacheKey);
+      });
+    freshClockingReads.set(cacheKey, pending);
+    return pending;
+  }
+  return cachedLiveRead(cacheKey, () => readLiveClockingActivityRaw(requestedDate));
+};
+
+export type LivePunchWatermark = {
+  requestedDate: string;
+  attendanceDate: string;
+  people: number;
+  punches: number;
+  lastPunchTime: string | null;
+  revision: string;
+};
+
+export const liveAttendanceRevision = (
+  attendanceDate: string,
+  people: number,
+  punches: number,
+  lastPunchTime: string | null,
+) => `${attendanceDate}|${people}|${punches}|${lastPunchTime || ''}`;
+
+const toMysqlDate = (requestedDate?: string) => {
+  const target = requestedDate?.replace(/-/g, '') || formatMysqlDate();
+  if (!MYSQL_DATE_RE.test(target)) throw new Error('Attendance date must be in YYYY-MM-DD format.');
+  return target;
+};
+
+const queryPunchTotals = async (mysqlDate: string) => {
+  const pool = getSharedPool();
+  const [rows] = await pool.query<Array<RowDataPacket & { punches: number; people: number; lastTime: string | null }>>(
+    `SELECT COUNT(*) AS punches, COUNT(DISTINCT L_UID) AS people, MAX(C_Time) AS lastTime
+     FROM tenter WHERE C_Date = ?`,
+    [mysqlDate],
+  );
+  const row = rows[0];
+  return {
+    punches: Number(row?.punches || 0),
+    people: Number(row?.people || 0),
+    lastTime: row?.lastTime ? String(row.lastTime) : null,
+  };
+};
+
+const watermarkFromTotals = (
+  mysqlDate: string,
+  totals: { punches: number; people: number; lastTime: string | null },
+  requestedDate: string,
+): LivePunchWatermark => {
+  const attendanceDate = displayDate(mysqlDate);
+  const lastPunchTime = displayTime(totals.lastTime);
+  return {
+    requestedDate,
+    attendanceDate,
+    people: totals.people,
+    punches: totals.punches,
+    lastPunchTime,
+    revision: liveAttendanceRevision(attendanceDate, totals.people, totals.punches, lastPunchTime),
+  };
+};
+
+const readLivePunchWatermarkRaw = async (requestedDate?: string): Promise<LivePunchWatermark> => {
+  const target = toMysqlDate(requestedDate);
+  const requested = displayDate(target);
+  const exact = await queryPunchTotals(target);
+  if (exact.punches > 0) return watermarkFromTotals(target, exact, requested);
+  const fallback = await resolveLiveAttendanceDate(requestedDate);
+  if (fallback === target) return watermarkFromTotals(target, exact, requested);
+  return watermarkFromTotals(fallback, await queryPunchTotals(fallback), requested);
+};
+
+const PROBE_FRESH_MS = 800;
+const probeCache = new Map<string, { expiresAt: number; value?: LivePunchWatermark; pending?: Promise<LivePunchWatermark> }>();
+
+export const readLivePunchWatermark = async (
+  requestedDate?: string,
+  options?: { fresh?: boolean },
+): Promise<LivePunchWatermark> => {
+  const key = requestedDate || 'today';
+  const now = Date.now();
+  const cached = probeCache.get(key);
+  if (!options?.fresh && cached?.value && cached.expiresAt > now) return cached.value;
+  if (!options?.fresh && cached?.pending) return cached.pending;
+
+  const pending = readLivePunchWatermarkRaw(requestedDate)
+    .then((value) => {
+      probeCache.set(key, { value, expiresAt: Date.now() + PROBE_FRESH_MS });
+      return value;
+    })
+    .catch((error) => {
+      if (probeCache.get(key)?.pending === pending) probeCache.delete(key);
+      throw error;
+    });
+  probeCache.set(key, { expiresAt: 0, pending, value: cached?.value });
+  return pending;
 };
 
 const addMysqlDays = (mysqlDate: string, days: number) => {

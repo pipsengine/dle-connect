@@ -18,7 +18,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { PaymentRequestActionRow, PaymentRequestAttachment, PaymentRequestCommentRow, PaymentRequestRow } from '@/lib/finance-intelligence/payment-requests-service';
-import { formatPaymentProjectLabel } from '@/lib/finance-intelligence/payment-request-departments';
+import { paymentProjectDetailFields } from '@/lib/finance-intelligence/payment-request-departments';
 import {
   isExpenseNoPoPayment,
   supplierInvoiceCategoryLabel,
@@ -196,7 +196,10 @@ export default function PaymentApprovalDetailClient({ returnTo = '' }: { returnT
       // Apply transition payload immediately so a post-approve reload cannot blank the page.
       if (json.data?.request) {
         setDetail((prev) => ({
-          request: json.data.request as PaymentRequestRow,
+          request: {
+            ...(json.data.request as PaymentRequestRow),
+            projectName: (json.data.request as PaymentRequestRow).projectName || prev?.request.projectName,
+          },
           actions: (json.data.actions as PaymentRequestActionRow[]) || prev?.actions || [],
           comments: prev?.comments || [],
           viewer: {
@@ -282,7 +285,10 @@ export default function PaymentApprovalDetailClient({ returnTo = '' }: { returnT
       setReason('');
       if (json.data?.request) {
         setDetail((prev) => ({
-          request: json.data.request as PaymentRequestRow,
+          request: {
+            ...(json.data.request as PaymentRequestRow),
+            projectName: (json.data.request as PaymentRequestRow).projectName || prev?.request.projectName,
+          },
           actions: (json.data.actions as PaymentRequestActionRow[]) || prev?.actions || [],
           comments: prev?.comments || [],
           viewer: {
@@ -351,7 +357,10 @@ export default function PaymentApprovalDetailClient({ returnTo = '' }: { returnT
       setRetirementFiles([]);
       if (json.data?.request) {
         setDetail((prev) => ({
-          request: json.data.request as PaymentRequestRow,
+          request: {
+            ...(json.data.request as PaymentRequestRow),
+            projectName: (json.data.request as PaymentRequestRow).projectName || prev?.request.projectName,
+          },
           actions: (json.data.actions as PaymentRequestActionRow[]) || prev?.actions || [],
           comments: prev?.comments || [],
           viewer: {
@@ -558,7 +567,7 @@ export default function PaymentApprovalDetailClient({ returnTo = '' }: { returnT
               ['Payment site', request.paymentSiteName || request.paymentSiteCode || '—'],
               ['Department', request.department || '—'],
               ['Location', request.location || '—'],
-              ['Project', formatPaymentProjectLabel(request.projectCode)],
+              ...paymentProjectDetailFields(request.projectCode, request.projectName),
               ['Invoice', request.invoiceNumber || '—'],
               ['Category', supplierInvoiceCategoryLabel(request) || '—'],
               ...(isExpenseNoPoPayment(request) && request.payload?.expenseNature

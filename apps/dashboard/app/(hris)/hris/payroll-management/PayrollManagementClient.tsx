@@ -154,6 +154,7 @@ type PayrollRun = {
   period: string;
   pack?: 'salaried' | 'daily-rate';
   company?: PayrollCompany | null;
+  scheduleId?: string;
   packLabel?: string;
   status: PayrollRunStatus;
   employeeCount: number;
@@ -305,8 +306,12 @@ type PayrollPayload = {
 const payrollRunFor = (payload: PayrollPayload | null, pack?: 'salaried' | 'daily-rate' | null, company?: PayrollCompany | null) => {
   const selectedPack = pack || payload?.pack || 'salaried';
   const selectedCompany = company || payload?.company || null;
+  const selectedSchedule = payload?.scheduleId || null;
   const matchRun = (run: PayrollRun) => {
+    if (selectedSchedule && run.scheduleId) return run.scheduleId === selectedSchedule;
+    if (String(run.id || '').toLowerCase().endsWith('-salaried-dle-usd')) return selectedSchedule === 'dle-usd';
     if ((run.pack || 'salaried') !== selectedPack) return false;
+    if (run.scheduleId === 'dle-usd') return false;
     if (!selectedCompany) return true;
     return !run.company || run.company === selectedCompany;
   };
@@ -4721,8 +4726,8 @@ export default function PayrollManagementClient({
   const mergePayrollRun = (run: PayrollRun) => {
     setPayload((prev) => {
       if (!prev) return prev;
-      const runs = prev.runs.some((item) => item.id === run.id || item.period === run.period)
-        ? prev.runs.map((item) => (item.id === run.id || item.period === run.period ? { ...item, ...run } : item))
+      const runs = prev.runs.some((item) => item.id === run.id)
+        ? prev.runs.map((item) => (item.id === run.id ? { ...item, ...run } : item))
         : [...prev.runs, run];
       return { ...prev, currentRun: run, runs, generatedAt: new Date().toISOString() };
     });
@@ -4741,6 +4746,7 @@ export default function PayrollManagementClient({
           period,
           pack: viewPack,
           company: viewCompany,
+          scheduleId: payload?.scheduleId,
           runId: payrollRunFor(payload, viewPack, viewCompany)?.id,
           reason,
           report: reportOptions?.report,

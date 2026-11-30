@@ -37,6 +37,9 @@ export type VisitorVisit = {
   email: string;
   company: string;
   visitorType: string;
+  visitType: string;
+  deliveryKind: string;
+  entryPath: string;
   nationality: string;
   visitDate: string;
   visitTime: string;

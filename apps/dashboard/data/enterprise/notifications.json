@@ -2,6 +2,1086 @@
   "schemaVersion": 1,
   "notifications": [
     {
+      "id": "ntf-1795981404529-cgwurn",
+      "recipientUserId": "P0467",
+      "recipientUsername": "P0467",
+      "recipientEmployeeCode": "P0467",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "EDET OKPOK submitted Expense Payment DLE26116 (NGN 396,750) for Cost Centre Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1793620480653",
+      "createdAt": "2026-11-29T19:43:24.529Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1793620480653",
+        "requestNumber": "DLE26116",
+        "stage": "Cost Centre Manager",
+        "recipientCode": "P0467",
+        "recipientName": "Mr. FAWAZ ADESEGUN ADESHINA"
+      }
+    },
+    {
+      "id": "ntf-1795981403918-vuofrm",
+      "recipientUserId": "P0467",
+      "recipientUsername": "P0467",
+      "recipientEmployeeCode": "P0467",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "EDET OKPOK submitted Expense Payment DLE26117 (NGN 595,125) for Cost Centre Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1793620760703",
+      "createdAt": "2026-11-29T19:43:23.918Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1793620760703",
+        "requestNumber": "DLE26117",
+        "stage": "Cost Centre Manager",
+        "recipientCode": "P0467",
+        "recipientName": "Mr. FAWAZ ADESEGUN ADESHINA"
+      }
+    },
+    {
+      "id": "ntf-1795981401498-bua6yc",
+      "recipientUserId": "P0467",
+      "recipientUsername": "P0467",
+      "recipientEmployeeCode": "P0467",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "EDET OKPOK submitted Expense Payment DLE26118 (NGN 1,491,937) for Cost Centre Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1793621206461",
+      "createdAt": "2026-11-29T19:43:21.498Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1793621206461",
+        "requestNumber": "DLE26118",
+        "stage": "Cost Centre Manager",
+        "recipientCode": "P0467",
+        "recipientName": "Mr. FAWAZ ADESEGUN ADESHINA"
+      }
+    },
+    {
+      "id": "ntf-1795976901512-aqk7vi",
+      "recipientUserId": "P0467",
+      "recipientUsername": "P0467",
+      "recipientEmployeeCode": "P0467",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "EDET OKPOK submitted Expense Payment DLE261110 (NGN 332,250) for Cost Centre Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1793622041214",
+      "createdAt": "2026-11-29T18:28:21.512Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1793622041214",
+        "requestNumber": "DLE261110",
+        "stage": "Cost Centre Manager",
+        "recipientCode": "P0467",
+        "recipientName": "Mr. FAWAZ ADESEGUN ADESHINA"
+      }
+    },
+    {
+      "id": "ntf-1795968801546-zvtqqy",
+      "recipientUserId": "P0429",
+      "recipientUsername": "P0429",
+      "recipientEmployeeCode": "P0429",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Mr. SAMSON CHIDINDU EZEMA submitted Cash Advance Payment DLE2611118 (NGN 3,660,000) for Finance Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1795443058241",
+      "createdAt": "2026-11-29T16:13:21.546Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1795443058241",
+        "requestNumber": "DLE2611118",
+        "stage": "Finance Manager",
+        "recipientCode": "P0429",
+        "recipientName": "RAPHEAL OLAITAN IYANDA"
+      }
+    },
+    {
+      "id": "ntf-1795967901502-pcvv1e",
+      "recipientUserId": "P0467",
+      "recipientUsername": "P0467",
+      "recipientEmployeeCode": "P0467",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "EDET OKPOK submitted Expense Payment DLE26119 (NGN 676,240) for Cost Centre Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1793621601840",
+      "createdAt": "2026-11-29T15:58:21.502Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1793621601840",
+        "requestNumber": "DLE26119",
+        "stage": "Cost Centre Manager",
+        "recipientCode": "P0467",
+        "recipientName": "Mr. FAWAZ ADESEGUN ADESHINA"
+      }
+    },
+    {
+      "id": "ntf-1795963401562-aqx42w",
+      "recipientUserId": "P0392",
+      "recipientUsername": "P0392",
+      "recipientEmployeeCode": "P0392",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Mrs. OLAJUMOKE AJOKE AINA submitted Expense Payment DLE261176 (NGN 75,000) for Reporting Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1794402671776",
+      "createdAt": "2026-11-29T14:43:21.562Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1794402671776",
+        "requestNumber": "DLE261176",
+        "stage": "Reporting Manager",
+        "recipientCode": "P0392",
+        "recipientName": "Mr. JUDE UMUKORO"
+      }
+    },
+    {
+      "id": "ntf-1795958004257-mjryc3",
+      "recipientUserId": "P0433",
+      "recipientUsername": "P0433",
+      "recipientEmployeeCode": "P0433",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "IDRIS ASIPITA ABUBAKAR submitted Cash Advance Payment DLE2611149 (NGN 600,000) for Cost Controller approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1795870229097",
+      "createdAt": "2026-11-29T13:13:24.257Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1795870229097",
+        "requestNumber": "DLE2611149",
+        "stage": "Cost Controller",
+        "recipientCode": "P0433",
+        "recipientName": "ADELOWO ADESOJI SAMSON"
+      }
+    },
+    {
+      "id": "ntf-1795958001603-w5ywbb",
+      "recipientUserId": "P0458",
+      "recipientUsername": "P0458",
+      "recipientEmployeeCode": "P0458",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "PETER IDOKO submitted Expense Payment DLPC261137 (NGN 318,630) for CFO approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1795596999360",
+      "createdAt": "2026-11-29T13:13:21.603Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1795596999360",
+        "requestNumber": "DLPC261137",
+        "stage": "CFO",
+        "recipientCode": "P0458",
+        "recipientName": "Mrs. ABIODUN OLUWAFUNMI MAMORA"
+      }
+    },
+    {
+      "id": "ntf-1795957101511-9ye7us",
+      "recipientUserId": "P0458",
+      "recipientUsername": "P0458",
+      "recipientEmployeeCode": "P0458",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "ANTHONY JIMMY ABAH submitted Expense Payment DLE2611111 (NGN 844,203.03) for CFO approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1795182040986",
+      "createdAt": "2026-11-29T12:58:21.511Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1795182040986",
+        "requestNumber": "DLE2611111",
+        "stage": "CFO",
+        "recipientCode": "P0458",
+        "recipientName": "Mrs. ABIODUN OLUWAFUNMI MAMORA"
+      }
+    },
+    {
+      "id": "ntf-1795956201513-lq5xdt",
+      "recipientUserId": "P0458",
+      "recipientUsername": "P0458",
+      "recipientEmployeeCode": "P0458",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Mr. ADEKUNLE ADESINA submitted Expense Payment DLE2611138 (NGN 1,050,974.26) for CFO approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1795698685192",
+      "createdAt": "2026-11-29T12:43:21.513Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1795698685192",
+        "requestNumber": "DLE2611138",
+        "stage": "CFO",
+        "recipientCode": "P0458",
+        "recipientName": "Mrs. ABIODUN OLUWAFUNMI MAMORA"
+      }
+    },
+    {
+      "id": "ntf-1795954402595-y5jpq3",
+      "recipientUserId": "P0413",
+      "recipientUsername": "P0413",
+      "recipientEmployeeCode": "P0413",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Payroll Management",
+      "title": "Payroll approval required — November 2026 · DLPC · Salaries",
+      "body": "MD / CEO review is required for November 2026 · DLPC · Salaries. Gross ₦14,010,569.63, Net ₦11,815,607.22, 32 employees. Approvals are pack-specific (Salaries vs Wages).",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "https://dleconnect.dormanlongeng.com:1432/hris/payroll/payroll-approval/authorize?token=eyJydW5JZCI6InBheXJvbGwtMjAyNi0xMS1zYWxhcmllZC1ETFBDIiwicGVyaW9kIjoiMjAyNi0xMSIsInN0YWdlSWQiOiJtZC1jZW8iLCJkZWNpc2lvbiI6ImFwcHJvdmUiLCJyZWNpcGllbnRFbWFpbCI6ImNocmlzaWplbGlAZG9ybWFubG9uZ2VuZy5jb20iLCJyZWNpcGllbnRVc2VybmFtZSI6InAwNDEzIiwiZXhwIjoxNzk2NTU5MjAyNTkzfQ.yP3iqLYhL2e8g1-WEMRf1tgr69UE4D5ONz3LyX2Txzk",
+      "createdAt": "2026-11-29T12:13:22.595Z",
+      "actor": "Payroll Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "runId": "payroll-2026-11-salaried-DLPC",
+        "period": "2026-11",
+        "pack": "salaried",
+        "stageId": "md-ceo",
+        "audience": "named-recipient"
+      }
+    },
+    {
+      "id": "ntf-1795954401531-32cubd",
+      "recipientUserId": "P0392",
+      "recipientUsername": "P0392",
+      "recipientEmployeeCode": "P0392",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Mr. ADEKUNLE ADESINA submitted Supplier Invoice Payment DLPC261142 (NGN 318,630) for Reporting Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1795780875587",
+      "createdAt": "2026-11-29T12:13:21.531Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1795780875587",
+        "requestNumber": "DLPC261142",
+        "stage": "Reporting Manager",
+        "recipientCode": "P0392",
+        "recipientName": "Mr. JUDE UMUKORO"
+      }
+    },
+    {
+      "id": "ntf-1795949001608-qawr22",
+      "recipientUserId": "P0455",
+      "recipientUsername": "P0455",
+      "recipientEmployeeCode": "P0455",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Miss KEHINDE GLORY ADENUBI submitted Cash Advance Payment DLE2611114 (NGN 15,000) for Project Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1795428128112",
+      "createdAt": "2026-11-29T10:43:21.608Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1795428128112",
+        "requestNumber": "DLE2611114",
+        "stage": "Project Manager",
+        "recipientCode": "P0455",
+        "recipientName": "IDRIS ASIPITA ABUBAKAR"
+      }
+    },
+    {
+      "id": "ntf-1795946303961-1rdt00",
+      "recipientUserId": "P0458",
+      "recipientUsername": "P0458",
+      "recipientEmployeeCode": "P0458",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Mr. OLABODE OLUWASEGUN OKE submitted Cash Advance Payment DLE2611143 (NGN 300,000) for CFO approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1795709516300",
+      "createdAt": "2026-11-29T09:58:23.961Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1795709516300",
+        "requestNumber": "DLE2611143",
+        "stage": "CFO",
+        "recipientCode": "P0458",
+        "recipientName": "Mrs. ABIODUN OLUWAFUNMI MAMORA"
+      }
+    },
+    {
+      "id": "ntf-1795946303615-dhq5oz",
+      "recipientUserId": "P0442",
+      "recipientUsername": "P0442",
+      "recipientEmployeeCode": "P0442",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Mr. SUNDAY OKEWU submitted Expense Payment DLE2611115 (NGN 570,000) for GM approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1795430310272",
+      "createdAt": "2026-11-29T09:58:23.615Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1795430310272",
+        "requestNumber": "DLE2611115",
+        "stage": "GM",
+        "recipientCode": "P0442",
+        "recipientName": "Mrs. TEMITOPE ABIODUN ODULATE"
+      }
+    },
+    {
+      "id": "ntf-1795946303271-hvhfcu",
+      "recipientUserId": "P0467",
+      "recipientUsername": "P0467",
+      "recipientEmployeeCode": "P0467",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Mr. SUNDAY OKEWU submitted Expense Payment DLE261172 (NGN 124,362.51) for Cost Centre Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1794391515765",
+      "createdAt": "2026-11-29T09:58:23.271Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1794391515765",
+        "requestNumber": "DLE261172",
+        "stage": "Cost Centre Manager",
+        "recipientCode": "P0467",
+        "recipientName": "Mr. FAWAZ ADESEGUN ADESHINA"
+      }
+    },
+    {
+      "id": "ntf-1795946301519-zgha05",
+      "recipientUserId": "P0467",
+      "recipientUsername": "P0467",
+      "recipientEmployeeCode": "P0467",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Mr. OKEWU SUNDAY submitted Expense Payment DLPC261011 (NGN 830,805.9) for Cost Centre Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1791818369684",
+      "createdAt": "2026-11-29T09:58:21.519Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1791818369684",
+        "requestNumber": "DLPC261011",
+        "stage": "Cost Centre Manager",
+        "recipientCode": "P0467",
+        "recipientName": "Mr. ADESHINA ADESEGUN FAWAZ"
+      }
+    },
+    {
+      "id": "ntf-1795945401539-2oi4g5",
+      "recipientUserId": "P0059",
+      "recipientUsername": "P0059",
+      "recipientEmployeeCode": "P0059",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Ms. KEHINDE ADENUBI submitted Supplier Invoice Payment DLE2611142 (NGN 4,369,875) for Reporting Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1795708707336",
+      "createdAt": "2026-11-29T09:43:21.539Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1795708707336",
+        "requestNumber": "DLE2611142",
+        "stage": "Reporting Manager",
+        "recipientCode": "P0059",
+        "recipientName": "Mrs. AGNES NDIDI AJIERE"
+      }
+    },
+    {
+      "id": "ntf-1795940902993-fatfik",
+      "recipientUserId": "P0458",
+      "recipientUsername": "P0458",
+      "recipientEmployeeCode": "P0458",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Payroll Management",
+      "title": "Payroll approval required — November 2026 · DLE · Day-rate",
+      "body": "CFO review is required for November 2026 · DLE · Day-rate. Gross ₦73,177,495.25, Net ₦69,518,620.28, 184 employees. Approvals are pack-specific (Salaries vs Wages).",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "https://dleconnect.dormanlongeng.com:1432/hris/payroll/payroll-approval/authorize?token=eyJydW5JZCI6InBheXJvbGwtMjAyNi0xMS1kYWlseS1yYXRlLURMRSIsInBlcmlvZCI6IjIwMjYtMTEiLCJzdGFnZUlkIjoiY2ZvIiwiZGVjaXNpb24iOiJhcHByb3ZlIiwicmVjaXBpZW50RW1haWwiOiJhYmlvZHVubWFtb3JhQGRvcm1hbmxvbmdlbmcuY29tIiwicmVjaXBpZW50VXNlcm5hbWUiOiJwMDQ1OCIsImV4cCI6MTc5NjU0NTcwMjk5MX0.7pwCKbgQ61UVCNfbEz_Ds6YBgfHhq5r5hT638-uOlNA",
+      "createdAt": "2026-11-29T08:28:22.993Z",
+      "actor": "Payroll Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "runId": "payroll-2026-11-daily-rate-DLE",
+        "period": "2026-11",
+        "pack": "daily-rate",
+        "stageId": "cfo",
+        "audience": "named-recipient"
+      }
+    },
+    {
+      "id": "ntf-1795940001568-7isnot",
+      "recipientUserId": "P0442",
+      "recipientUsername": "P0442",
+      "recipientEmployeeCode": "P0442",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Miss OLUFUNKE COMFORT ABE submitted Supplier Invoice Payment DLE2611123 (NGN 5,160,000) for GM approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1795450555297",
+      "createdAt": "2026-11-29T08:13:21.568Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1795450555297",
+        "requestNumber": "DLE2611123",
+        "stage": "GM",
+        "recipientCode": "P0442",
+        "recipientName": "Mrs. TEMITOPE ABIODUN ODULATE"
+      }
+    },
+    {
+      "id": "ntf-1795939104201-ouhm81",
+      "recipientUserId": "P0442",
+      "recipientUsername": "P0442",
+      "recipientEmployeeCode": "P0442",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Miss KEHINDE GLORY ADENUBI submitted Supplier Invoice Payment DLPC261114 (NGN 817,537.5) for GM approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1794497410892",
+      "createdAt": "2026-11-29T07:58:24.201Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1794497410892",
+        "requestNumber": "DLPC261114",
+        "stage": "GM",
+        "recipientCode": "P0442",
+        "recipientName": "Mrs. TEMITOPE ABIODUN ODULATE"
+      }
+    },
+    {
+      "id": "ntf-1795939102344-vgmxi3",
+      "recipientUserId": "P0442",
+      "recipientUsername": "P0442",
+      "recipientEmployeeCode": "P0442",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "MATTHEW ROTIMI submitted Expense Payment DLPC261113 (NGN 40,000) for GM approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1794481156762",
+      "createdAt": "2026-11-29T07:58:22.344Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1794481156762",
+        "requestNumber": "DLPC261113",
+        "stage": "GM",
+        "recipientCode": "P0442",
+        "recipientName": "Mrs. TEMITOPE ABIODUN ODULATE"
+      }
+    },
+    {
+      "id": "ntf-1795894126933-bp3zzb",
+      "recipientUserId": "P0467",
+      "recipientUsername": "P0467",
+      "recipientEmployeeCode": "P0467",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "EDET OKPOK submitted Expense Payment DLE26116 (NGN 396,750) for Cost Centre Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1793620480653",
+      "createdAt": "2026-11-28T19:28:46.933Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1793620480653",
+        "requestNumber": "DLE26116",
+        "stage": "Cost Centre Manager",
+        "recipientCode": "P0467",
+        "recipientName": "Mr. FAWAZ ADESEGUN ADESHINA"
+      }
+    },
+    {
+      "id": "ntf-1795894126303-cqczif",
+      "recipientUserId": "P0467",
+      "recipientUsername": "P0467",
+      "recipientEmployeeCode": "P0467",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "EDET OKPOK submitted Expense Payment DLE26117 (NGN 595,125) for Cost Centre Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1793620760703",
+      "createdAt": "2026-11-28T19:28:46.303Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1793620760703",
+        "requestNumber": "DLE26117",
+        "stage": "Cost Centre Manager",
+        "recipientCode": "P0467",
+        "recipientName": "Mr. FAWAZ ADESEGUN ADESHINA"
+      }
+    },
+    {
+      "id": "ntf-1795894123755-g1tsc0",
+      "recipientUserId": "P0467",
+      "recipientUsername": "P0467",
+      "recipientEmployeeCode": "P0467",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "EDET OKPOK submitted Expense Payment DLE26118 (NGN 1,491,937) for Cost Centre Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1793621206461",
+      "createdAt": "2026-11-28T19:28:43.755Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1793621206461",
+        "requestNumber": "DLE26118",
+        "stage": "Cost Centre Manager",
+        "recipientCode": "P0467",
+        "recipientName": "Mr. FAWAZ ADESEGUN ADESHINA"
+      }
+    },
+    {
+      "id": "ntf-1795889623852-fesbqs",
+      "recipientUserId": "P0467",
+      "recipientUsername": "P0467",
+      "recipientEmployeeCode": "P0467",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "EDET OKPOK submitted Expense Payment DLE261110 (NGN 332,250) for Cost Centre Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1793622041214",
+      "createdAt": "2026-11-28T18:13:43.852Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1793622041214",
+        "requestNumber": "DLE261110",
+        "stage": "Cost Centre Manager",
+        "recipientCode": "P0467",
+        "recipientName": "Mr. FAWAZ ADESEGUN ADESHINA"
+      }
+    },
+    {
+      "id": "ntf-1795886023823-sigkfd",
+      "recipientUserId": "P0458",
+      "recipientUsername": "P0458",
+      "recipientEmployeeCode": "P0458",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "ANTHONY JIMMY ABAH submitted Expense Payment DLE261189 (NGN 360,000) for CFO approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1794843473545",
+      "createdAt": "2026-11-28T17:13:43.823Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1794843473545",
+        "requestNumber": "DLE261189",
+        "stage": "CFO",
+        "recipientCode": "P0458",
+        "recipientName": "Mrs. ABIODUN OLUWAFUNMI MAMORA"
+      }
+    },
+    {
+      "id": "ntf-1795879723764-t2qh78",
+      "recipientUserId": "P0450",
+      "recipientUsername": "P0450",
+      "recipientEmployeeCode": "P0450",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Miss OLUFUNKE COMFORT ABE submitted Supplier Invoice Payment DLE2611139 (NGN 282,375) for Cost Centre Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1795705108315",
+      "createdAt": "2026-11-28T15:28:43.764Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1795705108315",
+        "requestNumber": "DLE2611139",
+        "stage": "Cost Centre Manager",
+        "recipientCode": "P0450",
+        "recipientName": "Mr. OLAMILEKAN TIMOTHY ALABI"
+      }
+    },
+    {
+      "id": "ntf-1795877926131-rtx44s",
+      "recipientUserId": "P0429",
+      "recipientUsername": "P0429",
+      "recipientEmployeeCode": "P0429",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Mr. ADEKUNLE ADESINA submitted Supplier Invoice Payment DLE2611148 (NGN 1,050,974.26) for Finance Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1795790542015",
+      "createdAt": "2026-11-28T14:58:46.131Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1795790542015",
+        "requestNumber": "DLE2611148",
+        "stage": "Finance Manager",
+        "recipientCode": "P0429",
+        "recipientName": "RAPHEAL OLAITAN IYANDA"
+      }
+    },
+    {
+      "id": "ntf-1795877923795-5u06zm",
+      "recipientUserId": "P0433",
+      "recipientUsername": "P0433",
+      "recipientEmployeeCode": "P0433",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Ms. KEHINDE ADENUBI submitted Supplier Invoice Payment DLE2611147 (NGN 6,427,586.25) for Cost Controller approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1795789384870",
+      "createdAt": "2026-11-28T14:58:43.795Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1795789384870",
+        "requestNumber": "DLE2611147",
+        "stage": "Cost Controller",
+        "recipientCode": "P0433",
+        "recipientName": "ADELOWO ADESOJI SAMSON"
+      }
+    },
+    {
+      "id": "ntf-1795873423796-vfdl9d",
+      "recipientUserId": "P0454",
+      "recipientUsername": "P0454",
+      "recipientEmployeeCode": "P0454",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Miss OLUFUNKE COMFORT ABE submitted Supplier Invoice Payment DLE2611146 (NGN 77,400) for Project Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1795785415210",
+      "createdAt": "2026-11-28T13:43:43.796Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1795785415210",
+        "requestNumber": "DLE2611146",
+        "stage": "Project Manager",
+        "recipientCode": "P0454",
+        "recipientName": "Mr. OLUWAFEMI SAMSON ISHOLA"
+      }
+    },
+    {
+      "id": "ntf-1795869823768-4lqtgl",
+      "recipientUserId": "P0458",
+      "recipientUsername": "P0458",
+      "recipientEmployeeCode": "P0458",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "ANTHONY JIMMY ABAH submitted Expense Payment DLE2611111 (NGN 844,203.03) for CFO approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1795182040986",
+      "createdAt": "2026-11-28T12:43:43.768Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1795182040986",
+        "requestNumber": "DLE2611111",
+        "stage": "CFO",
+        "recipientCode": "P0458",
+        "recipientName": "Mrs. ABIODUN OLUWAFUNMI MAMORA"
+      }
+    },
+    {
+      "id": "ntf-1795862624136-ptahjf",
+      "recipientUserId": "P0442",
+      "recipientUsername": "P0442",
+      "recipientEmployeeCode": "P0442",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Mr. MUSEDIQ OLUWOLE OSENI submitted Cash Advance Payment DLE2611132 (NGN 40,000) for Project Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1795637123575",
+      "createdAt": "2026-11-28T10:43:44.136Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1795637123575",
+        "requestNumber": "DLE2611132",
+        "stage": "Project Manager",
+        "recipientCode": "P0442",
+        "recipientName": "Mrs. TEMITOPE ABIODUN ODULATE"
+      }
+    },
+    {
+      "id": "ntf-1795856324715-w6l56a",
+      "recipientUserId": "P0442",
+      "recipientUsername": "P0442",
+      "recipientEmployeeCode": "P0442",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Mr. OLABODE OLUWASEGUN OKE submitted Cash Advance Payment DLE2611143 (NGN 300,000) for GM approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1795709516300",
+      "createdAt": "2026-11-28T08:58:44.715Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1795709516300",
+        "requestNumber": "DLE2611143",
+        "stage": "GM",
+        "recipientCode": "P0442",
+        "recipientName": "Mrs. TEMITOPE ABIODUN ODULATE"
+      }
+    },
+    {
+      "id": "ntf-1795855425127-414rtb",
+      "recipientUserId": "P0458",
+      "recipientUsername": "P0458",
+      "recipientEmployeeCode": "P0458",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Payroll Management",
+      "title": "Payroll approval required — November 2026 · DLPC · Day-rate",
+      "body": "CFO review is required for November 2026 · DLPC · Day-rate. Gross ₦1,948,906.25, Net ₦1,851,460.93, 8 employees. Approvals are pack-specific (Salaries vs Wages).",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "https://dleconnect.dormanlongeng.com:1432/hris/payroll/payroll-approval/authorize?token=eyJydW5JZCI6InBheXJvbGwtMjAyNi0xMS1kYWlseS1yYXRlLURMUEMiLCJwZXJpb2QiOiIyMDI2LTExIiwic3RhZ2VJZCI6ImNmbyIsImRlY2lzaW9uIjoiYXBwcm92ZSIsInJlY2lwaWVudEVtYWlsIjoiYWJpb2R1bm1hbW9yYUBkb3JtYW5sb25nZW5nLmNvbSIsInJlY2lwaWVudFVzZXJuYW1lIjoicDA0NTgiLCJleHAiOjE3OTY0NjAyMjUxMjR9.0i6Ctx3FZwiPBCMkqhp1lgF8qKzcnKmOacE5q8itV78",
+      "createdAt": "2026-11-28T08:43:45.127Z",
+      "actor": "Payroll Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "runId": "payroll-2026-11-daily-rate-DLPC",
+        "period": "2026-11",
+        "pack": "daily-rate",
+        "stageId": "cfo",
+        "audience": "named-recipient"
+      }
+    },
+    {
+      "id": "ntf-1795852724665-ks8ojo",
+      "recipientUserId": "P0442",
+      "recipientUsername": "P0442",
+      "recipientEmployeeCode": "P0442",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Miss OLUFUNKE COMFORT ABE submitted Supplier Invoice Payment DLE2611123 (NGN 5,160,000) for GM approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1795450555297",
+      "createdAt": "2026-11-28T07:58:44.665Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1795450555297",
+        "requestNumber": "DLE2611123",
+        "stage": "GM",
+        "recipientCode": "P0442",
+        "recipientName": "Mrs. TEMITOPE ABIODUN ODULATE"
+      }
+    },
+    {
+      "id": "ntf-1795715331461-gey30d",
+      "recipientUserId": "P0467",
+      "recipientUsername": "P0467",
+      "recipientEmployeeCode": "P0467",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "EDET OKPOK submitted Expense Payment DLE261110 (NGN 332,250) for Cost Centre Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1793622041214",
+      "createdAt": "2026-11-26T17:48:51.461Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1793622041214",
+        "requestNumber": "DLE261110",
+        "stage": "Cost Centre Manager",
+        "recipientCode": "P0467",
+        "recipientName": "Mr. FAWAZ ADESEGUN ADESHINA"
+      }
+    },
+    {
+      "id": "ntf-1795711731494-2jroq5",
+      "recipientUserId": "P0458",
+      "recipientUsername": "P0458",
+      "recipientEmployeeCode": "P0458",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "ANTHONY JIMMY ABAH submitted Expense Payment DLE261189 (NGN 360,000) for CFO approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1794843473545",
+      "createdAt": "2026-11-26T16:48:51.494Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1794843473545",
+        "requestNumber": "DLE261189",
+        "stage": "CFO",
+        "recipientCode": "P0458",
+        "recipientName": "Mrs. ABIODUN OLUWAFUNMI MAMORA"
+      }
+    },
+    {
+      "id": "ntf-1795709931631-ivyos5",
+      "recipientUserId": "P0429",
+      "recipientUsername": "P0429",
+      "recipientEmployeeCode": "P0429",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "ANTHONY JIMMY ABAH submitted Expense Payment DLE2611127 (NGN 50,000) for Finance Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1795616028516",
+      "createdAt": "2026-11-26T16:18:51.631Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1795616028516",
+        "requestNumber": "DLE2611127",
+        "stage": "Finance Manager",
+        "recipientCode": "P0429",
+        "recipientName": "RAPHEAL OLAITAN IYANDA"
+      }
+    },
+    {
       "id": "ntf-1795704532735-8fig0v",
       "recipientUserId": "P0442",
       "recipientUsername": "P0442",

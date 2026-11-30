@@ -84,7 +84,7 @@ export const sendPayrollApprovalReminder = async (input: {
   if (!run && input.period) {
     const pack = normalizePayrollRunPack(input.pack) || 'salaried';
     const company = normalizePayrollCompany(input.company) || 'DLE';
-    run = await getPayrollRunForPeriod(input.period, pack, company);
+    run = await getPayrollRunForPeriod(input.period, pack, company, input.scheduleId);
   }
   if (!run) throw new Error('Payroll run not found.');
   if (input.runId) {

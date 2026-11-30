@@ -129,6 +129,9 @@ const mapVisit = (row: Record<string, unknown>): VisitorVisit => ({
   email: clean(row.Email, 180),
   company: clean(row.Company, 180),
   visitorType: clean(row.VisitorType, 80),
+  visitType: clean(row.VisitType, 40),
+  deliveryKind: clean(row.DeliveryKind, 40),
+  entryPath: clean(row.EntryPath, 40) === 'Direct to office' ? 'Direct to office' : 'Reception',
   nationality: clean(row.Nationality, 80),
   visitDate: dateOnly(row.VisitDate),
   visitTime: clean(row.VisitTime, 20),
@@ -208,6 +211,9 @@ const bindVisit = (request: sql.Request, visit: VisitorVisit) => {
   request.input('email', sql.NVarChar(180), visit.email || null);
   request.input('company', sql.NVarChar(180), visit.company || null);
   request.input('visitorType', sql.NVarChar(80), visit.visitorType || null);
+  request.input('visitType', sql.NVarChar(40), visit.visitType || null);
+  request.input('deliveryKind', sql.NVarChar(40), visit.deliveryKind || null);
+  request.input('entryPath', sql.NVarChar(40), visit.entryPath || 'Reception');
   request.input('nationality', sql.NVarChar(80), visit.nationality || null);
   request.input('visitDate', sql.Date, sqlDate(visit.visitDate));
   request.input('visitTime', sql.NVarChar(20), visit.visitTime || null);
@@ -248,14 +254,14 @@ const insertVisit = async (pool: sql.ConnectionPool, visit: VisitorVisit) => {
   bindVisit(request, visit);
   await request.query(`
     INSERT INTO [security].[VisitorVisits] (
-      [VisitId], [VisitorName], [Phone], [Email], [Company], [VisitorType], [Nationality],
+      [VisitId], [VisitorName], [Phone], [Email], [Company], [VisitorType], [VisitType], [DeliveryKind], [EntryPath], [Nationality],
       [VisitDate], [VisitTime], [DurationLabel], [Purpose], [HostName], [HostEmployeeCode],
       [Department], [LocationName], [MeetingRoom], [FloorLabel], [HostPhone], [IdType], [IdNumber],
       [ItemsCarried], [VehicleRegistered], [Notes], [Priority], [Status], [ApprovalNote], [IdVerified],
       [BadgeNumber], [BadgeStatus], [BadgeTemplate], [CheckInAt], [CheckOutAt], [IsVip], [Blacklisted],
       [AttachmentsJson], [TimelineJson], [CreatedBy], [UpdatedBy], [RequesterEmail], [RequesterEmployeeCode]
     ) VALUES (
-      @id, @visitorName, @phone, @email, @company, @visitorType, @nationality,
+      @id, @visitorName, @phone, @email, @company, @visitorType, @visitType, @deliveryKind, @entryPath, @nationality,
       @visitDate, @visitTime, @duration, @purpose, @hostName, @hostCode,
       @department, @location, @meetingRoom, @floor, @hostPhone, @idType, @idNumber,
       @items, @vehicle, @notes, @priority, @status, @approvalNote, @idVerified,
@@ -271,7 +277,7 @@ const updateVisit = async (pool: sql.ConnectionPool, visit: VisitorVisit, actor:
   await request.query(`
     UPDATE [security].[VisitorVisits] SET
       [VisitorName]=@visitorName, [Phone]=@phone, [Email]=@email, [Company]=@company,
-      [VisitorType]=@visitorType, [Nationality]=@nationality, [VisitDate]=@visitDate, [VisitTime]=@visitTime,
+      [VisitorType]=@visitorType, [VisitType]=@visitType, [DeliveryKind]=@deliveryKind, [EntryPath]=@entryPath, [Nationality]=@nationality, [VisitDate]=@visitDate, [VisitTime]=@visitTime,
       [DurationLabel]=@duration, [Purpose]=@purpose, [HostName]=@hostName, [HostEmployeeCode]=@hostCode,
       [Department]=@department, [LocationName]=@location, [MeetingRoom]=@meetingRoom, [FloorLabel]=@floor,
       [HostPhone]=@hostPhone, [IdType]=@idType, [IdNumber]=@idNumber, [ItemsCarried]=@items,
@@ -312,6 +318,9 @@ const normalizeInput = (input: VisitorVisitInput, actor: string, existing?: Visi
     email: clean(input.email ?? existing?.email, 180),
     company: clean(input.company ?? existing?.company, 180),
     visitorType: clean(input.visitorType ?? existing?.visitorType, 80),
+    visitType: ['Personal', 'Official', 'Others'].includes(clean(input.visitType ?? existing?.visitType, 40)) ? clean(input.visitType ?? existing?.visitType, 40) : '',
+    deliveryKind: clean(input.visitorType ?? existing?.visitorType, 80) === 'Delivery' && ['Other Delivery', 'Material Delivery'].includes(clean(input.deliveryKind ?? existing?.deliveryKind, 40)) ? clean(input.deliveryKind ?? existing?.deliveryKind, 40) : '',
+    entryPath: (clean(input.visitorType ?? existing?.visitorType, 80) === 'Delivery' && clean(input.deliveryKind ?? existing?.deliveryKind, 40) === 'Material Delivery') || clean(input.entryPath ?? existing?.entryPath, 40) === 'Direct to office' ? 'Direct to office' : 'Reception',
     nationality: clean(input.nationality ?? existing?.nationality, 80),
     visitDate: dateOnly(input.visitDate ?? existing?.visitDate),
     visitTime: clean(input.visitTime ?? existing?.visitTime, 20),
@@ -411,7 +420,7 @@ export const saveVisit = async (input: VisitorVisitInput, actor: string, event?:
     }
     if (visit.status !== 'Draft') visit.status = 'Pending Security Check-in';
   } else if (visit.status !== existing.status) {
-    const step = visitorStageAction(existing.status);
+    const step = visitorStageAction(existing.status, existing);
     if (!step || step.status !== visit.status) throw new Error('That stage is not the next step for this visit.');
     if (step.role === 'security' && !access?.canSecurity) throw new Error('Security completes this stage.');
     if (step.role === 'reception' && !access?.canReception) throw new Error('Reception completes this stage.');

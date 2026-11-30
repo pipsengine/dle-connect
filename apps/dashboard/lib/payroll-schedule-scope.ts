@@ -1,7 +1,7 @@
 /**
  * Payroll schedule cards:
  * DLE Salaries (NGN), DLE USD, DLPC Salaries, DLE Day-rate, DLPC Day-rate.
- * DLE USD shares the DLE salaried run but is a separate card (USD staff only).
+ * Each card has its own approval run. DLE USD is not part of the DLE Salaries run.
  * Company matches payment-management sites (DLE / DLPC, including DLENG / DLPCG).
  */
 import type { PayrollRunPack } from '@/lib/payroll-employee-classification';
@@ -110,15 +110,14 @@ export const PAYROLL_SCHEDULE_SCOPES: PayrollScheduleScope[] = [
   },
 ];
 
-/** Unique pack+company runs (DLE USD shares DLE Salaries run). */
-export const payrollRunScopes = () => {
-  const seen = new Set<string>();
-  return PAYROLL_SCHEDULE_SCOPES.filter((scope) => {
-    const key = `${scope.pack}:${scope.company}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+/** One approval run per schedule card, including a separate DLE USD run. */
+export const payrollRunScopes = () => [...PAYROLL_SCHEDULE_SCOPES];
+
+/** DLE USD run ids end with this suffix. DLE Salaries keeps the unsuffixed salaried-DLE id. */
+export const payrollScheduleIdFromRunId = (runId?: string | null): PayrollScheduleScopeId | null => {
+  const id = compact(runId).toLowerCase();
+  if (id.endsWith('-salaried-dle-usd')) return 'dle-usd';
+  return null;
 };
 
 const compact = (value: unknown) => String(value || '').trim();

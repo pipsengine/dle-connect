@@ -53,6 +53,7 @@ import { Activity,
   BriefcaseBusiness,
   CalendarCheck,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
   ClipboardList,
   Clock,
@@ -69,6 +70,7 @@ import { Activity,
   Plane,
   Printer,
   RefreshCcw,
+  Search,
   Send,
   ShieldCheck,
   Smartphone,
@@ -958,6 +960,8 @@ function EssLeaveWorkspace({ payload, employee, onLeaveSubmitted, onLeaveAction,
   const [holidayPrompt, setHolidayPrompt] = useState<Array<{ date: string; label: string }> | null>(null);
   const [reason, setReason] = useState('');
   const [reliever, setReliever] = useState('');
+  const [relieverOpen, setRelieverOpen] = useState(false);
+  const [relieverQuery, setRelieverQuery] = useState('');
   const [handover, setHandover] = useState('');
   const [contact, setContact] = useState(employee?.phone || '');
   const [address, setAddress] = useState(employee?.location || '');
@@ -968,6 +972,22 @@ function EssLeaveWorkspace({ payload, employee, onLeaveSubmitted, onLeaveAction,
   const selected = (payload?.leave.balances || []).find((item) => String(item.type) === leaveType) || payload?.leave.balances?.[0];
   const relieverOptions = payload?.leave.relieverOptions || [];
   const selectedReliever = relieverOptions.find((item) => item.employeeId === reliever || item.employeeCode === reliever);
+  const relieverLabel = (item: { fullName: string; jobTitle?: string; department?: string; employeeCode?: string }) =>
+    [item.fullName, item.jobTitle, item.department].filter(Boolean).join(' - ');
+  const filteredRelievers = useMemo(() => {
+    const q = relieverQuery.trim().toLowerCase();
+    if (!q || (selectedReliever && relieverQuery === relieverLabel(selectedReliever))) return relieverOptions;
+    return relieverOptions.filter((item) => {
+      const haystack = [
+        item.fullName,
+        item.jobTitle,
+        item.department,
+        item.employeeId,
+        item.employeeCode,
+      ].map((value) => String(value || '').toLowerCase()).join(' ');
+      return haystack.includes(q);
+    });
+  }, [relieverOptions, relieverQuery, selectedReliever]);
   const holidays = payload?.leave.holidays || [];
   const leaveToday = leaveCalendarTodayIso(initialNow);
   const leaveCalc = useMemo(
@@ -1075,6 +1095,8 @@ function EssLeaveWorkspace({ payload, employee, onLeaveSubmitted, onLeaveAction,
     setHolidayPrompt(null);
     setReason('');
     setReliever('');
+    setRelieverOpen(false);
+    setRelieverQuery('');
     setHandover('');
     setAck(false);
     setAttachmentNames([]);
@@ -1226,10 +1248,50 @@ function EssLeaveWorkspace({ payload, employee, onLeaveSubmitted, onLeaveAction,
                   </div>
                 </div>
               ) : null}
-              <select value={reliever} onChange={(e) => setReliever(e.target.value)} className="h-11 rounded-lg border border-slate-200 px-3 text-sm font-bold">
-                <option value="">Select reliever...</option>
-                {relieverOptions.map((item) => <option key={item.employeeId} value={item.employeeId}>{item.fullName} - {item.jobTitle} - {item.department}</option>)}
-              </select>
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  value={relieverOpen ? relieverQuery : (selectedReliever ? relieverLabel(selectedReliever) : '')}
+                  placeholder="Search / select reliever..."
+                  onChange={(e) => {
+                    setRelieverQuery(e.target.value);
+                    setRelieverOpen(true);
+                    if (!e.target.value) setReliever('');
+                  }}
+                  onFocus={() => {
+                    setRelieverOpen(true);
+                    setRelieverQuery('');
+                  }}
+                  onBlur={() => window.setTimeout(() => setRelieverOpen(false), 150)}
+                  className="h-11 w-full rounded-lg border border-slate-200 py-2 pl-9 pr-9 text-sm font-bold outline-none focus:ring-2 focus:ring-blue-100"
+                  autoComplete="off"
+                  inputMode="search"
+                />
+                <ChevronDown className={`pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 transition ${relieverOpen ? 'rotate-180' : ''}`} />
+                {relieverOpen ? (
+                  <div className="absolute z-30 mt-1 max-h-56 w-full overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg">
+                    {filteredRelievers.length ? filteredRelievers.map((item) => (
+                      <button
+                        key={item.employeeId}
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          setReliever(item.employeeId);
+                          setRelieverQuery(relieverLabel(item));
+                          setRelieverOpen(false);
+                        }}
+                        className={`block w-full px-3 py-2.5 text-left text-sm hover:bg-slate-50 ${
+                          item.employeeId === reliever ? 'bg-blue-50 font-black text-blue-800' : 'font-bold text-slate-700'
+                        }`}
+                      >
+                        {relieverLabel(item)}
+                      </button>
+                    )) : (
+                      <p className="px-3 py-3 text-xs font-semibold text-slate-500">No reliever matches that search.</p>
+                    )}
+                  </div>
+                ) : null}
+              </div>
               <input value={contact} onChange={(e) => setContact(e.target.value)} placeholder="Contact number while on leave" className="h-11 rounded-lg border border-slate-200 px-3 text-sm font-bold" />
               <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Leave address / location" className="h-11 rounded-lg border border-slate-200 px-3 text-sm font-bold md:col-span-2" />
               <label className="md:col-span-2 text-xs font-bold text-slate-600">

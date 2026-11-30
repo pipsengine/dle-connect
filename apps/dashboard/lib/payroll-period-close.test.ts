@@ -110,4 +110,28 @@ assert.match(
   /DLE Day-rate \(Submitted\)/,
 );
 
+assert.equal(
+  payrollRunSatisfiesPeriodClose(run({
+    id: 'payroll-2026-08-salaried-DLE-usd',
+    pack: 'salaried',
+    company: 'DLE',
+    scheduleId: 'dle-usd',
+    status: 'Draft',
+  })),
+  true,
+  'A DLE USD run that was never submitted does not block period close',
+);
+
+const usdInProgress = run({
+  id: 'payroll-2026-08-salaried-DLE-usd',
+  pack: 'salaried',
+  company: 'DLE',
+  scheduleId: 'dle-usd',
+  status: 'CFO Approved',
+  submittedAt: '2026-08-20T10:00:00.000Z',
+});
+assert.equal(payrollRunSatisfiesPeriodClose(usdInProgress), false, 'In-progress DLE USD blocks period close on its own');
+assert.equal(payrollRunCloseBlockerLabel(usdInProgress), 'DLE USD (CFO Approved)');
+assert.match(payrollPeriodCloseError('2026-08', [usdInProgress]), /DLE USD \(CFO Approved\)/);
+
 console.log('payroll-period-close tests passed');

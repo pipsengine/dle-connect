@@ -1,7 +1,7 @@
 'use client';
 
 /* eslint-disable react-hooks/set-state-in-effect, react-hooks/exhaustive-deps */
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CalendarDays, CheckCircle2, Clock, Download, MapPin, RefreshCcw, Search, ShieldAlert, Timer, UserRoundCheck, X } from 'lucide-react';
 
 type AttendanceStatus = 'Present' | 'Late' | 'Absent' | 'On Leave' | 'Remote' | 'Excused';
@@ -67,10 +67,18 @@ type Payload = {
     modes: ClockingMode[];
   };
   records: ClockingRecord[];
+  revision: string;
 };
+type PunchWatermark = {
+  revision: string;
+  punches: number;
+  lastPunchTime: string | null;
+};
+type LiveState = 'connecting' | 'live' | 'updating' | 'offline';
 type ApiResponse<T> = { status: 'success' | 'error'; data?: T; error?: string };
 type Tone = 'blue' | 'green' | 'amber' | 'red' | 'slate';
 
+const LIVE_POLL_MS = 1000;
 const numberFmt = new Intl.NumberFormat('en-GB');
 const number = (value: number | undefined) => numberFmt.format(value || 0);
 const todayInput = () => new Date().toISOString().slice(0, 10);
@@ -160,30 +168,85 @@ export default function AttendanceActivityClient({ initialNow }: { initialNow: s
   const [status, setStatus] = useState('All');
   const [site, setSite] = useState('All');
   const [selectedId, setSelectedId] = useState('');
+  const [live, setLive] = useState<LiveState>('connecting');
+  const requestRef = useRef(0);
+  const revisionRef = useRef('');
+  const busyRef = useRef(false);
 
-  const load = async () => {
-    setLoading(true);
-    setError('');
+  const load = useCallback(async (kind: 'initial' | 'silent' | 'manual') => {
+    if (kind === 'silent' && busyRef.current) return false;
+    const requestedDate = date;
+    const requestId = ++requestRef.current;
+    const showSpinner = kind !== 'silent';
+    busyRef.current = true;
+    if (showSpinner) {
+      setLoading(true);
+      setError('');
+    } else {
+      setLive('updating');
+    }
     try {
-      const res = await fetch(`/api/hris/attendance/clock-in-clock-out?date=${encodeURIComponent(date)}`, {
+      const res = await fetch(`/api/hris/attendance/clock-in-clock-out?date=${encodeURIComponent(requestedDate)}&fresh=1`, {
         headers: { 'x-hris-role': 'HR Manager' },
         cache: 'no-store',
       });
       const json = (await res.json()) as ApiResponse<Payload>;
+      if (requestId !== requestRef.current) return false;
       if (!res.ok || json.status !== 'success' || !json.data) throw new Error(json.error || `Attendance request failed (${res.status})`);
       const data = json.data;
+      revisionRef.current = data.revision || '';
       setPayload(data);
       setSelectedId((current) => current && data.records.some((item) => item.id === current) ? current : data.records[0]?.id || '');
+      setError('');
+      setLive('live');
+      return true;
     } catch (event) {
-      setError(event instanceof Error ? event.message : 'Unable to load attendance activities.');
+      if (requestId !== requestRef.current) return false;
+      if (kind === 'silent') setLive('offline');
+      else setError(event instanceof Error ? event.message : 'Unable to load attendance activities.');
+      return false;
     } finally {
-      setLoading(false);
+      if (requestId === requestRef.current) {
+        busyRef.current = false;
+        if (showSpinner) setLoading(false);
+      }
     }
-  };
+  }, [date]);
 
   useEffect(() => {
-    void load();
-  }, [date]);
+    revisionRef.current = '';
+    void load('initial');
+    let polling = false;
+    const watch = async () => {
+      if (document.hidden || polling || busyRef.current) return;
+      polling = true;
+      try {
+        const res = await fetch(`/api/hris/attendance/clock-in-clock-out?date=${encodeURIComponent(date)}&probe=1`, {
+          headers: { 'x-hris-role': 'HR Manager' },
+          cache: 'no-store',
+        });
+        const json = (await res.json()) as ApiResponse<PunchWatermark>;
+        if (!res.ok || json.status !== 'success' || !json.data?.revision) throw new Error(json.error || 'Live attendance check failed');
+        if (json.data.revision !== revisionRef.current) {
+          await load('silent');
+        } else {
+          setLive((current) => (current === 'updating' ? current : 'live'));
+        }
+      } catch {
+        setLive('offline');
+      } finally {
+        polling = false;
+      }
+    };
+    const timer = window.setInterval(() => { void watch(); }, LIVE_POLL_MS);
+    const onVisible = () => { if (!document.hidden) void watch(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      requestRef.current += 1;
+    };
+  }, [date, load]);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -221,10 +284,14 @@ export default function AttendanceActivityClient({ initialNow }: { initialNow: s
             <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-blue-600 text-white"><Clock className="h-6 w-6" /></span>
             <div>
               <h1 className="text-2xl font-black tracking-tight">Attendance Activities</h1>
-              <p className="mt-1 text-sm font-semibold text-slate-600">Live clock-in, clock-out, punch, lateness, open-session, device, and exception details.</p>
+              <p className="mt-1 text-sm font-semibold text-slate-600">Clock-in, clock-out, punch, lateness, open-session, device, and exception details. New punches appear while this page stays open.</p>
             </div>
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2 text-xs font-extrabold">
+            <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 ${live === 'offline' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
+              <span className={`h-1.5 w-1.5 rounded-full ${live === 'live' ? 'bg-emerald-500' : live === 'offline' ? 'bg-amber-500' : 'animate-pulse bg-emerald-500'}`} />
+              {live === 'offline' ? 'Live paused' : live === 'updating' ? 'Updating' : live === 'connecting' ? 'Connecting' : 'Live'}
+            </span>
             <span className="rounded-full bg-emerald-100 px-3 py-1 text-emerald-800">{payload?.source || 'Live Biometric Database'}</span>
             <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-700">Attendance date: {payload?.attendanceDate || date}</span>
             <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-700">Loaded: {new Date(payload?.generatedAt || initialNow).toLocaleString('en-GB')}</span>
@@ -233,7 +300,7 @@ export default function AttendanceActivityClient({ initialNow }: { initialNow: s
 
         <div className="flex flex-wrap items-center gap-2">
           <input type="date" value={date} onChange={(event) => setDate(event.target.value)} className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20" />
-          <button type="button" onClick={() => void load()} disabled={loading} className="inline-flex h-10 items-center gap-2 rounded-lg bg-blue-600 px-3 text-xs font-extrabold text-white hover:bg-blue-700 disabled:cursor-wait disabled:opacity-60">
+          <button type="button" onClick={() => void load('manual')} disabled={loading} className="inline-flex h-10 items-center gap-2 rounded-lg bg-blue-600 px-3 text-xs font-extrabold text-white hover:bg-blue-700 disabled:cursor-wait disabled:opacity-60">
             <RefreshCcw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Refresh
           </button>
           <button type="button" onClick={exportCsv} disabled={!filtered.length} className="inline-flex h-10 items-center gap-2 rounded-lg bg-slate-950 px-3 text-xs font-extrabold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400">

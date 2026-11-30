@@ -65,6 +65,7 @@ type PayrollRun = {
   periodLabel: string;
   pack?: PayrollPack;
   company?: PayrollCompany | null;
+  scheduleId?: PayrollScheduleScopeId;
   packLabel?: string;
   status: RunStatus;
   employeeCount: number;
@@ -746,9 +747,13 @@ export default function ProcessPayrollWorkspace({
   const action = async (actionName: string) => {
     if (actionName === 'close-period') {
       const label = payload?.periodLabel || period;
-      if (!window.confirm(`Close payroll period ${label}? This locks every schedule for the month. Salaried packs need payslips, bank, and statutory reports; daily-rate wages close after Finance Approved. Journal posting can follow later.`)) {
+      if (!window.confirm(`Close payroll period ${label}? This locks every schedule for the month, including DLE Salaries and DLE USD separately. Salaried packs need payslips, bank, and statutory reports; daily-rate wages close after Finance Approved. Journal posting can follow later.`)) {
         return;
       }
+    }
+    if (run?.scheduleId && run.scheduleId !== selectedScope.id && !['close-period', 'reopen-period', 'open-period', 'create-period', 'activate-period'].includes(actionName)) {
+      setToast(`This action requires ${selectedScope.label} to finish loading. Reload the schedule and try again.`);
+      return;
     }
     setPosting(actionName);
     setToast('');
@@ -759,16 +764,17 @@ export default function ProcessPayrollWorkspace({
         body: JSON.stringify({
           action: actionName,
           period,
-          pack,
-          company,
+          pack: selectedScope.pack,
+          company: selectedScope.company,
+          scheduleId: selectedScope.id,
           runId: run?.id || undefined,
-          note: `${actionName} from process payroll workspace (${company} ${pack})`,
+          note: `${actionName} from process payroll workspace (${selectedScope.label})`,
         }),
       });
       const json = (await res.json()) as ApiResponse<{ run: PayrollRun }>;
       if (!res.ok || json.status !== 'success') throw new Error(json.error || 'Unable to update payroll run');
-      setToast(`${json.data?.run.packLabel || pack} moved to ${json.data?.run.status || 'updated'}.`);
-      await load(period, role, pack, company);
+      setToast(`${json.data?.run.packLabel || selectedScope.label} moved to ${json.data?.run.status || 'updated'}.`);
+      await load(period, role, selectedScope.pack, selectedScope.company, selectedScope.id);
     } catch (event) {
       setToast(event instanceof Error ? event.message : 'Unable to update payroll run');
     } finally {

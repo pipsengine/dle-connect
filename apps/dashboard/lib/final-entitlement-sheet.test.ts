@@ -50,6 +50,10 @@ const official2026Holidays = [
 assert(DLE_ANNUAL_WORKING_DAYS === 248, 'company working-day year is 248');
 assert(!isStatutoryNigeriaWorkHoliday("Valentine's Day"), 'Valentine is not a work holiday');
 assert(!isStatutoryNigeriaWorkHoliday("Children's Day"), 'Children’s Day is not a work holiday');
+assert(!isStatutoryNigeriaWorkHoliday('Christmas Eve'), 'Christmas Eve is not a Nigerian public holiday');
+assert(!isStatutoryNigeriaWorkHoliday("New Year's Eve"), "New Year's Eve is not a Nigerian public holiday");
+assert(isStatutoryNigeriaWorkHoliday('Christmas Day'), 'Christmas Day is a work holiday');
+assert(isStatutoryNigeriaWorkHoliday('Boxing Day'), 'Boxing Day is a work holiday');
 assert(isStatutoryNigeriaWorkHoliday('Eid El-Fitr'), 'Eid is a work holiday');
 assert(isStatutoryNigeriaWorkHoliday('National Day'), 'Independence / National Day is a work holiday');
 

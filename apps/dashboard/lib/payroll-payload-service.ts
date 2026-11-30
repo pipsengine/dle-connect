@@ -22,6 +22,7 @@ import {
   payrollRunPeriodLabelForPack,
   resolvePayrollRunCompany,
   resolvePayrollRunPack,
+  resolvePayrollRunScheduleId,
   type PayrollRunPack,
   type PayrollRunSnapshot,
   type UnifiedPayrollRun,
@@ -99,7 +100,7 @@ const moneyTotalsFromRecords = (
 };
 
 /** Apply NGN/USD schedule card filter on top of a pack calculation. */
-const applyCurrencySliceToCalculation = <T extends {
+export const applyCurrencySliceToCalculation = <T extends {
   records: PayrollCalculationRecord[];
   summary: Record<string, unknown>;
 }>(
@@ -333,7 +334,11 @@ const loadPriorMonthComparison = async (
   if (!priorPeriod) return { totals: null, records: [] };
   const periodState = await listPayrollPeriods();
   const periodRecord = periodState.periods.find((item) => item.period === priorPeriod) || null;
-  const run = await getPayrollRunForPeriod(priorPeriod, pack, company).catch(() => null);
+  const scheduleId = currencySlice === 'usd' ? 'dle-usd' : findPayrollScheduleScope(pack, company).id;
+  let run = await getPayrollRunForPeriod(priorPeriod, pack, company, scheduleId).catch(() => null);
+  if (!run && currencySlice === 'usd') {
+    run = await getPayrollRunForPeriod(priorPeriod, pack, company, 'dle-salaries').catch(() => null);
+  }
   const payrollComputed = isPayrollComputed(run, periodRecord);
 
   if (payrollComputed && run) {
@@ -341,7 +346,7 @@ const loadPriorMonthComparison = async (
     if (shouldUseSnapshot(run, periodRecord, snapshot) && snapshot) {
       let calculation = await buildPayrollCalculationFromSnapshot(priorPeriod, snapshot);
       calculation = filterPayrollCalculationByPack(calculation, pack, company);
-      // DLE USD shares the DLE salaried run. Compare it with last month's dollar staff, not the naira pack.
+      // Dollar comparison uses the DLE USD run when that month has one, otherwise the legacy shared snapshot.
       if (currencySlice === 'usd') {
         calculation = applyCurrencySliceToCalculation(calculation, 'usd');
         const totals = totalsFromSummaryAndRecords(priorPeriod, calculation.summary, calculation.records, true, 'usd');
@@ -401,8 +406,26 @@ const buildMonthOverMonthForScope = async (
  * selected pack shows today's figures. The period total is what the NGN Excel export
  * covers, so the cards can be reconciled against the workbook.
  */
-const runMatchesScope = (run: UnifiedPayrollRun, pack: PayrollRunPack, company: PayrollCompany) =>
-  resolvePayrollRunPack(run) === pack && resolvePayrollRunCompany(run) === company;
+const runMatchesSchedule = (run: UnifiedPayrollRun, scope: PayrollScheduleScope) =>
+  resolvePayrollRunScheduleId(run) === scope.id;
+
+/** Status comes from this schedule's own run. Dollar figures can still be read from the legacy DLE Salaries snapshot until DLE USD is calculated. */
+const runsForSchedule = (
+  runs: UnifiedPayrollRun[],
+  scope: PayrollScheduleScope,
+  periodRecord: { status: string } | null,
+) => {
+  const own = runs.find((run) => runMatchesSchedule(run, scope)) || null;
+  if (scope.id !== 'dle-usd') return { statusRun: own, calculationRun: own };
+  const legacy = runs.find((run) => runMatchesSchedule(run, findPayrollScheduleScope('salaried', 'DLE'))) || null;
+  if (!own) return { statusRun: legacy, calculationRun: legacy };
+  if (!isPayrollComputed(own, periodRecord) && legacy && isPayrollComputed(legacy, periodRecord)) {
+    return { statusRun: own, calculationRun: legacy };
+  }
+  return { statusRun: own, calculationRun: own };
+};
+
+const periodCanGainRuns = (periodRecord: { status: string } | null) => periodRecord?.status !== 'Closed';
 
 const buildPackTotals = async (
   period: string,
@@ -411,10 +434,11 @@ const buildPackTotals = async (
   selected: { pack: PayrollRunPack; company: PayrollCompany; calculation: Awaited<ReturnType<typeof calculatePayrollForPeriod>>; payrollComputed: boolean },
 ) => {
   const scheduleTotals = await Promise.all(PAYROLL_SCHEDULE_SCOPES.map(async (scope) => {
-    const run = packRunsSource.find((item) => runMatchesScope(item, scope.pack, scope.company)) || null;
-    const resolved = scope.pack === selected.pack && scope.company === selected.company
+    const { statusRun, calculationRun } = runsForSchedule(packRunsSource, scope, periodRecord);
+    const selectedScheduleId = findPayrollScheduleScope(selected.pack, selected.company).id;
+    const resolved = scope.id === selectedScheduleId
       ? { calculation: selected.calculation, payrollComputed: selected.payrollComputed }
-      : await resolvePeriodCalculation(period, run, periodRecord, scope.pack, scope.company).catch(() => null);
+      : await resolvePeriodCalculation(period, calculationRun, periodRecord, scope.pack, scope.company).catch(() => null);
     const sliced = resolved
       ? applyCurrencySliceToCalculation(resolved.calculation, scope.currencySlice)
       : null;
@@ -425,8 +449,8 @@ const buildPackTotals = async (
       company: scope.company,
       packLabel: scope.label,
       href: scope.href,
-      runId: run?.id || null,
-      status: run?.status || 'Draft',
+      runId: statusRun?.id || null,
+      status: statusRun?.status || 'Draft',
       computed: Boolean(resolved?.payrollComputed),
       employeeCount: Number(summary?.payrollEligible || summary?.employees || 0),
       readyEmployees: Number(summary?.readyEmployees || summary?.ready || 0),
@@ -436,7 +460,7 @@ const buildPackTotals = async (
     };
   }));
   const totals = PAYROLL_RUN_PACKS.map((pack) => {
-    // Avoid double-counting DLE USD (same salaried run as DLE Salaries).
+    // Period totals reconcile to the NGN workbook. DLE USD stays on its own card.
     const items = scheduleTotals.filter((item) => item.pack === pack && item.id !== 'dle-usd');
     return {
       pack,
@@ -477,13 +501,15 @@ const mapRunForProcessing = (run: Awaited<ReturnType<typeof getPayrollRunForPeri
   if (!run) return null;
   const pack = resolvePayrollRunPack(run);
   const company = resolvePayrollRunCompany(run);
-  const scope = company ? findPayrollScheduleScope(pack, company) : null;
+  const scheduleId = resolvePayrollRunScheduleId(run);
+  const scope = payrollScheduleScopeById(scheduleId);
   return {
         id: run.id,
         period: run.period,
-        periodLabel: payrollRunPeriodLabelForPack(payrollPeriodLabel(run.period), pack, company),
+        periodLabel: payrollRunPeriodLabelForPack(payrollPeriodLabel(run.period), pack, company, scheduleId),
         pack,
         company,
+        scheduleId,
         packLabel: scope?.label || payrollRunPackShortLabel(pack),
         status: run.status,
         employeeCount: run.employeeCount,
@@ -563,11 +589,23 @@ const buildPackPayload = async (
   canViewMoney: boolean,
   company: PayrollCompany = 'DLE',
   scheduleScope?: PayrollScheduleScope | null,
+  calculationRun?: UnifiedPayrollRun | null,
 ) => {
   const scope = scheduleScope || findPayrollScheduleScope(pack, company);
-  const scopedRun = run ? { ...run, pack: resolvePayrollRunPack(run) || pack, company: resolvePayrollRunCompany(run) || company } : null;
-  const resolved = await resolvePeriodCalculation(period, scopedRun, periodRecord, pack, company);
-  const calculation = applyCurrencySliceToCalculation(resolved.calculation, scope.currencySlice);
+  const statusRun = run ? { ...run, pack: resolvePayrollRunPack(run) || pack, company: resolvePayrollRunCompany(run) || company, scheduleId: scope.id } : null;
+  const sourceRun = calculationRun || statusRun;
+  let resolved = await resolvePeriodCalculation(period, sourceRun, periodRecord, pack, company);
+  let calculation = applyCurrencySliceToCalculation(resolved.calculation, scope.currencySlice);
+  if (
+    scope.currencySlice === 'usd'
+    && calculation.records.length === 0
+    && sourceRun
+    && resolvePayrollRunScheduleId(sourceRun) !== 'dle-usd'
+  ) {
+    const live = await calculatePayrollForPeriod(period, { pack: scope.pack, company: scope.company });
+    calculation = applyCurrencySliceToCalculation(live, 'usd');
+    resolved = { ...resolved, calculation: live, payrollComputed: resolved.payrollComputed || calculation.records.length > 0 };
+  }
   const dataMode = resolved.dataMode;
   const payrollComputed = resolved.payrollComputed;
   const totals = totalsFromSummaryAndRecords(period, calculation.summary, calculation.records, payrollComputed, scope.currencySlice);
@@ -618,7 +656,7 @@ const buildPackPayload = async (
     dataSource: calculation.dataSource,
     enterpriseSourceActive: calculation.enterpriseSourceActive,
     configurations: calculation.configurations,
-    run: mapRunForProcessing(scopedRun),
+    run: mapRunForProcessing(statusRun),
     dataMode,
     payrollComputed,
     summary: displaySummary,
@@ -631,10 +669,10 @@ const buildPackPayload = async (
     },
     controls: calculation.controls,
     approvalWorkflow: {
-      stageLabel: resolvePayrollApprovalStageLabel(scopedRun),
-      nextOwner: resolvePayrollApprovalNextOwner(scopedRun),
-      stages: getPayrollApprovalStageState(scopedRun),
-      currentOwnerHint: resolvePayrollApprovalNextOwner(scopedRun),
+      stageLabel: resolvePayrollApprovalStageLabel(statusRun),
+      nextOwner: resolvePayrollApprovalNextOwner(statusRun),
+      stages: getPayrollApprovalStageState(statusRun),
+      currentOwnerHint: resolvePayrollApprovalNextOwner(statusRun),
     },
   };
 };
@@ -663,16 +701,16 @@ export const buildProcessingPayload = async (
 
   let packRuns = periodPackRuns;
   const missingScope = payrollRunScopes().some(
-    (item) => !packRuns.some((run) => runMatchesScope(run, item.pack, item.company)),
+    (item) => !packRuns.some((run) => runMatchesSchedule(run, item)),
   );
-  if (!packRuns.length || missingScope) {
+  if (periodCanGainRuns(periodRecord) && (!packRuns.length || missingScope)) {
     packRuns = await ensurePayrollRunsForPeriod(period, payrollPeriodLabel(period), 'System');
   }
 
   const packPayloads = await Promise.all(
     PAYROLL_SCHEDULE_SCOPES.map(async (item) => {
-      const packRun = packRuns.find((run) => runMatchesScope(run, item.pack, item.company)) || null;
-      return buildPackPayload(period, item.pack, packRun, periodRecord, perms.canViewMoney, item.company, item);
+      const { statusRun, calculationRun } = runsForSchedule(packRuns, item, periodRecord);
+      return buildPackPayload(period, item.pack, statusRun, periodRecord, perms.canViewMoney, item.company, item, calculationRun);
     }),
   );
   const activePack = packPayloads.find((item) => item.scheduleId === scope.id)
@@ -719,8 +757,8 @@ export const buildProcessingPayload = async (
     const priorRuns = await listPayrollRunsForPeriod(priorPeriod).catch(() => []);
     const priorPeriodRecord = periodState.periods.find((item) => item.period === priorPeriod) || null;
     const priorPacks = (await Promise.all(PAYROLL_SCHEDULE_SCOPES.map(async (item) => {
-      const priorRun = priorRuns.find((run) => runMatchesScope(run, item.pack, item.company)) || null;
-      const resolved = await resolvePeriodCalculation(priorPeriod, priorRun, priorPeriodRecord, item.pack, item.company).catch(() => null);
+      const { statusRun: priorStatusRun, calculationRun: priorCalculationRun } = runsForSchedule(priorRuns, item, priorPeriodRecord);
+      const resolved = await resolvePeriodCalculation(priorPeriod, priorCalculationRun, priorPeriodRecord, item.pack, item.company).catch(() => null);
       if (!resolved) return null;
       const sliced = applyCurrencySliceToCalculation(resolved.calculation, item.currencySlice);
       return {
@@ -730,7 +768,7 @@ export const buildProcessingPayload = async (
         company: item.company,
         payrollComputed: resolved.payrollComputed,
         run: {
-          status: priorRun?.status || 'Computed',
+          status: priorStatusRun?.status || 'Computed',
           employeeCount: Number(sliced.summary.employees || sliced.records.length || 0),
         },
         summary: sliced.summary,
@@ -784,7 +822,7 @@ export const buildProcessingPayload = async (
     dataSource: activePack.dataSource,
     enterpriseSourceActive: activePack.enterpriseSourceActive,
     period,
-    periodLabel: payrollRunPeriodLabelForPack(payrollPeriodLabel(period), pack, company),
+    periodLabel: payrollRunPeriodLabelForPack(payrollPeriodLabel(period), pack, company, scope.id),
     pack: activePack.pack,
     company,
     packLabel: activePack.packLabel,
@@ -815,7 +853,7 @@ export const buildProcessingPayload = async (
         id: 'schedule-split',
         label: 'Payroll schedules',
         status: 'Split cost',
-        detail: 'DLE Salaries (NGN), DLE USD, DLPC Salaries, DLE Day-rate, and DLPC Day-rate. DLE USD shares the DLE salaried run.',
+        detail: 'DLE Salaries (NGN), DLE USD, DLPC Salaries, DLE Day-rate, and DLPC Day-rate. Each schedule has its own approval. Open and close still apply to the whole month.',
         tone: 'cyan',
       },
     ],
@@ -826,12 +864,14 @@ export const buildProcessingPayload = async (
 const mapManagementRun = (item: Awaited<ReturnType<typeof listPayrollRuns>>[number]) => {
   const pack = resolvePayrollRunPack(item);
   const company = resolvePayrollRunCompany(item);
-  const scope = company ? findPayrollScheduleScope(pack, company) : null;
+  const scheduleId = resolvePayrollRunScheduleId(item);
+  const scope = payrollScheduleScopeById(scheduleId);
   return {
   id: item.id,
   period: item.period,
   pack,
   company,
+  scheduleId,
   packLabel: scope?.label || payrollRunPackShortLabel(pack),
   status: item.status,
   employeeCount: item.employeeCount,
@@ -910,23 +950,24 @@ export const buildManagementPayload = async (
   const periodRecord = periodState.periods.find((item) => item.period === period) || null;
   let packRunsSource = periodPackRuns;
   const missingScope = payrollRunScopes().some(
-    (item) => !packRunsSource.some((run) => runMatchesScope(run, item.pack, item.company)),
+    (item) => !packRunsSource.some((run) => runMatchesSchedule(run, item)),
   );
-  if (!packRunsSource.length || missingScope) {
+  if (periodCanGainRuns(periodRecord) && (!packRunsSource.length || missingScope)) {
     packRunsSource = await ensurePayrollRunsForPeriod(period, payrollPeriodLabel(period), 'System');
   }
   // company=all must not bind to a single DLE/DLPC run snapshot (that would drop the other site).
   const selectedRun = allCompanies
     ? null
     : (
-      packRunsSource.find((item) => runMatchesScope(item, pack, scopeCompany))
-      || (await getPayrollRunForPeriod(period, pack, scopeCompany))
+      packRunsSource.find((item) => runMatchesSchedule(item, scope))
+      || (await getPayrollRunForPeriod(period, pack, scopeCompany, scope.id))
       || null
     );
   const anyRunComputed = packRunsSource.some((item) => isPayrollComputed(item, periodRecord));
   const resolvedParts = allCompanies
     ? await Promise.all((['DLE', 'DLPC'] as PayrollCompany[]).map((itemCompany) => {
-      const itemRun = packRunsSource.find((item) => runMatchesScope(item, pack, itemCompany)) || null;
+      const itemScope = findPayrollScheduleScope(pack, itemCompany);
+      const itemRun = packRunsSource.find((item) => runMatchesSchedule(item, itemScope)) || null;
       return resolvePeriodCalculation(period, itemRun, periodRecord, pack, itemCompany, {
         preserveStandingAmounts: true,
         anyRunComputed,
@@ -1027,7 +1068,7 @@ export const buildManagementPayload = async (
       : null,
     periods: periodState.periods.map((item) => {
       const itemPackRuns = runs.filter((row) => row.period === item.period);
-      const periodRun = itemPackRuns.find((row) => runMatchesScope(row, pack, scopeCompany))
+      const periodRun = itemPackRuns.find((row) => runMatchesSchedule(row, scope))
         || itemPackRuns.find((row) => resolvePayrollRunPack(row) === pack)
         || itemPackRuns[0];
       return {

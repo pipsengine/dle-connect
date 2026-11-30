@@ -9,6 +9,9 @@ CREATE TABLE [security].[VisitorVisits] (
   [Email] NVARCHAR(180) NULL,
   [Company] NVARCHAR(180) NULL,
   [VisitorType] NVARCHAR(80) NULL,
+  [VisitType] NVARCHAR(40) NULL,
+  [DeliveryKind] NVARCHAR(40) NULL,
+  [EntryPath] NVARCHAR(40) NULL,
   [Nationality] NVARCHAR(80) NULL,
   [VisitDate] DATE NULL,
   [VisitTime] NVARCHAR(20) NULL,
@@ -54,6 +57,15 @@ IF NOT EXISTS (
   SELECT 1 FROM sys.indexes WHERE name = N'IX_VisitorVisits_Host' AND object_id = OBJECT_ID(N'[security].[VisitorVisits]')
 )
   CREATE INDEX [IX_VisitorVisits_Host] ON [security].[VisitorVisits]([HostName]);
+
+IF COL_LENGTH(N'[security].[VisitorVisits]', N'VisitType') IS NULL
+  ALTER TABLE [security].[VisitorVisits] ADD [VisitType] NVARCHAR(40) NULL;
+
+IF COL_LENGTH(N'[security].[VisitorVisits]', N'DeliveryKind') IS NULL
+  ALTER TABLE [security].[VisitorVisits] ADD [DeliveryKind] NVARCHAR(40) NULL;
+
+IF COL_LENGTH(N'[security].[VisitorVisits]', N'EntryPath') IS NULL
+  ALTER TABLE [security].[VisitorVisits] ADD [EntryPath] NVARCHAR(40) NULL;
 
 IF COL_LENGTH(N'[security].[VisitorVisits]', N'RequesterEmail') IS NULL
   ALTER TABLE [security].[VisitorVisits] ADD [RequesterEmail] NVARCHAR(180) NULL;

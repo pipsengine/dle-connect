@@ -28,6 +28,7 @@ import {
   paymentUsesProcurementHat,
   resolvePaymentDepartmentHat,
 } from '@/lib/finance-intelligence/payment-department-hats';
+import { lookupPaymentProjectName } from '@/lib/finance-intelligence/payment-project-name';
 
 export const ALLOWED_PAYMENT_CURRENCIES = ['NGN', 'USD', 'EUR', 'GBP'] as const;
 export const PAYMENT_TYPES = [
@@ -199,6 +200,8 @@ export type PaymentRequestRow = {
   location: string;
   costCentre: string;
   projectCode: string;
+  /** Resolved from the project register for payment details. Not stored on the request. */
+  projectName?: string;
   priority: string;
   requiredDate: string | null;
   requesterCode: string;
@@ -723,7 +726,10 @@ FROM [finance].[PaymentRequests]
 WHERE [RequestId] = @RequestId OR [RequestNumber] = @RequestId
 `);
     const row = result.recordset?.[0] as Record<string, unknown> | undefined;
-    return row ? mapRow(row) : null;
+    if (!row) return null;
+    const mapped = mapRow(row);
+    mapped.projectName = await lookupPaymentProjectName(mapped.projectCode);
+    return mapped;
   } catch {
     return null;
   }
@@ -4403,5 +4409,6 @@ WHERE [RequestId] = @RequestId
   }
 
   refreshProjectPaymentCosts();
+  request.projectName = request.projectName || await lookupPaymentProjectName(request.projectCode);
   return { request };
 };

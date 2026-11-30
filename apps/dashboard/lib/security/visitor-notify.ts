@@ -1,20 +1,25 @@
 import { buildDleEmail, formatEmailDate, resolveEmailLogoUrl } from '@/lib/email-templates';
 import { sendTransactionalEmail } from '@/lib/mail-service';
 import { resolveWorkflowLinkOrigin } from '@/lib/public-app-url';
-import type { VisitorStatus, VisitorVisit } from '@/lib/security/visitor-types';
+import type { VisitorVisit } from '@/lib/security/visitor-types';
+import { skipsReception } from '@/lib/security/visitor-views';
 
-const stageCopy = (status: VisitorStatus, visitorName: string) => {
-  if (status === 'Pending Security Check-in') {
+const stageCopy = (visit: VisitorVisit) => {
+  const visitorName = visit.visitorName;
+  const direct = skipsReception(visit);
+  if (visit.status === 'Pending Security Check-in') {
     return {
       subject: `Visitor registered — ${visitorName}`,
       headline: 'Visitor registration received',
-      intro: `${visitorName} has been registered. Security will check the visitor in on arrival before reception completes site entry.`,
+      intro: direct
+        ? `${visitorName} has been registered to go direct to an office on site. Security will check the visitor in and out. Reception is not part of this visit.`
+        : `${visitorName} has been registered. Security will check the visitor in on arrival before reception completes site entry.`,
       badge: 'Awaiting security check-in',
       tone: 'info' as const,
-      next: 'Next step: security check-in.',
+      next: direct ? 'Next step: security check-in, then security check-out.' : 'Next step: security check-in.',
     };
   }
-  if (status === 'Pending Reception Check-in') {
+  if (visit.status === 'Pending Reception Check-in') {
     return {
       subject: `Security check-in completed — ${visitorName}`,
       headline: 'Security check-in completed',
@@ -24,17 +29,19 @@ const stageCopy = (status: VisitorStatus, visitorName: string) => {
       next: 'Next step: reception check-in.',
     };
   }
-  if (status === 'Checked In') {
+  if (visit.status === 'Checked In') {
     return {
       subject: `Visitor checked in — ${visitorName}`,
       headline: 'Visitor is on site',
-      intro: `Reception has checked ${visitorName} in. The visitor is now on site.`,
+      intro: direct
+        ? `Security has checked ${visitorName} in. The visitor is on site and will not pass reception.`
+        : `Reception has checked ${visitorName} in. The visitor is now on site.`,
       badge: 'Checked in',
       tone: 'success' as const,
-      next: 'Next step: reception check-out when the visit ends.',
+      next: direct ? 'Next step: security check-out when the visit ends.' : 'Next step: reception check-out when the visit ends.',
     };
   }
-  if (status === 'Pending Security Check-out') {
+  if (visit.status === 'Pending Security Check-out') {
     return {
       subject: `Reception check-out completed — ${visitorName}`,
       headline: 'Reception check-out completed',
@@ -44,7 +51,7 @@ const stageCopy = (status: VisitorStatus, visitorName: string) => {
       next: 'Next step: security check-out.',
     };
   }
-  if (status === 'Checked Out') {
+  if (visit.status === 'Checked Out') {
     return {
       subject: `Visit closed — ${visitorName}`,
       headline: 'Visit closed',
@@ -58,7 +65,7 @@ const stageCopy = (status: VisitorStatus, visitorName: string) => {
 };
 
 export const notifyVisitorRequester = async (visit: VisitorVisit, requesterEmail: string, requesterName: string) => {
-  const copy = stageCopy(visit.status, visit.visitorName);
+  const copy = stageCopy(visit);
   const email = requesterEmail.trim();
   if (!copy || !email) return;
   const origin = resolveWorkflowLinkOrigin();

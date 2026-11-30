@@ -1,5 +1,8 @@
 import path from 'node:path';
+import { isStatutoryNigeriaWorkHoliday } from '@/lib/final-entitlement-sheet';
 import { readHrisDataFile, writeHrisDataFile } from '@/lib/hris-data-paths';
+
+export { isStatutoryNigeriaWorkHoliday };
 
 export type NigeriaPublicHoliday = {
   id: string;
@@ -203,36 +206,49 @@ export const resolveNigeriaPublicHolidays = async (options?: {
   const cacheAge = cache?.fetchedAt ? now - new Date(cache.fetchedAt).getTime() : Number.POSITIVE_INFINITY;
   const cacheFresh = Boolean(cache?.holidays?.length) && cacheAge < CACHE_TTL_MS && !options?.forceRefresh;
 
-  let feedHolidays: NigeriaPublicHoliday[] = [];
+  let rawFeedHolidays: NigeriaPublicHoliday[] = [];
   let source: 'google-calendar' | 'cache' | 'fallback' = 'fallback';
   let sourceUrl: string | null | undefined;
 
   if (cacheFresh && cache) {
-    feedHolidays = cache.holidays;
+    rawFeedHolidays = cache.holidays;
     source = 'cache';
     sourceUrl = cache.sourceUrl;
   } else {
     const fetched = await fetchNigeriaPublicHolidaysFromGoogle();
     if (fetched.holidays.length) {
-      feedHolidays = fetched.holidays;
+      rawFeedHolidays = fetched.holidays;
       source = 'google-calendar';
       sourceUrl = fetched.sourceUrl;
       await writeJsonFile(CACHE_PATH, {
         fetchedAt: new Date().toISOString(),
         sourceUrl: sourceUrl || undefined,
-        holidays: feedHolidays,
+        holidays: rawFeedHolidays,
       } satisfies HolidayCache);
     } else if (cache?.holidays?.length) {
-      feedHolidays = cache.holidays;
+      rawFeedHolidays = cache.holidays;
       source = 'cache';
       sourceUrl = cache.sourceUrl;
     } else {
-      feedHolidays = years.flatMap((y) => nigeriaFallbackHolidaysForYear(y));
+      rawFeedHolidays = years.flatMap((y) => nigeriaFallbackHolidaysForYear(y));
       source = 'fallback';
     }
   }
 
-  const hrOverrides = await readHrOverrideHolidays();
+  // Google's Nigeria calendar mixes statutory public holidays with cultural observances
+  // (Christmas Eve, New Year's Eve, Valentine's, etc.). Leave / OT only use statutory days.
+  const nonStatutoryFeedDates = new Set(
+    rawFeedHolidays
+      .filter((item) => !isStatutoryNigeriaWorkHoliday(item.label))
+      .map((item) => item.date),
+  );
+  const feedHolidays = rawFeedHolidays.filter((item) => isStatutoryNigeriaWorkHoliday(item.label));
+
+  const hrOverrides = (await readHrOverrideHolidays()).filter(
+    (item) =>
+      String(item.id).startsWith('hr-') ||
+      (isStatutoryNigeriaWorkHoliday(item.label) && !nonStatutoryFeedDates.has(item.date)),
+  );
   const holidays = mergeHolidayLists(feedHolidays, hrOverrides);
   const dates = holidays.map((item) => item.date);
 
@@ -240,7 +256,14 @@ export const resolveNigeriaPublicHolidays = async (options?: {
   // Only persist when dates change — a new syncedAt on every load dirties git and blocks pull.
   try {
     const payroll = await readJsonFile<{ dates?: string[] }>(PAYROLL_HOLIDAY_PATH, { dates: [] });
-    const mergedDates = Array.from(new Set([...(payroll.dates || []).map(dateOnly).filter(Boolean), ...dates])).sort();
+    const mergedDates = Array.from(
+      new Set([
+        ...(payroll.dates || [])
+          .map(dateOnly)
+          .filter((date) => Boolean(date) && !nonStatutoryFeedDates.has(date)),
+        ...dates,
+      ]),
+    ).sort();
     const currentDates = Array.from(new Set((payroll.dates || []).map(dateOnly).filter(Boolean))).sort();
     if (currentDates.join('|') !== mergedDates.join('|')) {
       await writeJsonFile(PAYROLL_HOLIDAY_PATH, { dates: mergedDates, syncedFrom: 'nigeria-public-holidays', syncedAt: new Date().toISOString() });
@@ -265,11 +288,17 @@ export const resolveNigeriaPublicHolidays = async (options?: {
       .map((item) => ({ id: item.id, label: item.label, date: item.date }));
     const hrOnly = (leaveConfig.holidays || []).filter((item) => {
       const id = String(item.id || '');
-      return id.startsWith('hr-') || (!id.startsWith('gcal-') && !id.startsWith('ng-fallback-') && !id.startsWith('ng-'));
+      const date = dateOnly(item.date);
+      if (id.startsWith('hr-')) return Boolean(date);
+      if (id.startsWith('gcal-') || id.startsWith('ng-fallback-') || id.startsWith('ng-')) return false;
+      // Legacy non-feed entries: drop cultural observances that are not public holidays.
+      if (!date || nonStatutoryFeedDates.has(date) || !isStatutoryNigeriaWorkHoliday(item.label)) return false;
+      return true;
     });
     const byDate = new Map<string, { id: string; label: string; date: string }>();
     for (const item of [...feedForLeave, ...hrOnly]) {
       if (!item.date) continue;
+      if (nonStatutoryFeedDates.has(item.date) && !String(item.id).startsWith('hr-')) continue;
       byDate.set(item.date, item);
     }
     const nextHolidays = Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));

@@ -24,6 +24,7 @@ import {
   payrollRunPeriodLabelForPack,
   resolvePayrollRunCompany,
   resolvePayrollRunPack,
+  resolvePayrollRunScheduleId,
   savePayrollRun,
   type PayrollRunPack,
   type UnifiedPayrollRun,
@@ -41,8 +42,10 @@ import {
 import {
   PAYROLL_SCHEDULE_SCOPES,
   normalizePayrollCompany,
+  payrollScheduleScopeById,
   type PayrollCompany,
 } from '@/lib/payroll-schedule-scope';
+import { applyCurrencySliceToCalculation } from '@/lib/payroll-payload-service';
 import { payrollRunScopeMismatchMessage } from '@/lib/payroll-run-scope-guard';
 import type { PayrollSessionRole } from '@/lib/payroll-session';
 import {
@@ -83,10 +86,10 @@ type WorkflowInput = {
   paymentDate?: string | null;
   isGlobalAdmin?: boolean;
   baseUrl?: string | null;
-  /** Target pack for approval / artifact actions. Calculate/create without pack+company updates all four schedules. */
+  /** Target pack for approval / artifact actions. Calculate/create without pack+company updates every schedule. */
   pack?: PayrollRunPack | string | null;
   company?: PayrollCompany | string | null;
-  /** Schedule card the user acted on. DLE USD shares the DLE salaried run. */
+  /** Schedule card the user acted on. DLE Salaries and DLE USD are separate runs. */
   scheduleId?: string | null;
   runId?: string | null;
 };
@@ -154,8 +157,9 @@ export const executePayrollWorkflowAction = async (input: WorkflowInput) => {
   if (['calculate', 'create-run', 'validate-payroll'].includes(action)) invalidatePayrollEmployeeCache();
   const periodLabel = payrollPeriodLabel(period);
 
-  let resolvedPack = normalizePayrollRunPack(input.pack);
-  let resolvedCompany = normalizePayrollCompany(input.company);
+  const requestedSchedule = payrollScheduleScopeById(input.scheduleId);
+  let resolvedPack = requestedSchedule?.pack || normalizePayrollRunPack(input.pack);
+  let resolvedCompany = requestedSchedule?.company || normalizePayrollCompany(input.company);
   if ((!resolvedPack || !resolvedCompany) && input.runId) {
     const byId = await getPayrollRun(input.runId);
     if (byId) {
@@ -253,7 +257,7 @@ export const executePayrollWorkflowAction = async (input: WorkflowInput) => {
     };
   }
 
-  // Dual calculate / create-run / validate for all four schedules when pack+company are not specified.
+  // Calculate / create-run / validate for every schedule when pack+company are not specified.
   if (['calculate', 'create-run', 'validate-payroll'].includes(action) && processAllSchedules) {
     if (payrollExcelAmountOverlayApplies(period)) await persistAppliedPayrollSchedulesToHris(period);
     const results: Array<{ run: UnifiedPayrollRun; calculation: Awaited<ReturnType<typeof calculatePayrollForPeriod>> }> = [];
@@ -263,6 +267,8 @@ export const executePayrollWorkflowAction = async (input: WorkflowInput) => {
         action,
         pack: scope.pack,
         company: scope.company,
+        scheduleId: scope.id,
+        runId: null,
       });
       results.push({ run: nested.run, calculation: nested.calculation });
     }
@@ -276,15 +282,19 @@ export const executePayrollWorkflowAction = async (input: WorkflowInput) => {
 
   const pack = packsToProcess[0];
   const company = resolvedCompany || 'DLE';
+  const schedule = requestedSchedule;
   const runFromId = input.runId ? await getPayrollRun(input.runId) : null;
-  if (runFromId) {
+  if (runFromId && !periodWideActions.has(action)) {
     const mismatch = payrollRunScopeMismatchMessage(runFromId, input);
     if (mismatch) throw new Error(mismatch);
   }
-  let run = runFromId || (await getPayrollRunForPeriod(period, pack, company)) || (await ensurePayrollRun(period, periodLabel, actor, pack, company));
+  let run = runFromId
+    || (await getPayrollRunForPeriod(period, pack, company, schedule?.id))
+    || (await ensurePayrollRun(period, periodLabel, actor, pack, company, schedule?.id));
   run.pack = resolvePayrollRunPack(run);
   run.company = resolvePayrollRunCompany(run) || company;
-  run.periodLabel = payrollRunPeriodLabelForPack(periodLabel, run.pack, run.company);
+  run.scheduleId = resolvePayrollRunScheduleId(run);
+  run.periodLabel = payrollRunPeriodLabelForPack(periodLabel, run.pack, run.company, run.scheduleId);
   let calculation: Awaited<ReturnType<typeof calculatePayrollForPeriod>> | null = null;
   const loadCalculation = async () => {
     if (!calculation) {
@@ -296,6 +306,8 @@ export const executePayrollWorkflowAction = async (input: WorkflowInput) => {
           company: resolvePayrollRunCompany(run) || company,
         },
       );
+      const currencySlice = payrollScheduleScopeById(run.scheduleId)?.currencySlice || 'all';
+      if (currencySlice !== 'all') calculation = applyCurrencySliceToCalculation(calculation, currencySlice);
       await assertStoredDayrateScheduleVisible(period);
       await assertStoredSalaryScheduleVisible(period);
     }
@@ -316,7 +328,7 @@ export const executePayrollWorkflowAction = async (input: WorkflowInput) => {
     });
   };
 
-  run = run || (await ensurePayrollRun(period, periodLabel, actor, pack, company));
+  run = run || (await ensurePayrollRun(period, periodLabel, actor, pack, company, schedule?.id));
   action = resolvePayrollApprovalActionForRun(action, run) as string;
 
   const notifyNext = async () => {
@@ -410,8 +422,7 @@ export const executePayrollWorkflowAction = async (input: WorkflowInput) => {
   }
 
   if (action === 'close-period' && packsToProcess.length > 1) {
-    const periodRuns = await listPayrollRunsForPeriod(period);
-    const targets = periodRuns.length ? periodRuns : await ensurePayrollRunsForPeriod(period, periodLabel, actor);
+    const targets = await ensurePayrollRunsForPeriod(period, periodLabel, actor);
     const blockers = targets.filter((item) => !payrollRunSatisfiesPeriodClose(item));
     if (blockers.length) {
       throw new Error(payrollPeriodCloseError(period, blockers));
@@ -474,7 +485,11 @@ export const executePayrollWorkflowAction = async (input: WorkflowInput) => {
     const periodRuns = await listPayrollRunsForPeriod(period);
     const targets = periodRuns.length ? periodRuns : await ensurePayrollRunsForPeriod(period, periodLabel, actor);
     for (const item of targets) {
-      if (item.status !== 'Closed') throw new Error(`Only closed packs can be reopened (${payrollRunPackShortLabel(resolvePayrollRunPack(item))}: ${item.status}).`);
+      if (item.status !== 'Closed') {
+        const scheduleLabel = payrollScheduleScopeById(resolvePayrollRunScheduleId(item))?.label
+          || payrollRunPackShortLabel(resolvePayrollRunPack(item));
+        throw new Error(`Only closed schedules can be reopened (${scheduleLabel}: ${item.status}).`);
+      }
       const before = item.status;
       item.status = 'Reopened';
       item.reopenedAt = nowIso();

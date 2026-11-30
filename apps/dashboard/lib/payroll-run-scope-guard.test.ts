@@ -4,6 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import { payrollRunScopeMismatchMessage } from './payroll-run-scope-guard';
+import { payrollRunIdForScope, resolvePayrollRunScheduleId } from './payroll-run-store';
 
 const dleSalaries = {
   id: 'payroll-2026-10-salaried-DLE',
@@ -33,13 +34,38 @@ const matchingDle = payrollRunScopeMismatchMessage(dleSalaries, {
 });
 assert.equal(matchingDle, null);
 
-const usdSharesDleRun = payrollRunScopeMismatchMessage(dleSalaries, {
+const dleUsd = {
+  id: 'payroll-2026-10-salaried-DLE-usd',
+  pack: 'salaried' as const,
+  company: 'DLE' as const,
+  scheduleId: 'dle-usd' as const,
+};
+
+const usdAgainstNgnRun = payrollRunScopeMismatchMessage(dleSalaries, {
   runId: dleSalaries.id,
   scheduleId: 'dle-usd',
   pack: 'salaried',
   company: 'DLE',
 });
-assert.equal(usdSharesDleRun, null);
+assert.match(usdAgainstNgnRun || '', /DLE USD/);
+assert.match(usdAgainstNgnRun || '', /DLE Salaries/);
+
+const matchingUsd = payrollRunScopeMismatchMessage(dleUsd, {
+  runId: dleUsd.id,
+  scheduleId: 'dle-usd',
+  pack: 'salaried',
+  company: 'DLE',
+});
+assert.equal(matchingUsd, null);
+
+const ngnAgainstUsdRun = payrollRunScopeMismatchMessage(dleUsd, {
+  runId: dleUsd.id,
+  scheduleId: 'dle-salaries',
+  pack: 'salaried',
+  company: 'DLE',
+});
+assert.match(ngnAgainstUsdRun || '', /DLE Salaries/);
+assert.match(ngnAgainstUsdRun || '', /DLE USD/);
 
 const companyOnly = payrollRunScopeMismatchMessage(dlpcSalaries, {
   runId: dlpcSalaries.id,
@@ -54,5 +80,17 @@ const noRunId = payrollRunScopeMismatchMessage(dlpcSalaries, {
   company: 'DLE',
 });
 assert.equal(noRunId, null);
+
+assert.equal(payrollRunIdForScope('2026-10', 'salaried', 'DLE', 'dle-salaries'), 'payroll-2026-10-salaried-DLE');
+assert.equal(payrollRunIdForScope('2026-10', 'salaried', 'DLE', 'dle-usd'), 'payroll-2026-10-salaried-DLE-usd');
+assert.equal(payrollRunIdForScope('2026-10', 'salaried', 'DLPC', 'dlpc-salaries'), 'payroll-2026-10-salaried-DLPC');
+assert.equal(
+  resolvePayrollRunScheduleId({ id: 'payroll-2026-10-salaried-DLE', pack: 'salaried', company: 'DLE' }),
+  'dle-salaries',
+);
+assert.equal(
+  resolvePayrollRunScheduleId({ id: 'payroll-2026-10-salaried-DLE-usd', pack: 'salaried', company: 'DLE' }),
+  'dle-usd',
+);
 
 console.log('payroll-run-scope-guard tests passed');

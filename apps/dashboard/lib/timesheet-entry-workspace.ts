@@ -1002,12 +1002,21 @@ export const resolveTimesheetEntry = async (input: { periodId: string; workDate:
   `).catch(() => ({ recordset: [] as Record<string, unknown>[] }));
   const legacyOffshoreCodes = new Set((legacyOffshore.recordset || []).map((row) => text(row.EmployeeCode).toUpperCase()));
   const endedOffshore = await connection.request().input('WorkDate', sql.Date, workDate).query(`
-    SELECT DISTINCT [EmployeeCode]
-    FROM [tsmgmt].[MobilizationEmployees]
-    WHERE [EffectiveFrom] <= @WorkDate
+    SELECT DISTINCT ended.[EmployeeCode]
+    FROM [tsmgmt].[MobilizationEmployees] ended
+    WHERE ended.[EffectiveFrom] <= @WorkDate
       AND (
-        ([ActualDemobilization] IS NOT NULL AND [ActualDemobilization] <= @WorkDate)
-        OR ([ActualReturn] IS NOT NULL AND [ActualReturn] <= @WorkDate)
+        (ended.[ActualDemobilization] IS NOT NULL AND ended.[ActualDemobilization] <= @WorkDate)
+        OR (ended.[ActualReturn] IS NOT NULL AND ended.[ActualReturn] <= @WorkDate)
+      )
+      AND NOT EXISTS (
+        SELECT 1
+        FROM [tsmgmt].[MobilizationEmployees] active
+        WHERE active.[EmployeeCode] = ended.[EmployeeCode]
+          AND active.[Status] IN (N'Planned', N'Mobilized', N'Extended')
+          AND active.[EffectiveFrom] <= @WorkDate
+          AND (active.[ActualReturn] IS NULL OR active.[ActualReturn] >= @WorkDate)
+          AND (active.[ActualDemobilization] IS NULL OR active.[ActualDemobilization] >= @WorkDate)
       )
   `).catch(() => ({ recordset: [] as Record<string, unknown>[] }));
   const endedOffshoreCodes = new Set((endedOffshore.recordset || []).map((row) => text(row.EmployeeCode).toUpperCase()));

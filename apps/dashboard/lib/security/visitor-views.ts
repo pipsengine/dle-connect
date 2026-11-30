@@ -65,14 +65,24 @@ const epoch = (value: string | null) => {
 
 export type DeskStatus = 'Ready for Check-in' | 'Waiting for Host' | 'Checked In' | 'Checked Out';
 
-export const visitorStageAction = (status: VisitorStatus) => {
+export const skipsReception = (visit: Pick<VisitorVisit, 'deliveryKind' | 'entryPath'>) =>
+  visit.deliveryKind === 'Material Delivery' || visit.entryPath === 'Direct to office';
+
+export const visitorStageAction = (status: VisitorStatus, visit?: Pick<VisitorVisit, 'deliveryKind' | 'entryPath'>) => {
+  const direct = visit ? skipsReception(visit) : false;
   if (status === 'Pending Security Check-in' || status === 'Pending Approval' || status === 'More Info Requested' || status === 'Waiting for Host') {
+    if (direct) {
+      return { status: 'Checked In' as const, role: 'security' as const, label: 'Security check-in', action: 'Security checked the visitor in. Reception is not required for this visit' };
+    }
     return { status: 'Pending Reception Check-in' as const, role: 'security' as const, label: 'Security check-in', action: 'Security checked the visitor in' };
   }
   if (status === 'Pending Reception Check-in') {
     return { status: 'Checked In' as const, role: 'reception' as const, label: 'Reception check-in', action: 'Reception checked the visitor in' };
   }
   if (status === 'Checked In' || status === 'Pending Reception Check-out') {
+    if (direct) {
+      return { status: 'Checked Out' as const, role: 'security' as const, label: 'Security check-out', action: 'Security checked the visitor out and closed the visit' };
+    }
     return { status: 'Pending Security Check-out' as const, role: 'reception' as const, label: 'Reception check-out', action: 'Reception checked the visitor out' };
   }
   if (status === 'Pending Security Check-out') {

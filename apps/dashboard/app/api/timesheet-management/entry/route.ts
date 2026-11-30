@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { hasPermission } from '@/lib/auth/permission-match';
 import { resolveAccessContext } from '@/lib/hris-access';
+import { readLivePunchWatermark } from '@/lib/biometric-live-attendance-store';
+import { readTimesheetLiveAttendanceSafe } from '@/lib/timesheet-live-attendance';
 import {
   listPublicHolidays,
   listReviewSupervisors,
@@ -30,16 +32,34 @@ export async function GET(request: Request) {
     if (mode === 'list') return ok(await listTimesheetEntrySheets(url.searchParams.get('status') || ''));
     if (mode === 'review') return ok(await listReviewTimesheets({ periodId: url.searchParams.get('periodId') || '', workDate: url.searchParams.get('workDate') || '' }));
     if (mode === 'review-supervisors') return ok(await listReviewSupervisors({ periodId: url.searchParams.get('periodId') || '', workDate: url.searchParams.get('workDate') || '' }));
-    if (mode === 'sheet') return ok(await readTimesheetEntryById(url.searchParams.get('id') || ''));
+    if (mode === 'sheet') {
+      const sheet = await readTimesheetEntryById(url.searchParams.get('id') || '');
+      if (!sheet) return err(404, 'Timesheet was not found.');
+      const liveAttendance = await readTimesheetLiveAttendanceSafe(sheet.workDate);
+      return ok({ ...sheet, liveAttendance });
+    }
+    if (mode === 'attendance') {
+      const attendanceDate = url.searchParams.get('workDate') || '';
+      if (url.searchParams.get('probe') === '1') {
+        const watermark = await readLivePunchWatermark(attendanceDate, { fresh: true }).catch(() => null);
+        return ok({ workDate: attendanceDate, revision: watermark?.revision || '' });
+      }
+      return ok(await readTimesheetLiveAttendanceSafe(attendanceDate));
+    }
     if (mode === 'holidays') return ok(await listPublicHolidays());
-    return ok(await resolveTimesheetEntry({
-      periodId: url.searchParams.get('periodId') || '',
-      workDate: url.searchParams.get('workDate') || '',
-      supervisor: url.searchParams.get('supervisor') || '',
-      supervisorCode: url.searchParams.get('supervisorCode') || '',
-      shift: url.searchParams.get('shift') || 'Day',
-      location: url.searchParams.get('location') || '',
-    }));
+    const workDate = url.searchParams.get('workDate') || '';
+    const [entry, liveAttendance] = await Promise.all([
+      resolveTimesheetEntry({
+        periodId: url.searchParams.get('periodId') || '',
+        workDate,
+        supervisor: url.searchParams.get('supervisor') || '',
+        supervisorCode: url.searchParams.get('supervisorCode') || '',
+        shift: url.searchParams.get('shift') || 'Day',
+        location: url.searchParams.get('location') || '',
+      }),
+      readTimesheetLiveAttendanceSafe(workDate),
+    ]);
+    return ok({ ...entry, liveAttendance });
   } catch (error) {
     return err(400, error instanceof Error ? error.message : 'Unable to load timesheet entry.');
   }

@@ -1364,3 +1364,87 @@ export const buildSingleSourceJustificationWorkflowEmail = (input: {
     footerNote: 'Sign in to DLE Connect to review the full justification, linked requisition, and approval history.',
   }, input.baseUrl);
 };
+
+export type CompetitiveBidEvaluationEmailEvent =
+  | 'submitted'
+  | 'awaiting-approval'
+  | 'approved'
+  | 'rejected';
+
+type CompetitiveBidEvaluationEmailCbe = {
+  cbeId: string;
+  title: string;
+  status?: string | null;
+  prId?: string | null;
+  project?: string | null;
+  department?: string | null;
+  buyerName?: string | null;
+  currency?: string | null;
+  recommendedName?: string | null;
+  currentWith?: string | null;
+};
+
+const competitiveBidEvaluationDetails = (cbe: CompetitiveBidEvaluationEmailCbe) => [
+  { label: 'CBE number', value: cbe.cbeId },
+  { label: 'Title', value: cbe.title || '—' },
+  ...(cbe.prId ? [{ label: 'Linked PR', value: cbe.prId }] : []),
+  ...(cbe.department ? [{ label: 'Department', value: cbe.department }] : []),
+  ...(cbe.project ? [{ label: 'Project', value: cbe.project }] : []),
+  ...(cbe.buyerName ? [{ label: 'Buyer', value: cbe.buyerName }] : []),
+  ...(cbe.recommendedName ? [{ label: 'Recommended supplier', value: cbe.recommendedName }] : []),
+  ...(cbe.currency ? [{ label: 'Currency', value: String(cbe.currency).toUpperCase() }] : []),
+  ...(cbe.currentWith ? [{ label: 'Current with', value: cbe.currentWith }] : []),
+];
+
+export const competitiveBidEvaluationPortalUrl = (cbeId: string, baseUrl?: string | null) =>
+  `${String(baseUrl || '').replace(/\/$/, '')}/procurement/cbe/${encodeURIComponent(cbeId)}`;
+
+export const buildCompetitiveBidEvaluationWorkflowEmail = (input: {
+  event: CompetitiveBidEvaluationEmailEvent;
+  cbe: CompetitiveBidEvaluationEmailCbe;
+  recipientName: string;
+  actorName?: string;
+  intro: string;
+  subject: string;
+  headline: string;
+  statusBadge?: string;
+  note?: string;
+  comment?: string;
+  portalLink: string;
+  baseUrl?: string | null;
+}) => {
+  const toneByEvent: Record<CompetitiveBidEvaluationEmailEvent, 'info' | 'success' | 'warning' | 'danger'> = {
+    submitted: 'info',
+    'awaiting-approval': 'warning',
+    approved: 'success',
+    rejected: 'danger',
+  };
+  const actionLabelByEvent: Record<CompetitiveBidEvaluationEmailEvent, string> = {
+    submitted: 'Open competitive bid evaluation',
+    'awaiting-approval': 'Review competitive bid evaluation',
+    approved: 'Open competitive bid evaluation',
+    rejected: 'Open competitive bid evaluation',
+  };
+  const tone = toneByEvent[input.event];
+  return withBrand({
+    recipientName: input.recipientName,
+    subject: input.subject,
+    module: 'Procurement',
+    headline: input.headline,
+    intro: input.intro,
+    tone,
+    statusBadge: input.statusBadge || input.cbe.status || undefined,
+    details: [
+      ...competitiveBidEvaluationDetails(input.cbe),
+      ...(input.actorName ? [{ label: 'Action by', value: input.actorName }] : []),
+      ...(input.comment ? [{ label: 'Comment', value: input.comment }] : []),
+    ],
+    note: input.note,
+    actions: [{
+      href: input.portalLink,
+      label: actionLabelByEvent[input.event],
+      tone: tone === 'danger' ? 'danger' : tone === 'success' ? 'success' : 'primary',
+    }],
+    footerNote: 'Sign in to DLE Connect to review the bid comparison, technical evaluation, and approval history.',
+  }, input.baseUrl);
+};

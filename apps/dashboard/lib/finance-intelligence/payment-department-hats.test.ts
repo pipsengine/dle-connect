@@ -5,11 +5,23 @@ import {
   paymentUsesProcurementHat,
   resolvePaymentDepartmentHat,
 } from './payment-department-hats.ts';
-import { formatPaymentProjectLabel, CORPORATE_PROJECT_LABEL, isCorporateOrPlaceholderProjectCode, paymentProjectSelectOptions } from './payment-request-departments.ts';
+import { formatPaymentProjectLabel, paymentProjectDetailFields, CORPORATE_PROJECT_LABEL, isCorporateOrPlaceholderProjectCode, paymentProjectSelectOptions } from './payment-request-departments.ts';
 
 assert.equal(formatPaymentProjectLabel(''), CORPORATE_PROJECT_LABEL);
 assert.equal(formatPaymentProjectLabel(null), CORPORATE_PROJECT_LABEL);
 assert.equal(formatPaymentProjectLabel('DL0001'), 'DL0001');
+assert.deepEqual(paymentProjectDetailFields('DL2610', 'Total Energies'), [
+  ['Project Code', 'DL2610'],
+  ['Project Name', 'Total Energies'],
+]);
+assert.deepEqual(paymentProjectDetailFields('', ''), [
+  ['Project Code', CORPORATE_PROJECT_LABEL],
+  ['Project Name', '—'],
+]);
+assert.deepEqual(paymentProjectDetailFields('DL2610', ''), [
+  ['Project Code', 'DL2610'],
+  ['Project Name', '—'],
+]);
 assert.equal(isCorporateOrPlaceholderProjectCode(''), false);
 assert.equal(isCorporateOrPlaceholderProjectCode('[Corporate]'), true);
 assert.equal(isCorporateOrPlaceholderProjectCode('CORPORATE'), true);

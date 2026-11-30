@@ -202,7 +202,7 @@ const seedDefaults = async (pool: sql.ConnectionPool) => {
   }
 
   await retireSeededPurchaseRequisitions(pool);
-  await seedSampleCbeIfEmpty(pool);
+  await retireSeededCbeSample(pool);
 };
 
 const retireSeededPurchaseRequisitions = async (pool: sql.ConnectionPool) => {
@@ -214,6 +214,51 @@ const retireSeededPurchaseRequisitions = async (pool: sql.ConnectionPool) => {
     DELETE FROM [procurement].[PurchaseRequisitions]
     WHERE [PrId] = N'PR-2026-0154'
        OR ([CreatedBy] = N'John Adeyemi' AND [Title] = N'Supply of Additional Bolt & Gasket' AND [RequesterName] = N'Mary Samuel');
+  `);
+};
+
+const retireSeededCbeSample = async (pool: sql.ConnectionPool) => {
+  await pool.request().query(`
+    DELETE FROM [procurement].[CbeBidPrices] WHERE [CbeId] = N'CBE-2026-0048';
+    DELETE FROM [procurement].[CbeBidItems] WHERE [CbeId] = N'CBE-2026-0048';
+    DELETE FROM [procurement].[CbeBidders] WHERE [CbeId] = N'CBE-2026-0048';
+    DELETE FROM [procurement].[CbeTechnicalCriteria] WHERE [CbeId] = N'CBE-2026-0048';
+    DELETE FROM [procurement].[CbeNegotiationRounds] WHERE [CbeId] = N'CBE-2026-0048';
+    DELETE FROM [procurement].[CbeRecommendations] WHERE [CbeId] = N'CBE-2026-0048';
+    DELETE FROM [procurement].[CbeApprovals] WHERE [CbeId] = N'CBE-2026-0048';
+    DELETE FROM [procurement].[CbeDocuments]
+    WHERE [CbeId] = N'CBE-2026-0048' OR [DocumentId] LIKE N'DOC-SEED-%';
+    DELETE FROM [procurement].[CbeAuditLog] WHERE [CbeId] = N'CBE-2026-0048';
+    DELETE FROM [procurement].[CbeEvaluations] WHERE [CbeId] = N'CBE-2026-0048';
+
+    DELETE FROM [procurement].[RfqInvites]
+    WHERE [RfqId] = N'RFQ-2026-0087'
+       OR [InviteId] IN (N'INV-co-famous', N'INV-joekels', N'INV-solimay', N'INV-devello');
+
+    DELETE FROM [procurement].[Rfqs]
+    WHERE [RfqId] = N'RFQ-2026-0087'
+      AND [Title] = N'RFQ – Supply of Additional Bolt & Gasket'
+      AND [CreatedBy] = N'John Adeyemi';
+
+    DELETE FROM [procurement].[Suppliers]
+    WHERE [SupplierId] IN (N'co-famous', N'joekels', N'solimay', N'devello')
+      AND [CreatedBy] = N'John Adeyemi'
+      AND NOT EXISTS (
+        SELECT 1 FROM [procurement].[CbeBidders] b
+        WHERE b.[SupplierId] = [procurement].[Suppliers].[SupplierId]
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM [procurement].[RfqInvites] i
+        WHERE i.[SupplierId] = [procurement].[Suppliers].[SupplierId]
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM [procurement].[PurchaseOrders] p
+        WHERE p.[SupplierId] = [procurement].[Suppliers].[SupplierId]
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM [procurement].[Contracts] c
+        WHERE c.[SupplierId] = [procurement].[Suppliers].[SupplierId]
+      );
   `);
 };
 
@@ -1718,6 +1763,25 @@ export const addNegotiationRound = async (
   return getCbeDetail(id);
 };
 
+const dispatchCbeWorkflowNotice = async (
+  detail: Awaited<ReturnType<typeof getCbeDetail>>,
+  notice:
+    | { kind: 'submitted'; actor: string }
+    | { kind: 'approval'; actor: string; stepNo: number; status: string; notes?: string },
+) => {
+  if (!detail) return;
+  try {
+    const notify = await import('@/lib/procurement/cbe-workflow-notify');
+    if (notice.kind === 'submitted') {
+      await notify.notifyCbeRecommendationSubmitted(detail, notice.actor);
+      return;
+    }
+    await notify.notifyCbeApprovalChanged(detail, notice);
+  } catch (error) {
+    console.error('[cbe-workflow] notification failed', error);
+  }
+};
+
 const ensureDefaultApprovals = async (pool: sql.ConnectionPool, cbeId: string) => {
   const existing = await pool
     .request()
@@ -1825,7 +1889,9 @@ export const submitRecommendation = async (
     recommendedName ? `Recommended vendor: ${recommendedName}` : null,
     actor,
   );
-  return getCbeDetail(id);
+  const submitted = await getCbeDetail(id);
+  await dispatchCbeWorkflowNotice(submitted, { kind: 'submitted', actor });
+  return submitted;
 };
 
 export const updateApprovalStep = async (
@@ -1878,7 +1944,15 @@ export const updateApprovalStep = async (
     cleanNullable(notes, 500),
     actor,
   );
-  return getCbeDetail(id);
+  const updated = await getCbeDetail(id);
+  await dispatchCbeWorkflowNotice(updated, {
+    kind: 'approval',
+    actor,
+    stepNo: toNum(stepNo),
+    status: clean(status, 40),
+    notes: cleanNullable(notes, 8000) || undefined,
+  });
+  return updated;
 };
 
 export const addCbeDocument = async (cbeId: string, doc: Record<string, unknown>, actor: string) => {
@@ -2494,495 +2568,4 @@ export const listApprovalsQueue = async () => {
   return [...fromPrs, ...fromRfqs, ...fromCbes, ...fromPos, ...fromContracts, ...fromSsj, ...manual].sort((a, b) =>
     String(b.updatedAt).localeCompare(String(a.updatedAt)),
   );
-};
-
-export const seedSampleCbeIfEmpty = async (existingPool?: sql.ConnectionPool) => {
-  const pool = existingPool || (await ensureProcurementDb());
-  const count = await pool.request().query(`SELECT COUNT(1) AS Cnt FROM [procurement].[CbeEvaluations]`);
-  if (Number(count.recordset[0]?.Cnt || 0) > 0) return { seeded: false };
-
-  const actor = 'John Adeyemi';
-  const cbeId = 'CBE-2026-0048';
-  const prId = 'PR-2026-0154';
-  const rfqId = 'RFQ-2026-0087';
-
-  const suppliers = [
-    {
-      supplierId: 'co-famous',
-      name: 'Co-Famous Ltd',
-      code: 'CFM-2507-015',
-      quoteNo: 'CFM-2507-015',
-      quoteDate: '18 Jul 2026',
-      validUntil: '17 Aug 2026',
-      paymentTerms: '100% Upfront',
-      deliveryPeriod: 'Within 2–3 Weeks',
-      outstanding: 600000,
-      discount: 0,
-      transportation: 0,
-      otherCharges: 0,
-    },
-    {
-      supplierId: 'joekels',
-      name: 'Joekels Engineering',
-      code: 'JEK-2507-021',
-      quoteNo: 'JEK-2507-021',
-      quoteDate: '18 Jul 2026',
-      validUntil: '17 Aug 2026',
-      paymentTerms: '70% Upfront, 30% After Delivery',
-      deliveryPeriod: 'Within 3–4 Weeks',
-      outstanding: 1200000,
-      discount: 0,
-      transportation: 402750,
-      otherCharges: 0,
-    },
-    {
-      supplierId: 'solimay',
-      name: 'Solimay Limited',
-      code: 'SOL-2507-009',
-      quoteNo: 'SOL-2507-009',
-      quoteDate: '19 Jul 2026',
-      validUntil: '18 Aug 2026',
-      paymentTerms: '100% Upfront',
-      deliveryPeriod: 'Within 2–3 Weeks',
-      outstanding: 650000,
-      discount: 0,
-      transportation: 0,
-      otherCharges: 0,
-    },
-    {
-      supplierId: 'devello',
-      name: 'Devello',
-      code: 'DEV-2507-030',
-      quoteNo: 'DEV-2507-030',
-      quoteDate: '20 Jul 2026',
-      validUntil: '19 Aug 2026',
-      paymentTerms: '100% Upfront',
-      deliveryPeriod: 'Within 3 Weeks',
-      outstanding: 1200000,
-      discount: 25000,
-      transportation: 0,
-      otherCharges: 0,
-    },
-  ] as const;
-
-  for (const s of suppliers) {
-    await pool
-      .request()
-      .input('SupplierId', sql.NVarChar(40), s.supplierId)
-      .input('Name', sql.NVarChar(220), s.name)
-      .input('Code', sql.NVarChar(80), s.code)
-      .input('Currency', sql.NVarChar(10), 'NGN')
-      .input('PaymentTerms', sql.NVarChar(200), s.paymentTerms)
-      .input('DeliveryPeriod', sql.NVarChar(120), s.deliveryPeriod)
-      .input('DeliveryLocation', sql.NVarChar(200), 'DLE On-Store Yard')
-      .input('Outstanding', sql.Decimal(19, 2), s.outstanding)
-      .input('CreatedBy', sql.NVarChar(120), actor)
-      .input('UpdatedBy', sql.NVarChar(120), actor)
-      .query(`
-        IF NOT EXISTS (SELECT 1 FROM [procurement].[Suppliers] WHERE [SupplierId]=@SupplierId)
-          INSERT INTO [procurement].[Suppliers] (
-            [SupplierId], [Name], [Code], [IsApproved], [Currency], [PaymentTerms], [DeliveryPeriod],
-            [DeliveryLocation], [Outstanding], [CreatedBy], [UpdatedBy]
-          ) VALUES (
-            @SupplierId, @Name, @Code, 1, @Currency, @PaymentTerms, @DeliveryPeriod,
-            @DeliveryLocation, @Outstanding, @CreatedBy, @UpdatedBy
-          )
-      `);
-  }
-
-  await pool
-    .request()
-    .input('RfqId', sql.NVarChar(40), rfqId)
-    .input('PrId', sql.NVarChar(40), prId)
-    .input('Title', sql.NVarChar(300), 'RFQ – Supply of Additional Bolt & Gasket')
-    .input('Status', sql.NVarChar(40), 'Closed')
-    .input('IssueDate', sql.Date, new Date('2026-08-05T00:00:00.000Z'))
-    .input('SubmissionDeadline', sql.Date, new Date('2026-08-12T00:00:00.000Z'))
-    .input('BuyerName', sql.NVarChar(220), actor)
-    .input('CreatedBy', sql.NVarChar(120), actor)
-    .input('UpdatedBy', sql.NVarChar(120), actor)
-    .query(`
-      IF NOT EXISTS (SELECT 1 FROM [procurement].[Rfqs] WHERE [RfqId]=@RfqId)
-        INSERT INTO [procurement].[Rfqs] (
-          [RfqId], [PrId], [Title], [Status], [IssueDate], [SubmissionDeadline], [BuyerName], [CreatedBy], [UpdatedBy]
-        ) VALUES (
-          @RfqId, @PrId, @Title, @Status, @IssueDate, @SubmissionDeadline, @BuyerName, @CreatedBy, @UpdatedBy
-        )
-    `);
-
-  for (const s of suppliers) {
-    await pool
-      .request()
-      .input('InviteId', sql.NVarChar(40), `INV-${s.supplierId}`)
-      .input('RfqId', sql.NVarChar(40), rfqId)
-      .input('SupplierId', sql.NVarChar(40), s.supplierId)
-      .input('SupplierName', sql.NVarChar(220), s.name)
-      .input('Status', sql.NVarChar(40), 'Responded')
-      .query(`
-        IF NOT EXISTS (SELECT 1 FROM [procurement].[RfqInvites] WHERE [InviteId]=@InviteId)
-          INSERT INTO [procurement].[RfqInvites]
-            ([InviteId], [RfqId], [SupplierId], [SupplierName], [Status])
-          VALUES
-            (@InviteId, @RfqId, @SupplierId, @SupplierName, @Status)
-      `);
-  }
-
-  await pool
-    .request()
-    .input('CbeId', sql.NVarChar(40), cbeId)
-    .input('Title', sql.NVarChar(300), 'Supply of Additional Bolt & Gasket')
-    .input('RfqId', sql.NVarChar(40), rfqId)
-    .input('RfqNumber', sql.NVarChar(80), rfqId)
-    .input('PrId', sql.NVarChar(40), prId)
-    .input('Project', sql.NVarChar(180), 'Ajaokuta Project')
-    .input('Department', sql.NVarChar(180), 'Mechanical Dept.')
-    .input('BuyerName', sql.NVarChar(220), actor)
-    .input('Currency', sql.NVarChar(10), 'NGN')
-    .input('EvaluationMethod', sql.NVarChar(120), 'Best Value (Weighted)')
-    .input('Status', sql.NVarChar(60), 'Bid Comparison')
-    .input('CreatedBy', sql.NVarChar(120), actor)
-    .input('UpdatedBy', sql.NVarChar(120), actor)
-    .query(`
-      INSERT INTO [procurement].[CbeEvaluations] (
-        [CbeId], [Title], [RfqId], [RfqNumber], [PrId], [Project], [Department], [BuyerName],
-        [Currency], [EvaluationMethod], [Status], [BidsLocked], [CreatedBy], [UpdatedBy]
-      ) VALUES (
-        @CbeId, @Title, @RfqId, @RfqNumber, @PrId, @Project, @Department, @BuyerName,
-        @Currency, @EvaluationMethod, @Status, 1, @CreatedBy, @UpdatedBy
-      )
-    `);
-
-  let sort = 0;
-  for (const s of suppliers) {
-    await pool
-      .request()
-      .input('BidderId', sql.NVarChar(40), s.supplierId)
-      .input('CbeId', sql.NVarChar(40), cbeId)
-      .input('SupplierId', sql.NVarChar(40), s.supplierId)
-      .input('Name', sql.NVarChar(220), s.name)
-      .input('Code', sql.NVarChar(80), s.code)
-      .input('QuoteNo', sql.NVarChar(80), s.quoteNo)
-      .input('QuoteDate', sql.NVarChar(40), s.quoteDate)
-      .input('ValidUntil', sql.NVarChar(40), s.validUntil)
-      .input('Currency', sql.NVarChar(10), 'NGN')
-      .input('PaymentTerms', sql.NVarChar(200), s.paymentTerms)
-      .input('DeliveryPeriod', sql.NVarChar(120), s.deliveryPeriod)
-      .input('DeliveryLocation', sql.NVarChar(200), 'DLE On-Store Yard')
-      .input('Outstanding', sql.Decimal(19, 2), s.outstanding)
-      .input('Discount', sql.Decimal(19, 2), s.discount)
-      .input('Transportation', sql.Decimal(19, 2), s.transportation)
-      .input('OtherCharges', sql.Decimal(19, 2), s.otherCharges)
-      .input('VatRate', sql.Decimal(9, 4), 7.5)
-      .input('SortOrder', sql.Int, sort++)
-      .query(`
-        INSERT INTO [procurement].[CbeBidders] (
-          [BidderId], [CbeId], [SupplierId], [Name], [Code], [Approved], [QuoteNo], [QuoteDate], [ValidUntil],
-          [Currency], [PaymentTerms], [DeliveryPeriod], [DeliveryLocation], [Outstanding], [Discount],
-          [Transportation], [OtherCharges], [VatRate], [SortOrder]
-        ) VALUES (
-          @BidderId, @CbeId, @SupplierId, @Name, @Code, 1, @QuoteNo, @QuoteDate, @ValidUntil,
-          @Currency, @PaymentTerms, @DeliveryPeriod, @DeliveryLocation, @Outstanding, @Discount,
-          @Transportation, @OtherCharges, @VatRate, @SortOrder
-        )
-      `);
-  }
-
-  const bidItems: Array<{
-    itemId: string;
-    lineNo: number;
-    description: string;
-    uom: string;
-    qty: number;
-    prices: Record<string, { original: number; negotiated: number }>;
-  }> = [
-    {
-      itemId: 'ITM-1',
-      lineNo: 1,
-      description: 'M66 × 475 Long Stud Bolt, Nuts & Washers (Each Set)',
-      uom: 'Set',
-      qty: 8,
-      prices: {
-        'co-famous': { original: 85000, negotiated: 75000 },
-        joekels: { original: 90000, negotiated: 80000 },
-        solimay: { original: 91250, negotiated: 91250 },
-        devello: { original: 82000, negotiated: 72000 },
-      },
-    },
-    {
-      itemId: 'ITM-2',
-      lineNo: 2,
-      description: 'Gasket, M66 (Each)',
-      uom: 'Pcs',
-      qty: 10,
-      prices: {
-        'co-famous': { original: 60000, negotiated: 55000 },
-        joekels: { original: 65000, negotiated: 60000 },
-        solimay: { original: 73000, negotiated: 73000 },
-        devello: { original: 59400, negotiated: 56000 },
-      },
-    },
-    {
-      itemId: 'ITM-3',
-      lineNo: 3,
-      description: '90 mm Socket',
-      uom: 'Pcs',
-      qty: 1,
-      prices: {
-        'co-famous': { original: 600000, negotiated: 580000 },
-        joekels: { original: 1200000, negotiated: 1120000 },
-        solimay: { original: 600000, negotiated: 600000 },
-        devello: { original: 580000, negotiated: 577608 },
-      },
-    },
-  ];
-
-  for (const item of bidItems) {
-    await pool
-      .request()
-      .input('ItemId', sql.NVarChar(40), item.itemId)
-      .input('CbeId', sql.NVarChar(40), cbeId)
-      .input('LineNo', sql.Int, item.lineNo)
-      .input('Description', sql.NVarChar(500), item.description)
-      .input('Uom', sql.NVarChar(40), item.uom)
-      .input('Qty', sql.Decimal(19, 4), item.qty)
-      .query(`
-        INSERT INTO [procurement].[CbeBidItems] ([ItemId], [CbeId], [LineNo], [Description], [Uom], [Qty])
-        VALUES (@ItemId, @CbeId, @LineNo, @Description, @Uom, @Qty)
-      `);
-    for (const [bidderId, price] of Object.entries(item.prices)) {
-      await pool
-        .request()
-        .input('PriceId', sql.NVarChar(40), `PRC-${item.itemId}-${bidderId}`)
-        .input('CbeId', sql.NVarChar(40), cbeId)
-        .input('ItemId', sql.NVarChar(40), item.itemId)
-        .input('BidderId', sql.NVarChar(40), bidderId)
-        .input('OriginalUnit', sql.Decimal(19, 4), price.original)
-        .input('NegotiatedUnit', sql.Decimal(19, 4), price.negotiated)
-        .query(`
-          INSERT INTO [procurement].[CbeBidPrices]
-            ([PriceId], [CbeId], [ItemId], [BidderId], [OriginalUnit], [NegotiatedUnit])
-          VALUES
-            (@PriceId, @CbeId, @ItemId, @BidderId, @OriginalUnit, @NegotiatedUnit)
-        `);
-    }
-  }
-
-  const technicalCriteria = [
-    {
-      lineNo: 1,
-      section: 'A. GENERAL REQUIREMENTS',
-      requirement: 'Compliance with technical specification',
-      status: { 'co-famous': 'Compliant', joekels: 'Compliant', solimay: 'Compliant', devello: 'Compliant' },
-    },
-    {
-      lineNo: 2,
-      section: 'A. GENERAL REQUIREMENTS',
-      requirement: 'Material certificate (MTC)',
-      status: { 'co-famous': 'Compliant', joekels: 'Compliant', solimay: 'Partial', devello: 'Compliant' },
-      comments: 'Solimay certificate missing grade',
-    },
-    {
-      lineNo: 3,
-      section: 'A. GENERAL REQUIREMENTS',
-      requirement: 'Manufacturing to industry standard (ASTM / ISO)',
-      status: { 'co-famous': 'Compliant', joekels: 'Compliant', solimay: 'Compliant', devello: 'Compliant' },
-    },
-    {
-      lineNo: 4,
-      section: 'B. PRODUCT SPECIFICATION',
-      requirement: 'M66 × 475 Long Stud Bolt, Nuts & Washers',
-      status: { 'co-famous': 'Compliant', joekels: 'Compliant', solimay: 'Non-Compliant', devello: 'Compliant' },
-      comments: 'Solimay length tolerance out of spec',
-    },
-    {
-      lineNo: 5,
-      section: 'B. PRODUCT SPECIFICATION',
-      requirement: 'Gasket, M66',
-      status: { 'co-famous': 'Partial', joekels: 'Compliant', solimay: 'Compliant', devello: 'Compliant' },
-    },
-    {
-      lineNo: 6,
-      section: 'B. PRODUCT SPECIFICATION',
-      requirement: '90 mm Socket',
-      status: { 'co-famous': 'Compliant', joekels: 'Partial', solimay: 'Compliant', devello: 'Compliant' },
-    },
-    {
-      lineNo: 7,
-      section: 'C. QUALITY & TESTING',
-      requirement: 'Dimensional inspection report',
-      status: { 'co-famous': 'Compliant', joekels: 'Compliant', solimay: 'Non-Compliant', devello: 'Compliant' },
-      comments: 'Solimay report not provided',
-    },
-    {
-      lineNo: 8,
-      section: 'C. QUALITY & TESTING',
-      requirement: 'Tensile test report',
-      status: { 'co-famous': 'Compliant', joekels: 'Compliant', solimay: 'Partial', devello: 'Compliant' },
-    },
-    {
-      lineNo: 9,
-      section: 'C. QUALITY & TESTING',
-      requirement: 'Traceability / Batch identification',
-      status: { 'co-famous': 'Compliant', joekels: 'Compliant', solimay: 'Compliant', devello: 'Compliant' },
-    },
-    {
-      lineNo: 10,
-      section: 'C. QUALITY & TESTING',
-      requirement: 'Packaging standard compliance',
-      status: { 'co-famous': 'Compliant', joekels: 'Compliant', solimay: 'Compliant', devello: 'Partial' },
-    },
-  ];
-
-  for (const c of technicalCriteria) {
-    await pool
-      .request()
-      .input('CriteriaId', sql.NVarChar(40), `TEC-${c.lineNo}`)
-      .input('CbeId', sql.NVarChar(40), cbeId)
-      .input('LineNo', sql.Int, c.lineNo)
-      .input('Section', sql.NVarChar(200), c.section)
-      .input('Requirement', sql.NVarChar(500), c.requirement)
-      .input('SupplierStatusJson', sql.NVarChar(sql.MAX), JSON.stringify(c.status))
-      .input('Comments', sql.NVarChar(sql.MAX), c.comments || null)
-      .query(`
-        INSERT INTO [procurement].[CbeTechnicalCriteria] (
-          [CriteriaId], [CbeId], [LineNo], [Section], [Requirement], [Mandatory], [SupplierStatusJson], [Comments]
-        ) VALUES (
-          @CriteriaId, @CbeId, @LineNo, @Section, @Requirement, 1, @SupplierStatusJson, @Comments
-        )
-      `);
-  }
-
-  const rounds = [
-    {
-      roundId: 'NEG-1',
-      bidderId: 'devello',
-      date: '18 Jul 2026',
-      method: 'In-Person Meeting',
-      originalValue: 1968398.6,
-      vendorOffer: 1890000,
-      agreedValue: 1890000,
-      notes: 'Agreed reduction on unit prices for all line items.',
-      bafo: false,
-    },
-    {
-      roundId: 'NEG-2',
-      bidderId: 'devello',
-      date: '20 Jul 2026',
-      method: 'BAFO (Email)',
-      originalValue: 1890000,
-      vendorOffer: 1841503.6,
-      agreedValue: 1841503.6,
-      notes: 'Final offer submitted. Maintained delivery within 3 weeks.',
-      bafo: true,
-    },
-    {
-      roundId: 'NEG-3',
-      bidderId: 'co-famous',
-      date: '20 Jul 2026',
-      method: 'Email',
-      originalValue: 2152000,
-      vendorOffer: 2021000,
-      agreedValue: 2021000,
-      notes: 'Final negotiated offer.',
-      bafo: true,
-    },
-    {
-      roundId: 'NEG-4',
-      bidderId: 'joekels',
-      date: '20 Jul 2026',
-      method: 'Email',
-      originalValue: 2915500,
-      vendorOffer: 2762750,
-      agreedValue: 2762750,
-      notes: 'Final negotiated offer.',
-      bafo: true,
-    },
-  ];
-
-  for (const r of rounds) {
-    await pool
-      .request()
-      .input('RoundId', sql.NVarChar(40), r.roundId)
-      .input('CbeId', sql.NVarChar(40), cbeId)
-      .input('BidderId', sql.NVarChar(40), r.bidderId)
-      .input('RoundDate', sql.NVarChar(40), r.date)
-      .input('Method', sql.NVarChar(120), r.method)
-      .input('NegotiatedBy', sql.NVarChar(220), actor)
-      .input('OriginalValue', sql.Decimal(19, 2), r.originalValue)
-      .input('VendorOffer', sql.Decimal(19, 2), r.vendorOffer)
-      .input('AgreedValue', sql.Decimal(19, 2), r.agreedValue)
-      .input('Notes', sql.NVarChar(sql.MAX), r.notes)
-      .input('IsBafo', sql.Bit, r.bafo ? 1 : 0)
-      .query(`
-        INSERT INTO [procurement].[CbeNegotiationRounds] (
-          [RoundId], [CbeId], [BidderId], [RoundDate], [Method], [NegotiatedBy],
-          [OriginalValue], [VendorOffer], [AgreedValue], [Notes], [IsBafo]
-        ) VALUES (
-          @RoundId, @CbeId, @BidderId, @RoundDate, @Method, @NegotiatedBy,
-          @OriginalValue, @VendorOffer, @AgreedValue, @Notes, @IsBafo
-        )
-      `);
-  }
-
-  const documents = [
-    ['RFQ-2026-0087.pdf', 'RFQ Documents', '—', '1.0', actor, '10 Aug 2026 09:14 AM', '1.2 MB'],
-    ['PR-2026-0154.pdf', 'Purchase Requisition', '—', '1.0', 'Mary Samuel', '05 Aug 2026 02:31 PM', '820 KB'],
-    ['Co-Famous_Ltd_Quote.pdf', 'Supplier Quotations', 'Co-Famous Ltd', '2.0', 'Mary Samuel', '18 Aug 2026 10:21 AM', '2.4 MB'],
-    ['Joekels_Engineering_Quote.pdf', 'Supplier Quotations', 'Joekels Engineering', '1.0', 'Mary Samuel', '18 Aug 2026 10:25 AM', '2.1 MB'],
-    ['Solimay_Limited_Quote.pdf', 'Supplier Quotations', 'Solimay Limited', '1.0', 'Mary Samuel', '18 Aug 2026 10:26 AM', '1.8 MB'],
-    ['Devello_Quote.pdf', 'Supplier Quotations', 'Devello', '2.0', 'Mary Samuel', '20 Aug 2026 09:15 AM', '2.3 MB'],
-    ['Technical_Specification_v1.2.docx', 'Technical Documents', '—', '1.1', 'Emeka Okafor', '12 Aug 2026 04:18 PM', '1.6 MB'],
-    ['Evaluation_Guidelines.pdf', 'Evaluation Reports', '—', '1.0', 'Mary Samuel', '15 Aug 2026 03:50 PM', '950 KB'],
-  ] as const;
-
-  let docIdx = 1;
-  for (const [name, category, vendor, version, uploadedBy, uploadedOn, size] of documents) {
-    await pool
-      .request()
-      .input('DocumentId', sql.NVarChar(40), `DOC-SEED-${docIdx++}`)
-      .input('CbeId', sql.NVarChar(40), cbeId)
-      .input('Name', sql.NVarChar(300), name)
-      .input('Category', sql.NVarChar(120), category)
-      .input('Vendor', sql.NVarChar(220), vendor)
-      .input('Version', sql.NVarChar(40), version)
-      .input('UploadedBy', sql.NVarChar(220), uploadedBy)
-      .input('UploadedOn', sql.NVarChar(80), uploadedOn)
-      .input('SizeLabel', sql.NVarChar(40), size)
-      .query(`
-        INSERT INTO [procurement].[CbeDocuments] (
-          [DocumentId], [CbeId], [Name], [Category], [Vendor], [Version], [UploadedBy], [UploadedOn], [SizeLabel]
-        ) VALUES (
-          @DocumentId, @CbeId, @Name, @Category, @Vendor, @Version, @UploadedBy, @UploadedOn, @SizeLabel
-        )
-      `);
-  }
-
-  const auditEvents = [
-    ['CBE created', 'Overview', 'CBE-2026-0048 created', actor, 'Procurement Officer'],
-    ['Quotation uploaded', 'Documents', 'Joekels_Engineering_Quote.pdf', 'Mary Samuel', 'Procurement Officer'],
-    ['Negotiation updated', 'Negotiation', 'Solimay counter-offer recorded', actor, 'Procurement Officer'],
-    ['Bid comparison completed', 'Bid Comparison', 'Original bid values locked', actor, 'Procurement Officer'],
-    ['Negotiation round completed', 'Negotiation', 'Devello BAFO accepted at ₦1,841,503.60', actor, 'Procurement Officer'],
-    ['Recommendation reviewed', 'Recommendation & Approval', 'Recommended vendor confirmed: Devello', 'Mary Samuel', 'Procurement Manager'],
-  ] as const;
-
-  for (const [action, section, details, actorName, role] of auditEvents) {
-    await pool
-      .request()
-      .input('AuditId', sql.NVarChar(40), newId('AUD'))
-      .input('CbeId', sql.NVarChar(40), cbeId)
-      .input('Action', sql.NVarChar(300), action)
-      .input('Section', sql.NVarChar(80), section)
-      .input('Details', sql.NVarChar(sql.MAX), details)
-      .input('ActorName', sql.NVarChar(220), actorName)
-      .input('ActorRole', sql.NVarChar(120), role)
-      .query(`
-        INSERT INTO [procurement].[CbeAuditLog]
-          ([AuditId], [CbeId], [Action], [Section], [Details], [ActorName], [ActorRole])
-        VALUES
-          (@AuditId, @CbeId, @Action, @Section, @Details, @ActorName, @ActorRole)
-      `);
-  }
-
-  return { seeded: true, cbeId };
 };

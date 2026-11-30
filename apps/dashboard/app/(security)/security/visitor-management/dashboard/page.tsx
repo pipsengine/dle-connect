@@ -112,21 +112,21 @@ export default function VisitorManagementDashboardPage() {
     .filter((visit) => {
       const query = activitySearch.trim().toLowerCase();
       if (!query) return true;
-      return `${visit.visitorName} ${visit.hostName} ${visit.company} ${visit.phone} ${visit.purpose} ${visit.visitorType} ${visit.department} ${visit.status}`.toLowerCase().includes(query);
+      return `${visit.visitorName} ${visit.hostName} ${visit.company} ${visit.phone} ${visit.purpose} ${visit.visitorType} ${visit.visitType} ${visit.deliveryKind} ${visit.entryPath} ${visit.department} ${visit.status}`.toLowerCase().includes(query);
     })
     .sort((a, b) => {
-      const rank = (visit: VisitorVisit) => (visitorStageAction(visit.status) ? 0 : inside(visit) ? 1 : 2);
+      const rank = (visit: VisitorVisit) => (visitorStageAction(visit.status, visit) ? 0 : inside(visit) ? 1 : 2);
       return rank(a) - rank(b) || (a.visitTime || "").localeCompare(b.visitTime || "");
     });
 
   const waitingCount = visits.filter((visit) => {
-    const step = visitorStageAction(visit.status);
+    const step = visitorStageAction(visit.status, visit);
     if (!step) return false;
     return step.role === "security" ? access.canSecurity : access.canReception;
   }).length;
 
   const advance = async (visit: VisitorVisit) => {
-    const step = visitorStageAction(visit.status);
+    const step = visitorStageAction(visit.status, visit);
     if (!step) return;
     const allowed = step.role === "security" ? access.canSecurity : access.canReception;
     if (!allowed) {
@@ -208,7 +208,7 @@ export default function VisitorManagementDashboardPage() {
           {roster.length ? (
             <div className="vms-roster-list">
               {roster.map((visit) => {
-                const step = visitorStageAction(visit.status);
+                const step = visitorStageAction(visit.status, visit);
                 const checkout = step ? /check-out/i.test(step.label) : false;
                 const allowed = Boolean(step) && (step?.role === "security" ? access.canSecurity : access.canReception);
                 const fields = [
@@ -216,6 +216,9 @@ export default function VisitorManagementDashboardPage() {
                   ["Phone", visit.phone],
                   ["Purpose", visit.purpose],
                   ["Visitor type", visit.visitorType],
+                  ["Visit type", visit.visitType],
+                  ...(visit.deliveryKind ? [["Delivery", visit.deliveryKind]] : []),
+                  ["Entry", visit.entryPath === "Direct to office" ? "Direct to office" : "Passes reception"],
                   ["Host", visit.hostName],
                   ["Department", visit.department],
                   ["Time", visit.visitTime || clock(visit)],

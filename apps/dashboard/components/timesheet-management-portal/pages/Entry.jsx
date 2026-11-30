@@ -5,6 +5,36 @@ import { timesheetCrewMatchesLocation, timesheetCrewMatchesWorkCenter } from '@/
 import { bookedOffshoreLinesForSheet, isMobilizedOffshoreEmployee, keepMobilizedLineOnSheet, mobilizationBelongsOnSheet, mobilizationRosterSite, mobilizedEmployeeCodes, offshoreMobilizationsForSheet } from '@/lib/timesheet-mobilization-sheet';
 import { formatDisplayDate, usePortalData } from '../portal-data';
 
+const ATTENDANCE_POLL_MS = 1000;
+const emptyAttendance = (workDate = '') => ({ workDate, attendanceDate: workDate, revision: '', byCode: {} });
+const attendanceKey = (code) => String(code || '').trim().toUpperCase();
+const minutesFromTime = (value) => {
+  if (!value) return null;
+  const [hourText, minuteText] = String(value).split(':');
+  const hours = Number(hourText);
+  const minutes = Number(minuteText);
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return null;
+  return hours * 60 + minutes;
+};
+const workedMinutes = (row) => {
+  const clockIn = minutesFromTime(row?.clockInTime);
+  const clockOut = minutesFromTime(row?.clockOutTime);
+  if (clockIn === null || clockOut === null) return 0;
+  const adjusted = clockOut < clockIn ? clockOut + 24 * 60 : clockOut;
+  return Math.max(0, adjusted - clockIn);
+};
+const formatWorked = (row) => {
+  const minutes = workedMinutes(row);
+  return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
+};
+const punchTone = (value) => {
+  const text = String(value || '').toLowerCase();
+  if (text.includes('exception') || text.includes('absent')) return 'red';
+  if (text.includes('late') || text.includes('clocked in')) return 'amber';
+  if (text.includes('present') || text.includes('clocked out')) return 'green';
+  return 'slate';
+};
+
 const emptyLine = (employee) => ({
   employeeCode: employee.employeeCode || employee.code,
   employeeName: employee.employeeName || employee.name,
@@ -46,7 +76,10 @@ export default function Entry({ setPage }) {
   const [sheets, setSheets] = useState([]);
   const [employeeQuery, setEmployeeQuery] = useState('');
   const [stripDetail, setStripDetail] = useState(null);
+  const [liveAttendance, setLiveAttendance] = useState(() => emptyAttendance());
   const loadedKey = useRef('');
+  const attendanceDateRef = useRef('');
+  const attendanceRevisionRef = useRef('');
 
   const periods = Array.isArray(snapshot?.periods) ? snapshot.periods : [];
   const openPeriods = periods.filter((period) => period.status === 'Open' || period.status === 'Planned');
@@ -63,6 +96,7 @@ export default function Entry({ setPage }) {
     if (loadedKey.current === key) return;
     if (dirty && !window.confirm('You have unsaved booking changes. Load the selected crew and discard them?')) return;
     let cancelled = false;
+    attendanceDateRef.current = '';
     setLoading(true);
     setError('');
     const params = new URLSearchParams({ mode: 'resolve', periodId, workDate, supervisor: supervisor.name, supervisorCode: supervisor.code || '', shift });
@@ -82,6 +116,10 @@ export default function Entry({ setPage }) {
           if (code) codes.set(code, { code, name: String(item.projectName || code), kind: String(item.kind || 'Project') });
         }));
         setColumns([...codes.values()]);
+        const attendance = data.liveAttendance || emptyAttendance(workDate);
+        attendanceDateRef.current = workDate;
+        attendanceRevisionRef.current = attendance.revision || '';
+        setLiveAttendance(attendance);
         setDirty(false);
         loadedKey.current = key;
       })
@@ -89,6 +127,35 @@ export default function Entry({ setPage }) {
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [periodId, workDate, supervisor, shift]);
+
+  useEffect(() => {
+    if (!workDate) return undefined;
+    let stopped = false;
+    const watch = async () => {
+      if (document.hidden || stopped || attendanceDateRef.current !== workDate) return;
+      try {
+        const probeResponse = await fetch(`/api/timesheet-management/entry?mode=attendance&probe=1&workDate=${encodeURIComponent(workDate)}`, { cache: 'no-store' });
+        const probeBody = await probeResponse.json();
+        if (stopped || attendanceDateRef.current !== workDate || probeBody.status === 'error' || !probeBody.data?.revision) return;
+        if (probeBody.data.revision === attendanceRevisionRef.current) return;
+        const response = await fetch(`/api/timesheet-management/entry?mode=attendance&workDate=${encodeURIComponent(workDate)}`, { cache: 'no-store' });
+        const body = await response.json();
+        if (stopped || attendanceDateRef.current !== workDate || body.status === 'error' || !body.data?.revision) return;
+        attendanceRevisionRef.current = body.data.revision;
+        setLiveAttendance(body.data);
+      } catch {
+        // Keep the attendance already on the page until the next check reaches the biometric database.
+      }
+    };
+    const timer = window.setInterval(() => { void watch(); }, ATTENDANCE_POLL_MS);
+    const onVisible = () => { if (!document.hidden) void watch(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [workDate]);
 
   useEffect(() => {
     if (workspace === 'New Booking') return;
@@ -313,6 +380,10 @@ export default function Entry({ setPage }) {
       setSupervisor({ code: '', name: body.data.supervisor });
       setShift(body.data.shift || 'Day');
       setLines(body.data.lines.map(emptyLine));
+      const attendance = body.data.liveAttendance || emptyAttendance(body.data.workDate);
+      attendanceDateRef.current = body.data.workDate;
+      attendanceRevisionRef.current = attendance.revision || '';
+      setLiveAttendance(attendance);
       setContext({ timesheet: body.data, dateAllowed: true, bookingAllowed: body.data.status === 'Draft', classification: { dayKind: body.data.dayKind, holidayName: body.data.holidayName }, settings: context?.settings });
       loadedKey.current = `${body.data.periodId}|${body.data.workDate}|${body.data.supervisor}|${body.data.shift || 'Day'}`;
       setWorkspace('New Booking');
@@ -342,8 +413,8 @@ export default function Entry({ setPage }) {
       </div>
       {shift === 'Day' && <div className="infoBox">Tick Also night on a person who worked the day and the night. A second set of hours opens under that row and is saved on the night timesheet for this date.</div>}
       <div className="toolbar"><input className="searchInput" value={employeeQuery} onChange={(event) => setEmployeeQuery(event.target.value)} placeholder="Search employee code or name" aria-label="Search employee" /><div className="actions"><Button kind="secondary" onClick={() => setModal('project')}>+ Add Project</Button><Button kind="secondary" onClick={() => setModal('activity')}>+ Internal Activity</Button><Button kind="secondary" onClick={() => setModal('ovt')}>Bulk Project OVT</Button><Button kind="secondary" onClick={() => setModal('night')}>Book Night Work</Button><Button kind="secondary" onClick={() => setModal('employee')}>+ Add Employee</Button></div></div>
-      <div className="panel matrix"><div className="tableWrap bookingMatrix"><table><thead><tr><th>Employee</th><th>Attendance</th>{columns.map((column) => <th key={column.code}><span className="hourHead">{column.code}<small>{column.name && column.name !== column.code ? column.name : 'REG · OVT'}</small><button type="button" className="link" aria-label={`Remove ${column.code}`} onClick={() => removeColumn(column.code)}>Remove</button></span></th>)}<th>REG</th><th>OVT</th><th>Night</th><th>Total</th><th>Expected</th><th>Unallocated</th><th>Status</th></tr></thead><tbody>
-        {loading && <tr><td colSpan={8 + columns.length}>Resolving crew for this supervisor and date…</td></tr>}
+      <div className="panel matrix"><div className="tableWrap bookingMatrix"><table><thead><tr><th>Employee</th><th>Attendance</th><th>Time Activity</th><th>Schedule</th><th>Status</th><th>Total Hours Worked</th>{columns.map((column) => <th key={column.code}><span className="hourHead">{column.code}<small>{column.name && column.name !== column.code ? column.name : 'REG · OVT'}</small><button type="button" className="link" aria-label={`Remove ${column.code}`} onClick={() => removeColumn(column.code)}>Remove</button></span></th>)}<th>REG</th><th>OVT</th><th>Night</th><th>Total</th><th>Expected</th><th>Unallocated</th><th>Status</th></tr></thead><tbody>
+        {loading && <tr><td colSpan={12 + columns.length}>Resolving crew for this supervisor and date…</td></tr>}
         {!loading && shown.map((line, rowIndex) => {
           const expected = regularLimit(line);
           const cappedAllocations = capAllocations(line.allocations, expected);
@@ -380,7 +451,8 @@ export default function Entry({ setPage }) {
             event.preventDefault();
             focusHours(next[0], next[1], next[2]);
           };
-          return <React.Fragment key={line.employeeCode}><tr><td><b>{line.employeeName}</b><small className="block">{line.employeeCode}{line.exceptional ? ' · exception' : ''}</small>{shift === 'Day' && !onApprovedLeave(line) && <label className="alsoNight"><input type="checkbox" checked={Boolean(line.nightWork)} onChange={() => toggleNightWork(line.employeeCode)} /> Also night</label>}</td><td><Badge tone={line.attendanceStatus ? 'green' : line.operationalStatus === 'Approved Leave' ? 'blue' : 'amber'}>{line.attendanceStatus || line.operationalStatus || 'Missing Evidence'}</Badge></td>{columns.map((column, columnIndex) => {
+          const punch = (liveAttendance.byCode || {})[attendanceKey(line.employeeCode)] || null;
+          return <React.Fragment key={line.employeeCode}><tr><td><b>{line.employeeName}</b><small className="block">{line.employeeCode}{line.exceptional ? ' · exception' : ''}</small>{shift === 'Day' && !onApprovedLeave(line) && <label className="alsoNight"><input type="checkbox" checked={Boolean(line.nightWork)} onChange={() => toggleNightWork(line.employeeCode)} /> Also night</label>}</td><td><Badge tone={line.attendanceStatus ? 'green' : line.operationalStatus === 'Approved Leave' ? 'blue' : 'amber'}>{line.attendanceStatus || line.operationalStatus || 'Missing Evidence'}</Badge></td><PunchFacts row={punch} />{columns.map((column, columnIndex) => {
             const allocation = line.allocations.find((item) => item.projectCode === column.code);
             const capped = cappedAllocations.find((item) => item.projectCode === column.code);
             const regularValue = Number(capped?.regularHours || 0);
@@ -389,7 +461,7 @@ export default function Entry({ setPage }) {
             const setHours = (field, value) => updateAllocation(line.employeeCode, column.code, { [field]: value, projectName: column.name, kind: column.kind || 'Project' });
             return <td key={column.code}><div className="hourPair"><label>REG<input className={locked ? 'locked' : undefined} data-hour={`${line.employeeCode}|${column.code}|reg`} type="number" min="0" max={regularRoom} step="0.5" inputMode="decimal" readOnly={locked} aria-label={`${column.code} regular hours for ${line.employeeName}${locked ? ', approved leave, read only' : `, maximum ${regularRoom}`}`} title={locked ? 'Approved leave hours cannot be changed' : `Regular hours cannot pass ${expected} for this day`} value={locked ? regularValue : (regularValue || '')} onChange={(event) => { if (!locked) setHours('regularHours', Number(event.target.value) || 0); }} onKeyDown={(event) => moveHours(event, columnIndex, 'reg')} /></label><label>OVT<input className={locked ? 'locked' : undefined} data-hour={`${line.employeeCode}|${column.code}|ovt`} type="number" min="0" step="0.5" inputMode="decimal" readOnly={locked} aria-label={`${column.code} overtime hours for ${line.employeeName}${locked ? ', approved leave, read only' : ''}`} title={locked ? 'Approved leave hours cannot be changed' : undefined} value={locked ? Number(allocation?.ovtHours || 0) : (allocation?.ovtHours || '')} onChange={(event) => { if (!locked) setHours('ovtHours', Number(event.target.value) || 0); }} onKeyDown={(event) => moveHours(event, columnIndex, 'ovt')} /></label></div></td>;
           })}<td>{regular}</td><td>{ovt}</td><td>{line.nightSession && line.operationalStatus !== 'Approved Leave' ? `${line.nightStart || context?.settings?.nightStart || '18:00'}–${line.nightEnd || ''}` : '—'}</td><td>{regular + ovt}</td><td>{expected}</td><td className={unallocated ? 'red' : ''}>{unallocated}</td><td><Badge tone={status === 'Balanced' ? 'green' : 'amber'}>{status}</Badge></td></tr>
-          {showNightBand && <tr className="nightBand"><td><span className="nightTag">Night</span></td><td />{columns.map((column) => {
+          {showNightBand && <tr className="nightBand"><td><span className="nightTag">Night</span></td><td /><td /><td /><td /><td />{columns.map((column) => {
             const allocation = (line.nightAllocations || []).find((item) => item.projectCode === column.code);
             const capped = nightCapped.find((item) => item.projectCode === column.code);
             const regularValue = Number(capped?.regularHours || 0);
@@ -399,7 +471,7 @@ export default function Entry({ setPage }) {
           })}<td>{nightRegular}</td><td>{nightOvt}</td><td>{`${line.nightStart || context?.settings?.nightStart || '18:00'}–${line.nightEnd || ''}`}</td><td>{nightRegular + nightOvt}</td><td>{expected}</td><td className={nightUnallocated ? 'red' : ''}>{nightUnallocated}</td><td><Badge tone={nightStatus === 'Balanced' ? 'green' : 'amber'}>{nightStatus}</Badge></td></tr>}
           </React.Fragment>;
         })}
-        {!loading && !shown.length && <tr><td colSpan={8 + columns.length}>{employeeNeedle ? 'No employee matches that search.' : !location ? 'Select a location to display the crew.' : supervisor ? 'No eligible crew for this supervisor at the selected location.' : 'Search for a supervisor to load the crew.'}</td></tr>}
+        {!loading && !shown.length && <tr><td colSpan={12 + columns.length}>{employeeNeedle ? 'No employee matches that search.' : !location ? 'Select a location to display the crew.' : supervisor ? 'No eligible crew for this supervisor at the selected location.' : 'Search for a supervisor to load the crew.'}</td></tr>}
       </tbody></table></div></div>
     </>}
     {modal === 'project' && <SearchModal title="Add project" kind="project" onClose={() => setModal(null)} onPick={addColumn} />}
@@ -430,6 +502,23 @@ export default function Entry({ setPage }) {
       setModal(null);
     }} />}
     {stripDetail && <DetailModal title={stripDetail.title} headers={stripDetail.headers} rows={stripDetail.rows} onClose={() => setStripDetail(null)} />}
+  </>;
+}
+
+function PunchFacts({ row }) {
+  if (!row) {
+    return <>
+      <td className="punchFact"><b>-- to --</b><small className="block">No punch</small></td>
+      <td className="punchFact">--</td>
+      <td className="punchFact punchStatus"><Badge tone="amber">No punch</Badge><Badge tone="red">Absent</Badge></td>
+      <td className="punchFact"><b>0h 00m</b><small className="block">No punch</small></td>
+    </>;
+  }
+  return <>
+    <td className="punchFact"><b>{row.clockInTime || '--'} <span>to</span> {row.clockOutTime || '--'}</b><small className="block">Last action: {row.lastActionAt || 'No punch'}</small></td>
+    <td className="punchFact"><b>{row.scheduledStart} to {row.scheduledEnd}</b><small className="block">{row.shift}</small></td>
+    <td className="punchFact punchStatus"><Badge tone={punchTone(row.clockingMode)}>{row.clockingMode}</Badge><Badge tone={punchTone(row.attendanceStatus)}>{row.attendanceStatus}</Badge></td>
+    <td className="punchFact"><b>{formatWorked(row)}</b><small className="block">{row.clockOutTime ? 'Clock-in to clock-out' : 'Awaiting clock-out'}</small></td>
   </>;
 }
 

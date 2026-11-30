@@ -13,7 +13,10 @@ import {
   findPayrollScheduleScope,
   normalizePayrollCompany,
   payrollRunScopes,
+  payrollScheduleIdFromRunId,
+  payrollScheduleScopeById,
   type PayrollCompany,
+  type PayrollScheduleScopeId,
 } from '@/lib/payroll-schedule-scope';
 import { ensurePayrollSqlSchema, payrollJsonMirrorEnabled, payrollSqlRequired, toIso } from '@/lib/payroll-sql-schema';
 
@@ -85,6 +88,8 @@ export type UnifiedPayrollRun = {
   pack: PayrollRunPack;
   /** Payment-management site: DLE or DLPC. Legacy pack-only runs have no company. */
   company?: PayrollCompany | null;
+  /** Schedule card this approval belongs to. Legacy salaried-DLE runs are DLE Salaries. */
+  scheduleId?: PayrollScheduleScopeId | null;
   status: UnifiedPayrollRunStatus;
   employeeCount: number;
   grossPay: number;
@@ -153,8 +158,28 @@ const emptyState = (): PayrollRunStoreState => ({ runs: [], audit: [], snapshots
 export const payrollRunIdForPack = (period: string, pack: PayrollRunPack, company?: PayrollCompany | null) =>
   company ? `payroll-${period}-${pack}-${company}` : `payroll-${period}-${pack}`;
 
-export const payrollRunIdForScope = (period: string, pack: PayrollRunPack, company: PayrollCompany) =>
-  `payroll-${period}-${pack}-${company}`;
+/** DLE USD has its own id. Every other schedule keeps payroll-{period}-{pack}-{company}. */
+export const payrollRunIdForScope = (
+  period: string,
+  pack: PayrollRunPack,
+  company: PayrollCompany,
+  scheduleId?: string | null,
+) => {
+  if (payrollScheduleScopeById(scheduleId)?.id === 'dle-usd') return `payroll-${period}-salaried-DLE-usd`;
+  return `payroll-${period}-${pack}-${company}`;
+};
+
+export const resolvePayrollRunScheduleId = (
+  run: Pick<UnifiedPayrollRun, 'id' | 'pack' | 'company' | 'scheduleId'> | null | undefined,
+): PayrollScheduleScopeId => {
+  const explicit = payrollScheduleScopeById(run?.scheduleId);
+  if (explicit) return explicit.id;
+  const fromId = payrollScheduleIdFromRunId(run?.id);
+  if (fromId) return fromId;
+  const pack = resolvePayrollRunPack(run);
+  const company = resolvePayrollRunCompany(run) || 'DLE';
+  return findPayrollScheduleScope(pack, company).id;
+};
 
 export const inferPayrollRunPackFromId = (runId: string): PayrollRunPack => {
   const id = String(runId || '').toLowerCase();
@@ -181,14 +206,16 @@ export const payrollRunPeriodLabelForPack = (
   periodLabel: string,
   pack: PayrollRunPack,
   company?: PayrollCompany | null,
+  scheduleId?: string | null,
 ) => {
-  const scope = company ? findPayrollScheduleScope(pack, company) : null;
+  const scope = payrollScheduleScopeById(scheduleId) || (company ? findPayrollScheduleScope(pack, company) : null);
   return scope ? `${periodLabel} · ${scope.shortLabel}` : `${periodLabel} · ${payrollRunPackShortLabel(pack)}`;
 };
 
 const defaultRun = (run: Partial<UnifiedPayrollRun> & Pick<UnifiedPayrollRun, 'id' | 'period' | 'periodLabel'>): UnifiedPayrollRun => {
   const pack = normalizePayrollRunPack(run.pack) || inferPayrollRunPackFromId(run.id);
   const company = normalizePayrollCompany(run.company) || inferPayrollCompanyFromId(run.id);
+  const scheduleId = resolvePayrollRunScheduleId({ ...run, pack, company });
   return {
     status: 'Draft',
     employeeCount: 0,
@@ -206,6 +233,7 @@ const defaultRun = (run: Partial<UnifiedPayrollRun> & Pick<UnifiedPayrollRun, 'i
     ...run,
     pack,
     company,
+    scheduleId,
   };
 };
 
@@ -511,15 +539,23 @@ export const getPayrollRunForPeriod = async (
   period: string,
   pack: PayrollRunPack = 'salaried',
   company?: PayrollCompany | null,
+  scheduleId?: string | null,
 ) => {
-  const targetId = company ? payrollRunIdForScope(period, pack, company) : payrollRunIdForPack(period, pack);
+  const schedule = payrollScheduleScopeById(scheduleId) || (company ? findPayrollScheduleScope(pack, company) : null);
+  const targetPack = schedule?.pack || pack;
+  const targetCompany = schedule?.company || company || null;
+  const targetId = targetCompany
+    ? payrollRunIdForScope(period, targetPack, targetCompany, schedule?.id)
+    : payrollRunIdForPack(period, targetPack);
   const byId = await getPayrollRun(targetId);
-  if (byId) return byId;
+  if (byId && (!schedule || resolvePayrollRunScheduleId(byId) === schedule.id)) return byId;
 
   const matchRun = (run: UnifiedPayrollRun) => {
-    if (resolvePayrollRunPack(run) !== pack) return false;
-    if (!company) return !resolvePayrollRunCompany(run);
-    return resolvePayrollRunCompany(run) === company;
+    if (run.period !== period) return false;
+    if (schedule) return resolvePayrollRunScheduleId(run) === schedule.id;
+    if (resolvePayrollRunPack(run) !== targetPack) return false;
+    if (!targetCompany) return !resolvePayrollRunCompany(run);
+    return resolvePayrollRunCompany(run) === targetCompany && resolvePayrollRunScheduleId(run) !== 'dle-usd';
   };
 
   const pool = await getDleEnterpriseDbPool();
@@ -553,16 +589,19 @@ export const ensurePayrollRun = async (
   actor: string,
   pack: PayrollRunPack = 'salaried',
   company: PayrollCompany = 'DLE',
+  scheduleId?: string | null,
 ) => {
-  const existing = await getPayrollRunForPeriod(period, pack, company);
-  if (existing && resolvePayrollRunCompany(existing) === company) return existing;
+  const scope = payrollScheduleScopeById(scheduleId) || findPayrollScheduleScope(pack, company);
+  const existing = await getPayrollRunForPeriod(period, scope.pack, scope.company, scope.id);
+  if (existing && resolvePayrollRunScheduleId(existing) === scope.id) return existing;
   const stamp = nowIso();
   const run = defaultRun({
-    id: payrollRunIdForScope(period, pack, company),
+    id: payrollRunIdForScope(period, scope.pack, scope.company, scope.id),
     period,
-    periodLabel: payrollRunPeriodLabelForPack(periodLabel, pack, company),
-    pack,
-    company,
+    periodLabel: payrollRunPeriodLabelForPack(periodLabel, scope.pack, scope.company, scope.id),
+    pack: scope.pack,
+    company: scope.company,
+    scheduleId: scope.id,
     status: 'Draft',
     createdAt: stamp,
     createdBy: actor,
@@ -581,20 +620,23 @@ export const ensurePayrollRun = async (
 export const ensurePayrollRunsForPeriod = async (period: string, periodLabel: string, actor: string) => {
   const runs: UnifiedPayrollRun[] = [];
   for (const scope of payrollRunScopes()) {
-    runs.push(await ensurePayrollRun(period, periodLabel, actor, scope.pack, scope.company));
+    runs.push(await ensurePayrollRun(period, periodLabel, actor, scope.pack, scope.company, scope.id));
   }
   return runs;
 };
 
 export const savePayrollRun = async (run: UnifiedPayrollRun) => {
   const pack = resolvePayrollRunPack(run);
-  const company = resolvePayrollRunCompany(run);
+  const company = resolvePayrollRunCompany(run) || 'DLE';
+  const id = run.id.startsWith(`payroll-${run.period}`) ? run.id : payrollRunIdForScope(run.period, pack, company, run.scheduleId);
+  const scheduleId = resolvePayrollRunScheduleId({ ...run, id, pack, company });
   const next = {
     ...run,
     pack,
     company,
-    id: run.id.startsWith(`payroll-${run.period}`) ? run.id : payrollRunIdForScope(run.period, pack, company || 'DLE'),
-    periodLabel: run.periodLabel.includes('·') ? run.periodLabel : payrollRunPeriodLabelForPack(run.periodLabel, pack, company),
+    scheduleId,
+    id,
+    periodLabel: run.periodLabel.includes('·') ? run.periodLabel : payrollRunPeriodLabelForPack(run.periodLabel, pack, company, scheduleId),
     updatedAt: nowIso(),
   };
   await persistRunToSql(next);

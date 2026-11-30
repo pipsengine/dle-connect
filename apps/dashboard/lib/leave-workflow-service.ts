@@ -58,7 +58,7 @@ import {
   normalizeLeaveIsoDate,
   PAST_LEAVE_APPLICATION_MESSAGE,
 } from '@/lib/leave-day-engine';
-import { resolveNigeriaPublicHolidays } from '@/lib/nigeria-public-holidays';
+import { isStatutoryNigeriaWorkHoliday, resolveNigeriaPublicHolidays } from '@/lib/nigeria-public-holidays';
 import {
   listWorkflowDeliveries,
   recordWorkflowDelivery,
@@ -1975,15 +1975,26 @@ export type LeaveCalendarConfig = {
   holidayFeed?: { source?: string; sourceUrl?: string | null; syncedAt?: string };
 };
 
+const isLeaveCalendarHolidayEntry = (item: { id?: string; label?: string }) => {
+  const id = String(item.id || '');
+  if (id.startsWith('hr-')) return true;
+  return isStatutoryNigeriaWorkHoliday(item.label);
+};
+
 export const readLeaveCalendarConfig = async (): Promise<LeaveCalendarConfig> => {
   try {
     const resolved = await resolveNigeriaPublicHolidays();
     const parsed = JSON.parse(await readFile(LEAVE_CALENDAR_CONFIG_PATH, 'utf8')) as LeaveCalendarConfig;
-    const fileHolidays = Array.isArray(parsed.holidays) ? parsed.holidays : [];
+    const fileHolidays = (Array.isArray(parsed.holidays) ? parsed.holidays : []).filter(isLeaveCalendarHolidayEntry);
     const byDate = new Map<string, { id: string; label: string; date: string }>();
-    for (const item of [...resolved.holidays.map((h) => ({ id: h.id, label: h.label, date: h.date })), ...fileHolidays]) {
+    // Resolved statutory feed last so stale Google observances in the on-disk file cannot reappear.
+    for (const item of [
+      ...fileHolidays,
+      ...resolved.holidays.map((h) => ({ id: h.id, label: h.label, date: h.date })),
+    ]) {
       const date = normalizeLeaveIsoDate(item.date);
       if (!date) continue;
+      if (!isLeaveCalendarHolidayEntry(item)) continue;
       byDate.set(date, { id: String(item.id || `holiday-${date}`), label: String(item.label || 'Public Holiday'), date });
     }
     return {

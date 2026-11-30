@@ -1,4 +1,9 @@
-import { payrollScheduleScopeLabel, normalizePayrollCompany, type PayrollCompany } from '@/lib/payroll-schedule-scope';
+import {
+  normalizePayrollCompany,
+  payrollScheduleScopeById,
+  payrollScheduleScopeLabel,
+  type PayrollCompany,
+} from '@/lib/payroll-schedule-scope';
 
 export type PayrollPeriodCloseRun = {
   id?: string | null;
@@ -12,6 +17,7 @@ export type PayrollPeriodCloseRun = {
   bankScheduleGeneratedAt?: string | null;
   statutorySchedulesGeneratedAt?: string | null;
   employeeCount?: number | null;
+  scheduleId?: string | null;
 };
 
 type ClosePack = 'salaried' | 'daily-rate';
@@ -82,10 +88,16 @@ export const payrollRunSatisfiesPeriodClose = (run: PayrollPeriodCloseRun) => {
   return payrollRunReadyToClose(run);
 };
 
-export const payrollRunCloseBlockerLabel = (run: PayrollPeriodCloseRun) => {
-  const name = payrollScheduleScopeLabel(packOf(run), companyOf(run));
-  return `${name} (${run.status || 'Not started'})`;
+const scheduleLabelOf = (run: PayrollPeriodCloseRun) => {
+  const explicit = payrollScheduleScopeById(run.scheduleId);
+  if (explicit) return explicit.label;
+  const id = String(run.id || '').toLowerCase();
+  if (id.endsWith('-salaried-dle-usd')) return 'DLE USD';
+  return payrollScheduleScopeLabel(packOf(run), companyOf(run));
 };
+
+export const payrollRunCloseBlockerLabel = (run: PayrollPeriodCloseRun) =>
+  `${scheduleLabelOf(run)} (${run.status || 'Not started'})`;
 
 export const payrollPeriodCloseError = (period: string, blockers: PayrollPeriodCloseRun[]) => {
   const labels = blockers.map(payrollRunCloseBlockerLabel).join(', ');

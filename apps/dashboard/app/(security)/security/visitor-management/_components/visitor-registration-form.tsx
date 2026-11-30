@@ -26,6 +26,8 @@ import {
 
 // ---------- reference data ----------
 const visitorTypes = ["Guest", "Vendor", "Contractor", "Interview Candidate", "Delivery", "Government Official", "VIP"];
+const visitTypes = ["Personal", "Official", "Others"];
+const deliveryKinds = ["Other Delivery", "Material Delivery"];
 const nationalities = [
   { name: "Nigeria", flag: "🇳🇬" }, { name: "United States", flag: "🇺🇸" }, { name: "United Kingdom", flag: "🇬🇧" },
   { name: "Ghana", flag: "🇬🇭" }, { name: "Kenya", flag: "🇰🇪" }, { name: "South Africa", flag: "🇿🇦" }, { name: "India", flag: "🇮🇳" }, { name: "Other", flag: "🏳️" },
@@ -62,6 +64,9 @@ export function VisitorRegistrationForm({ onClose, onSaved }: { onClose: () => v
   const [company, setCompany] = useState("");
   const [companyFocused, setCompanyFocused] = useState(false);
   const [visitorType, setVisitorType] = useState("");
+  const [visitType, setVisitType] = useState("");
+  const [deliveryKind, setDeliveryKind] = useState("");
+  const [entryPath, setEntryPath] = useState<"Reception" | "Direct to office">("Reception");
   const [email, setEmail] = useState("");
   const [nationality, setNationality] = useState("");
 
@@ -135,7 +140,7 @@ export function VisitorRegistrationForm({ onClose, onSaved }: { onClose: () => v
   const initials = fullName.trim() ? fullName.trim().split(/\s+/).map(n => n[0]).join("").slice(0, 2).toUpperCase() : "";
 
   // completion tracking
-  const requiredFields = [fullName, phone, company, visitorType, visitDate, visitTime, hostName];
+  const requiredFields = [fullName, phone, company, visitorType, visitType, visitDate, visitTime, hostName, ...(visitorType === "Delivery" ? [deliveryKind] : [])];
   const completedRequired = requiredFields.filter(f => f && f.trim().length > 0).length;
   const optionalFields = [email, nationality, meetingLocation, idType, idNumber, purpose];
   const completedOptional = optionalFields.filter(f => f && f.trim().length > 0).length;
@@ -170,6 +175,9 @@ export function VisitorRegistrationForm({ onClose, onSaved }: { onClose: () => v
     email,
     company,
     visitorType,
+    visitType,
+    deliveryKind: visitorType === "Delivery" ? deliveryKind : "",
+    entryPath: visitorType === "Delivery" && deliveryKind === "Material Delivery" ? "Direct to office" : entryPath,
     nationality,
     visitDate,
     visitTime,
@@ -318,7 +326,7 @@ export function VisitorRegistrationForm({ onClose, onSaved }: { onClose: () => v
                 </div>
                 <div>
                   <label className="text-xs font-medium text-slate-600 mb-1 flex items-center gap-1">Visitor Type <span className="text-red-500">*</span> <FieldCheck filled={!!visitorType} /></label>
-                  <select value={visitorType} onChange={e => setVisitorType(e.target.value)} className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                  <select value={visitorType} onChange={e => { setVisitorType(e.target.value); if (e.target.value !== "Delivery") setDeliveryKind(""); }} className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm">
                     <option value="">Select type</option>
                     {visitorTypes.map(t => <option key={t}>{t}</option>)}
                   </select>
@@ -326,6 +334,29 @@ export function VisitorRegistrationForm({ onClose, onSaved }: { onClose: () => v
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3 relative">
+              {visitorType === "Delivery" && (
+                <div className="col-span-2">
+                  <label className="text-xs font-medium text-slate-600 mb-1 flex items-center gap-1">Delivery <span className="text-red-500">*</span> <FieldCheck filled={!!deliveryKind} /></label>
+                  <div className="flex flex-wrap gap-4 mt-1">
+                    {deliveryKinds.map((option) => (
+                      <label key={option} className="flex items-center gap-2 text-sm text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={deliveryKind === option}
+                          onChange={() => {
+                            setDeliveryKind(option);
+                            if (option === "Material Delivery") setEntryPath("Direct to office");
+                          }}
+                        />
+                        {option}
+                      </label>
+                    ))}
+                  </div>
+                  {deliveryKind === "Material Delivery" && (
+                    <p className="text-xs text-slate-500 mt-2">Material delivery skips reception. Security checks the visitor in and out.</p>
+                  )}
+                </div>
+              )}
               <div className="relative">
                 <label className="text-xs font-medium text-slate-600 mb-1 flex items-center gap-1">Company / Organization <span className="text-red-500">*</span> <FieldCheck filled={!!company.trim()} /></label>
                 <input
@@ -349,6 +380,13 @@ export function VisitorRegistrationForm({ onClose, onSaved }: { onClose: () => v
                 <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="visitor@company.com" className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-blue-300" />
               </div>
               <div className="col-span-2">
+                <label className="text-xs font-medium text-slate-600 mb-1 flex items-center gap-1">Visit Type <span className="text-red-500">*</span> <FieldCheck filled={!!visitType} /></label>
+                <select value={visitType} onChange={e => setVisitType(e.target.value)} className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                  <option value="">Select visit type</option>
+                  {visitTypes.map(t => <option key={t}>{t}</option>)}
+                </select>
+              </div>
+              <div className="col-span-2">
                 <label className="text-xs font-medium text-slate-600 mb-1 flex items-center gap-1">Nationality <span className="text-slate-400">(Optional)</span> <FieldCheck filled={!!nationality} /></label>
                 <select value={nationality} onChange={e => setNationality(e.target.value)} className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm">
                   <option value="">Select nationality</option>
@@ -361,6 +399,22 @@ export function VisitorRegistrationForm({ onClose, onSaved }: { onClose: () => v
           {/* Section 2 - Visit Details */}
           <div ref={visitSectionRef} className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
             <h2 className="text-base font-semibold text-slate-900 mb-4 flex items-center gap-2"><Calendar size={17} className="text-indigo-600" /> Visit Details</h2>
+            <div className="mb-4">
+              <label className="text-xs font-medium text-slate-600 mb-1.5 block">Where will the visitor go?</label>
+              <div className="flex flex-wrap gap-4">
+                <label className={`flex items-center gap-2 text-sm ${deliveryKind === "Material Delivery" ? "text-slate-400" : "text-slate-700"}`}>
+                  <input type="radio" name="entryPath" checked={entryPath === "Reception"} disabled={deliveryKind === "Material Delivery"} onChange={() => setEntryPath("Reception")} />
+                  Passes reception
+                </label>
+                <label className="flex items-center gap-2 text-sm text-slate-700">
+                  <input type="radio" name="entryPath" checked={entryPath === "Direct to office"} onChange={() => setEntryPath("Direct to office")} />
+                  Goes direct to an office
+                </label>
+              </div>
+              {entryPath === "Direct to office" && (
+                <p className="text-xs text-slate-500 mt-2">Security checks this visitor in and out. Reception is not part of this visit.</p>
+              )}
+            </div>
             <div className="grid grid-cols-2 gap-3 mb-4">
               <div>
                 <label className="text-xs font-medium text-slate-600 mb-1 flex items-center gap-1">Visit Date <span className="text-red-500">*</span> <FieldCheck filled={!!visitDate} /></label>
@@ -536,6 +590,9 @@ export function VisitorRegistrationForm({ onClose, onSaved }: { onClose: () => v
                 </div>
               </div>
               <div className="space-y-2 text-xs">
+                <div className="flex justify-between"><span className="text-slate-400">Visit type</span><span className="font-medium text-slate-700">{visitType || "—"}</span></div>
+                {visitorType === "Delivery" && <div className="flex justify-between"><span className="text-slate-400">Delivery</span><span className="font-medium text-slate-700">{deliveryKind || "—"}</span></div>}
+                <div className="flex justify-between"><span className="text-slate-400">Entry</span><span className="font-medium text-slate-700">{entryPath === "Direct to office" ? "Direct to office" : "Passes reception"}</span></div>
                 <div className="flex justify-between"><span className="text-slate-400">Visit</span><span className="font-medium text-slate-700">{purpose ? purpose.slice(0, 24) + (purpose.length > 24 ? "…" : "") : visitorType || "—"}</span></div>
                 <div className="flex justify-between"><span className="text-slate-400">Host</span><span className="font-medium text-slate-700">{hostName || "—"}</span></div>
                 <div className="flex justify-between"><span className="text-slate-400">Date</span><span className="font-medium text-slate-700">{visitDate || "—"}</span></div>

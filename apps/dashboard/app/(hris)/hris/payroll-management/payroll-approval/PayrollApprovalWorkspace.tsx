@@ -92,6 +92,7 @@ type PayrollRun = {
   periodLabel: string;
   pack?: PayrollPack;
   company?: PayrollCompany | null;
+  scheduleId?: PayrollScheduleScopeId;
   packLabel?: string;
   status: RunStatus;
   employeeCount: number;
@@ -706,7 +707,7 @@ export default function PayrollApprovalWorkspace({
       setToast(`Wait for ${scheduleLabel} to finish loading.`);
       return;
     }
-    if (run && ((run.pack && run.pack !== selectedScope.pack) || (run.company && run.company !== selectedScope.company))) {
+    if (run && ((run.scheduleId && run.scheduleId !== selectedScope.id) || (run.pack && run.pack !== selectedScope.pack) || (run.company && run.company !== selectedScope.company))) {
       setToast(`This approval requires ${scheduleLabel} to finish loading. Reload the schedule and try again.`);
       return;
     }
