@@ -129,8 +129,28 @@ const ApplicationTable = ({ rows, empty }: { rows: AppRecord[]; empty: string })
             <td className="px-4 py-3 text-sm font-bold text-slate-700">{item.leaveType}</td>
             <td className="px-4 py-3 text-sm font-bold text-slate-700">{item.startDate} → {item.endDate}</td>
             <td className="px-4 py-3 text-sm font-black text-slate-900">{item.days}</td>
-            <td className="px-4 py-3"><Chip value={item.status} /></td>
-            <td className="px-4 py-3 text-sm font-bold text-slate-700">{item.stage}</td>
+            <td className="px-4 py-3">
+              <Chip
+                value={
+                  item.approvalStatus && /awaiting/i.test(item.approvalStatus)
+                    ? (item.approvalStatus === 'Awaiting Line Manager' && item.managerName
+                      ? `Awaiting Line Manager – ${item.managerName}`
+                      : item.approvalStatus)
+                    : item.status === 'Line Manager Review' || item.stage === 'Supervisor'
+                      ? (item.managerName ? `Awaiting Line Manager – ${item.managerName}` : 'Awaiting Line Manager')
+                      : item.status === 'HR Review' || item.stage === 'HR'
+                        ? 'Awaiting HR'
+                        : item.status
+                }
+              />
+            </td>
+            <td className="px-4 py-3 text-sm font-bold text-slate-700">
+              {item.status === 'HR Review' || item.stage === 'HR'
+                ? 'HR'
+                : item.status === 'Line Manager Review' || item.stage === 'Supervisor'
+                  ? (item.managerName || 'Line Manager')
+                  : item.stage}
+            </td>
             <td className="px-4 py-3 text-sm font-bold text-slate-700">{item.actingOfficer || '—'}</td>
           </tr>
         )) : (

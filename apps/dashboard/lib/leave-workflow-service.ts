@@ -34,6 +34,7 @@ import {
   approvalStatusForEss,
   isLeaveEssRequest,
   isPendingLeaveStatus,
+  leavePendingInfo,
   leaveRequestStillNeedsLineManagerEmail,
   lineManagerApprovalAlreadyRecorded,
   workflowStageForEssStatus,
@@ -801,6 +802,7 @@ export const leaveWorkflowFor = (
   status: EssLeaveRequestStatus,
   now: string,
   lineManagerName?: string,
+  hrApproverName?: string,
 ) => [
   { stage: 'Employee Request', owner: employee.fullName, status: 'Completed', actedAt: now, comment: 'Submitted from Employee Self-Service.' },
   {
@@ -812,7 +814,7 @@ export const leaveWorkflowFor = (
   },
   {
     stage: 'HR Manager / Head',
-    owner: 'HR Manager / Head',
+    owner: compact(hrApproverName) || 'HR Manager / Head',
     status: status === 'HR Review' ? 'Current' : status === 'Approved' ? 'Completed' : 'Pending',
     actedAt: status === 'Approved' ? now : null,
     comment: 'Final HR approval and leave balance confirmation.',
@@ -1491,7 +1493,16 @@ export const retryLeaveManagerNotification = async (input: {
   const { employees } = await readPayrollEmployees();
   const request = (await loadWorkflowLeaveRequests()).find((item) => item.id === input.requestId);
   if (!request) throw new Error('Leave request not found.');
-  if (!leaveRequestStillNeedsLineManagerEmail(request)) {
+  // Manual retry must still work after the first successful send. Only block when the
+  // line-manager stage is actually finished (routed to HR / closed).
+  const status = compact(request.status);
+  const hrAlreadyCurrent = (request.workflow || []).some((step) =>
+    /hr manager|^hr$/i.test(compact(step.stage)) && /current|completed|approved/i.test(compact(step.status)));
+  const managerStageDone = ['HR Review', 'Approved', 'Rejected', 'Terminated', 'Closed', 'Cancelled', 'Withdrawn', 'Completed'].includes(status)
+    || (request.comments || []).some((entry) =>
+      /line manager\s*\/\s*supervisor approval completed|routed to hr manager/i.test(compact(entry.comment)))
+    || hrAlreadyCurrent;
+  if (managerStageDone || !['Line Manager Review', 'Submitted', 'Under Review'].includes(status)) {
     throw new Error(`Leave request ${input.requestId} is not awaiting manager approval.`);
   }
   const requester = resolveEmployeeReference(employees, request.employeeId);
@@ -1704,6 +1715,9 @@ export const pendingLeaveApprovalsForActor = (
     [employee.employeeCode || '', employee],
   ].filter(([key]) => Boolean(key)) as Array<[string, DleEmployeeDirectoryRow]>));
 
+  const namedHr = findNamedHrManager(employees);
+  const hrFallbackName = compact(namedHr?.fullName) || '';
+
   return requests
     .filter((request) => /leave/i.test(request.category))
     .filter((request) => ['Line Manager Review', 'HR Review', 'Under Review'].includes(request.status))
@@ -1731,6 +1745,13 @@ export const pendingLeaveApprovalsForActor = (
         : elapsedWorkingDays >= Math.ceil(workflowDeadlineDays * 0.75)
           ? 'At Risk'
           : 'On Track';
+      const stage = approverKind === 'line-manager' ? 'Line Manager Review' : 'HR Review';
+      const pending = leavePendingInfo({
+        status: stage,
+        lineManagerName: request.lineManagerName || requester.managerName,
+        hrApproverName: hrFallbackName,
+        workflow: request.workflow,
+      });
       return {
         id: request.id,
         requestId: request.id,
@@ -1742,8 +1763,12 @@ export const pendingLeaveApprovalsForActor = (
         days: request.days || 0,
         startDate: request.startDate || '',
         endDate: request.endDate || '',
-        stage: approverKind === 'line-manager' ? 'Line Manager Review' : 'HR Review',
+        stage,
         status: request.status,
+        approvalLabel: pending.label,
+        pendingWith: pending.pendingWith || pending.role || '',
+        lineManagerName: request.lineManagerName || requester.managerName || '',
+        hrApproverName: hrFallbackName,
         reliever: request.relieverName || 'Not configured',
         handover: request.handover || '—',
         conflict: 'No conflict',
@@ -1774,6 +1799,10 @@ export const pendingLeaveApprovalsForActor = (
       endDate: string;
       stage: string;
       status: string;
+      approvalLabel: string;
+      pendingWith: string;
+      lineManagerName: string;
+      hrApproverName: string;
       reliever: string;
       handover: string;
       conflict: string;
@@ -1814,6 +1843,8 @@ export type LeaveApprovalHistoryRow = {
   status: string;
   stage: string;
   approvalStage: string;
+  approvalLabel: string;
+  pendingWith?: string | null;
   submittedAt: string;
   updatedAt: string;
   lineManager: string;
@@ -1888,6 +1919,11 @@ const historyRowFromRequest = (
   const leaveType = request.leaveType || 'Leave';
   const stage = compact(request.workflow?.find((step) => ['Current', 'Pending'].includes(step.status))?.stage)
     || (request.status === 'HR Review' ? 'HR Review' : request.status === 'Line Manager Review' ? 'Line Manager Review' : request.status);
+  const pending = leavePendingInfo({
+    status: request.status,
+    lineManagerName: request.lineManagerName || requester?.managerName,
+    workflow: request.workflow,
+  });
   return {
     id: request.id,
     employee: requester?.fullName || request.title || request.employeeId,
@@ -1903,6 +1939,8 @@ const historyRowFromRequest = (
     status: request.status,
     stage,
     approvalStage: stage,
+    approvalLabel: pending.label,
+    pendingWith: pending.pendingWith,
     submittedAt: request.submittedAt,
     updatedAt: request.updatedAt,
     lineManager: request.lineManagerName || requester?.managerName || 'Unassigned',
@@ -2866,6 +2904,11 @@ export const transitionEssLeaveRequest = async (input: {
     : found.status === 'Line Manager Review'
       ? 'HR Review'
       : 'Approved';
+  const hrOwnerName = nextStatus === 'HR Review' || nextStatus === 'Approved'
+    ? compact((await resolveHrRecipients(employees))[0]?.fullName)
+      || compact(findNamedHrManager(employees)?.fullName)
+      || ''
+    : '';
 
   const nextRequests = requests.map((item) =>
     item.id === input.requestId
@@ -2873,7 +2916,14 @@ export const transitionEssLeaveRequest = async (input: {
           ...item,
           status: nextStatus,
           updatedAt: now,
-          workflow: leaveWorkflowFor(requester, item.relieverName || 'Selected reliever', nextStatus, now),
+          workflow: leaveWorkflowFor(
+            requester,
+            item.relieverName || 'Selected reliever',
+            nextStatus,
+            now,
+            item.lineManagerName || managerOwnerFor(requester),
+            hrOwnerName || undefined,
+          ),
           comments: [
             ...(item.comments || []),
             {
@@ -2882,7 +2932,7 @@ export const transitionEssLeaveRequest = async (input: {
               comment: !approved
                 ? input.comment || 'Leave request rejected.'
                 : nextStatus === 'HR Review'
-                  ? 'Line manager / supervisor approval completed. Routed to HR Manager / Head.'
+                  ? `Line manager / supervisor approval completed. Routed to ${hrOwnerName || 'HR Manager / Head'}.`
                   : 'HR Manager / Head final approval completed.',
             },
           ],
@@ -3109,13 +3159,25 @@ WHERE [Id]=@Id;`);
   if (essRequest && nextEssStatus) {
     const now = new Date().toISOString();
     const requester = resolveEmployeeReference(employees, essRequest.employeeId);
+    const hrOwnerName = nextEssStatus === 'HR Review' || nextEssStatus === 'Approved'
+      ? compact((await resolveHrRecipients(employees))[0]?.fullName)
+        || compact(findNamedHrManager(employees)?.fullName)
+        || ''
+      : '';
     const next = requests.map((item) => item.id === input.applicationId
       ? {
           ...item,
           status: nextEssStatus,
           updatedAt: now,
           workflow: requester
-            ? leaveWorkflowFor(requester, item.relieverName || 'Selected reliever', nextEssStatus, now)
+            ? leaveWorkflowFor(
+              requester,
+              item.relieverName || 'Selected reliever',
+              nextEssStatus,
+              now,
+              item.lineManagerName || managerOwnerFor(requester),
+              hrOwnerName || undefined,
+            )
             : item.workflow,
           comments: [
             ...(item.comments || []),

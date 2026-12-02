@@ -1130,23 +1130,23 @@ function Labour({ view, from, to }: { view: View; from: string; to: string }) {
             </ChartBox>
           </div>
         ) : (
-          <div className="mh-scroll">
-            <table className="mh-table mh-matrix">
+          <div className="mh-scroll mh-labour-scroll">
+            <table className="mh-table mh-matrix mh-labour">
               <thead>
                 <tr>
                   <th className="sticky" rowSpan={2}>Work Centre</th>
-                  {months.map((month) => <th key={month} className="proj" colSpan={3}>{shortMonth(month)}</th>)}
+                  {months.map((month, index) => <th key={month} className={`proj band ${index % 2 ? 'alt' : ''}`} colSpan={3}>{shortMonth(month)}</th>)}
                   <th className="grand" colSpan={3}>Total Sum</th>
                 </tr>
                 <tr>
-                  {months.map((month) => (
+                  {months.map((month, index) => (
                     <React.Fragment key={`${month}-sub`}>
-                      <th className="sub">Amount (₦)</th>
-                      <th className="sub">Hours</th>
-                      <th className="sub">Personnel</th>
+                      <th className={`sub amt band ${index % 2 ? 'alt' : ''}`}>Amount (₦)</th>
+                      <th className={`sub hrs band ${index % 2 ? 'alt' : ''}`}>Hours</th>
+                      <th className={`sub ppl band ${index % 2 ? 'alt' : ''}`}>Personnel</th>
                     </React.Fragment>
                   ))}
-                  <th className="sub">Amount (₦)</th><th className="sub">Hours</th><th className="sub">Personnel</th>
+                  <th className="sub amt">Amount (₦)</th><th className="sub hrs">Hours</th><th className="sub ppl">Personnel</th>
                 </tr>
               </thead>
               <tbody>
@@ -1155,39 +1155,41 @@ function Labour({ view, from, to }: { view: View; from: string; to: string }) {
                   return (
                     <tr key={centre}>
                       <td className="sticky">{centre}</td>
-                      {months.map((month) => {
+                      {months.map((month, index) => {
                         const item = cell(centre, month);
+                        const tone = index % 2 ? 'alt' : '';
+                        const money = !view.costAccess ? 'Restricted' : item.cost == null ? '—' : naira(item.cost, true);
                         return (
                           <React.Fragment key={`${centre}-${month}`}>
-                            <td className="num">{item.mh ? naira(item.cost, view.costAccess) : '—'}</td>
-                            <td className="num">{item.mh ? hrs(item.mh) : '—'}</td>
-                            <td className="num">{item.mh ? item.pers : '—'}</td>
+                            <td className={`num amt band ${tone}`}>{item.mh ? money : '—'}</td>
+                            <td className={`num hrs ${tone}`}>{item.mh ? hrs(item.mh) : '—'}</td>
+                            <td className={`num ppl ${tone}`}>{item.mh ? item.pers.toLocaleString('en-NG') : '—'}</td>
                           </React.Fragment>
                         );
                       })}
-                      <td className="num">{naira(sum.cost, view.costAccess)}</td>
-                      <td className="num">{hrs(sum.mh)}</td>
-                      <td className="num">{sum.pers}</td>
+                      <td className="num amt sum">{!view.costAccess ? 'Restricted' : sum.cost == null ? '—' : naira(sum.cost, true)}</td>
+                      <td className="num hrs sum">{hrs(sum.mh)}</td>
+                      <td className="num ppl sum">{sum.pers.toLocaleString('en-NG')}</td>
                     </tr>
                   );
                 }) : <tr><td className="mh-empty">No labour bookings in this selection.</td></tr>}
               </tbody>
               <tfoot>
                 <tr className="total">
-                  <td className="sticky">TOTAL</td>
+                  <td className="sticky">Total</td>
                   {months.map((month) => {
                     const item = monthTotal(month);
                     return (
                       <React.Fragment key={`total-${month}`}>
-                        <td className="num">{naira(item.cost, view.costAccess)}</td>
-                        <td className="num">{hrs(item.mh)}</td>
-                        <td className="num">{item.pers}</td>
+                        <td className="num amt">{naira(item.cost, view.costAccess)}</td>
+                        <td className="num hrs">{hrs(item.mh)}</td>
+                        <td className="num ppl">{item.pers.toLocaleString('en-NG')}</td>
                       </React.Fragment>
                     );
                   })}
-                  <td className="num">{naira(grand.cost, view.costAccess)}</td>
-                  <td className="num">{hrs(grand.mh)}</td>
-                  <td className="num">{grand.pers}</td>
+                  <td className="num amt">{naira(grand.cost, view.costAccess)}</td>
+                  <td className="num hrs">{hrs(grand.mh)}</td>
+                  <td className="num ppl">{grand.pers.toLocaleString('en-NG')}</td>
                 </tr>
               </tfoot>
             </table>

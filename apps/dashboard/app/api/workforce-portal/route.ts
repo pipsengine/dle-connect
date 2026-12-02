@@ -94,7 +94,7 @@ import {
   readLeaveCalendarConfig,
   type EssLeaveRequestStatus,
 } from '@/lib/leave-workflow-service';
-import { isLeaveEssRequest, isPendingLeaveStatus } from '@/lib/leave-request-shared';
+import { isLeaveEssRequest, isPendingLeaveStatus, leavePendingInfo } from '@/lib/leave-request-shared';
 import { resolveMailProvider, verifyMailConnection, resolveEmployeeMailbox, sendTransactionalEmail } from '@/lib/mail-service';
 import { buildEssPayslipPdf, buildEssPayslipPdfBundle } from '@/lib/ess-payslip-pdf';
 import type { PayrollHistoryRow } from '@/app/workforce-portal/ess-payslip-shared';
@@ -1023,7 +1023,11 @@ export async function GET(request: Request) {
           supportingDocuments: item.attachmentNames?.length || 0,
           exceptions: [] as string[],
           selectedDates: item.selectedDates,
-          approvalStatus: item.status === 'Line Manager Review' ? 'Awaiting Line Manager' : item.status === 'HR Review' ? 'Awaiting HR' : 'Pending',
+          approvalStatus: leavePendingInfo({
+            status: item.status,
+            lineManagerName: item.lineManagerName || employee.managerName,
+            workflow: item.workflow,
+          }).label,
         })),
       ...essContext.leave.applications.map((item) => ({
       id: item.id,

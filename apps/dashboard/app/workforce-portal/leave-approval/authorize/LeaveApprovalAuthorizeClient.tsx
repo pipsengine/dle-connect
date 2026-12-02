@@ -77,7 +77,15 @@ export default function LeaveApprovalAuthorizeClient() {
       });
       const json = (await res.json()) as ApiResponse<{ status: string; leaveType: string; decision: string }>;
       if (!res.ok || json.status !== 'success' || !json.data) throw new Error(json.error || 'Unable to complete leave approval.');
-      setDone(`${json.data.decision === 'approve' ? 'Approved' : 'Rejected'} — leave is now ${json.data.status}.`);
+      const nextStatus = String(json.data.status || '');
+      const nextLabel = /hr review/i.test(nextStatus)
+        ? 'Awaiting HR'
+        : /approved/i.test(nextStatus)
+          ? 'fully approved'
+          : /reject/i.test(nextStatus)
+            ? 'rejected'
+            : nextStatus;
+      setDone(`${json.data.decision === 'approve' ? 'Approved' : 'Rejected'} — leave is now ${nextLabel}.`);
     } catch (event) {
       setError(event instanceof Error ? event.message : 'Unable to complete leave approval.');
     } finally {
@@ -123,7 +131,15 @@ export default function LeaveApprovalAuthorizeClient() {
               </div>
               <p className="mt-2 text-lg font-black text-slate-950">{preview.employeeName}</p>
               <p className="text-sm font-semibold text-slate-600">{preview.leaveType} · {preview.stageLabel}</p>
-              <p className="text-sm font-semibold text-slate-600">Current status: {preview.status}</p>
+              <p className="text-sm font-semibold text-slate-600">
+                Current status: {
+                  /line manager review/i.test(preview.status)
+                    ? 'Awaiting Line Manager'
+                    : /hr review/i.test(preview.status)
+                      ? 'Awaiting HR'
+                      : preview.status
+                }
+              </p>
               <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
                 <div className="rounded-xl bg-white p-3"><p className="text-xs font-bold uppercase text-slate-500">Period</p><p className="font-black">{preview.startDate} to {preview.endDate}</p></div>
                 <div className="rounded-xl bg-white p-3"><p className="text-xs font-bold uppercase text-slate-500">Days</p><p className="font-black">{preview.days}</p></div>

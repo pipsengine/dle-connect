@@ -25,6 +25,7 @@ test('scope and approval', () => {
 test('missing budget and cost', () => {
   assert.equal(performance(rows)[0].budget, null);
   assert.equal(totals([{ ...rows[0], costKobo: null }]).cost, null);
+  assert.equal(totals([rows[0], { ...rows[1], id: '3', costKobo: null }]).cost, 100);
 });
 
 test('duplicate rejection', () => {

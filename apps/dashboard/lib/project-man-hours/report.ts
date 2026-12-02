@@ -137,7 +137,7 @@ export function totals(rows: Allocation[]): Totals {
     ovt,
     mh: reg + ovt,
     night,
-    cost: missing ? null : cost,
+    cost: rows.length > 0 && missing === rows.length ? null : cost,
     missing,
   };
 }

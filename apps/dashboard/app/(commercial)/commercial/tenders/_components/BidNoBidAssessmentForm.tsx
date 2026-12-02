@@ -72,6 +72,7 @@ export function BidNoBidAssessmentForm({
   lockFromOpportunity = true,
   audience = 'all',
   editableAudience,
+  sectionIndex,
   onChange,
 }: {
   values: Record<string, string>;
@@ -82,12 +83,15 @@ export function BidNoBidAssessmentForm({
   audience?: BidNoBidAudience;
   /** When set with audience=all, only this audience's fields are editable. */
   editableAudience?: 'preparer' | 'gm';
+  /** Optional: render only this section (Approvals workspace section rail). Omit to render every section. */
+  sectionIndex?: number;
   onChange?: (fieldId: string, value: string) => void;
 }) {
   return (
     <div className="space-y-4">
-      {BID_NO_BID_SECTIONS.map((section, sectionIndex) => {
-        const indicators = indicatorsForAudience(audience).filter((item) => item.section === sectionIndex);
+      {BID_NO_BID_SECTIONS.map((section, index) => {
+        if (sectionIndex !== undefined && sectionIndex !== index) return null;
+        const indicators = indicatorsForAudience(audience).filter((item) => item.section === index);
         if (!indicators.length) return null;
         return (
           <section key={section} className="rounded-xl border border-slate-200 bg-white p-4">

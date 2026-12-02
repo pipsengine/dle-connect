@@ -33,6 +33,7 @@ type AppRecord = {
   status: string;
   stage: string;
   approvalStatus: string;
+  managerName?: string;
   createdAt: string;
   exceptions: string[];
 };
@@ -64,7 +65,17 @@ const statusBadge = (status: string) => {
 };
 
 const displayStatus = (item: AppRecord) => {
-  if (item.approvalStatus && item.approvalStatus !== item.status) return item.approvalStatus;
+  const approval = String(item.approvalStatus || '').trim();
+  if (approval && /awaiting/i.test(approval) && item.managerName && /awaiting line manager$/i.test(approval)) {
+    return `${approval} – ${item.managerName}`;
+  }
+  if (approval && approval !== item.status) return approval;
+  if (/line manager review/i.test(item.status) || item.stage === 'Supervisor') {
+    return item.managerName ? `Awaiting Line Manager – ${item.managerName}` : 'Awaiting Line Manager';
+  }
+  if (/hr review/i.test(item.status) || item.stage === 'HR') {
+    return 'Awaiting HR';
+  }
   return item.status;
 };
 
@@ -104,7 +115,7 @@ export default function LeaveTransactionsCommandCenter({
     });
   }, [applications, query, statusFilter, departmentFilter, leaveTypeFilter]);
 
-  const pending = filteredRows.filter((item) => ['Draft', 'Submitted', 'Under Review'].includes(item.status)).length;
+  const pending = filteredRows.filter((item) => ['Draft', 'Submitted', 'Under Review', 'Line Manager Review', 'HR Review'].includes(item.status)).length;
   const approved = filteredRows.filter((item) => ['Approved', 'Completed'].includes(item.status)).length;
   const rejected = filteredRows.filter((item) => ['Rejected', 'Cancelled', 'Withdrawn', 'Terminated'].includes(item.status)).length;
   const exceptions = filteredRows.reduce((sum, item) => sum + item.exceptions.length, 0) + rejected;

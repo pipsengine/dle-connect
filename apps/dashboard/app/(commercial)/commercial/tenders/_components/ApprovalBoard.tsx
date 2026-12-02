@@ -2,9 +2,18 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, ClipboardCheck, Filter, Search, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ClipboardCheck, ClipboardList, Clock, Download, FileText, Filter, ListChecks, XCircle } from 'lucide-react';
 import { canActAsGmCommercial, canActAsManagingDirector, canActAsProposalReviewer } from '@/lib/access/commercial-access';
 import { daysUntil, fileSize } from '@/lib/commercial/tender-present';
+import {
+  compareDelta,
+  formatDashDate,
+  localDate,
+  periodBounds,
+  previousPeriodBounds,
+  inPeriodBounds,
+  type PeriodMode,
+} from '@/lib/commercial/tender-dashboard-analytics';
 import {
   DEPARTMENT_REVIEW_STAGES,
   awaitsGmCommercial,
@@ -18,40 +27,88 @@ import {
   internalDeadlineFromExternal,
   internalDeadlineOf,
   isEnquiryRecord,
+  overdueOpportunity,
+  registerStatusOf,
   stageMatchesActor,
   tenderApprovalBucket,
 } from '@/lib/commercial/tender-workflow';
 import {
+  BID_NO_BID_INDICATORS,
+  BID_NO_BID_SECTIONS,
+  GM_BID_NO_BID_INDICATOR_NUMBERS,
   emptyBidNoBidValues,
   gmBidNoBidAssessmentComplete,
+  indicatorsForAudience,
   prefillBidNoBidValues,
   validateBidNoBidAssessment,
+  type BidNoBidIndicator,
 } from '@/lib/commercial/bid-no-bid-assessment';
 import type { TenderApproval, TenderOpportunity } from '@/lib/commercial/tender-types';
 import { BidNoBidAssessmentForm } from './BidNoBidAssessmentForm';
 import { formatWhen, tenderGet, tenderPost } from './tender-api';
 import { OfficerMultiSearch, type DirectoryEmployee } from './OfficerSearch';
 import { useTenderRecord } from './use-tender-record';
+import './approvals-dashboard.css';
 
 type QueueTab = 'mine' | 'all' | 'completed';
+type StageTab = 'all' | 'proposal' | 'gm' | 'md' | 'review';
 type Choice = 'Bid' | 'No Bid' | '';
-type DetailTab = 'details' | 'documents' | 'assessment' | 'comments' | 'related' | 'history';
+type DetailTab = 'details' | 'documents' | 'assessment' | 'decision' | 'comments' | 'related' | 'history';
+type PeriodChoice = PeriodMode | 'All time';
+type OwnerFilter = 'all' | 'preparer' | 'gm';
 
-const priorityTone: Record<string, string> = {
-  High: 'bg-rose-50 text-rose-600',
-  Medium: 'bg-amber-50 text-amber-700',
-  Low: 'bg-blue-50 text-blue-700',
-};
+const PERIOD_MODES: PeriodChoice[] = ['Month', 'Quarter', 'YTD', 'Custom', 'All time'];
+const STAGE_TABS: Array<[StageTab, string]> = [['all', 'All'], ['proposal', 'Proposal'], ['gm', 'GM Commercial'], ['md', 'MD'], ['review', 'Bid Review']];
+const STAGE_BUCKET: Record<Exclude<StageTab, 'all'>, string> = { proposal: 'proposal', gm: 'gm', md: 'pending', review: 'review' };
+
+const PROPOSAL_INDICATOR_COUNT = BID_NO_BID_INDICATORS.filter((item) => !GM_BID_NO_BID_INDICATOR_NUMBERS.has(item.number)).length;
+const GM_INDICATOR_COUNT = BID_NO_BID_INDICATORS.filter((item) => GM_BID_NO_BID_INDICATOR_NUMBERS.has(item.number)).length;
+const GM_INDICATOR_LABEL = Array.from(GM_BID_NO_BID_INDICATOR_NUMBERS).sort((a, b) => a - b).join(', ');
 
 const requirementLines = (row: TenderOpportunity) => {
   const source = row.scopeSummary || row.description || '';
   return source.split(/\r?\n|•/).map((line) => line.replace(/^[\s\-*]+/, '').trim()).filter(Boolean).slice(0, 8);
 };
 
+/** Received date used by the dashboard (invitation date, falling back to creation). */
+const receivedOf = (row: TenderOpportunity) => (row.invitationDate || row.createdAt || '').slice(0, 10) || row.createdAt;
+
+type Bounds = ReturnType<typeof periodBounds> | null;
+const inPeriod = (row: TenderOpportunity, bounds: Bounds) => !bounds || inPeriodBounds(receivedOf(row), bounds.start, bounds.end);
+
+const bucketMeta = (row: TenderOpportunity) => {
+  const bucket = tenderApprovalBucket(row);
+  if (bucket === 'completed') return bidChoiceOf(row) === 'No Bid' ? { label: 'No Bid', tone: 'nobid' } : { label: 'Completed', tone: 'completed' };
+  if (bucket === 'review') return { label: 'Bid Review', tone: 'review' };
+  if (bucket === 'proposal') return { label: 'Proposal Review', tone: 'proposal' };
+  if (bucket === 'gm') return { label: 'GM Commercial', tone: 'gm' };
+  return { label: 'MD Final Approval', tone: 'pending' };
+};
+
+const indicatorDone = (indicator: BidNoBidIndicator, values: Record<string, string>) => {
+  const filled = (id: string) => Boolean(String(values[id] || '').trim());
+  const required = indicator.fields.filter((field) => field.required);
+  return required.length ? required.every((field) => filled(field.id)) : indicator.fields.some((field) => filled(field.id));
+};
+
+const pageWindow = (current: number, total: number): Array<number | '…'> => {
+  if (total <= 5) return Array.from({ length: total }, (_, index) => index + 1);
+  const pages = new Set([1, total, current - 1, current, current + 1].filter((page) => page >= 1 && page <= total));
+  const sorted = Array.from(pages).sort((a, b) => a - b);
+  const out: Array<number | '…'> = [];
+  sorted.forEach((page, index) => {
+    if (index && page - sorted[index - 1] > 1) out.push('…');
+    out.push(page);
+  });
+  return out;
+};
+
 export function ApprovalBoard() {
   const record = useTenderRecord();
   const { selectedId, setSelectedId } = record;
+  const now = useMemo(() => new Date(), []);
   const [tab, setTab] = useState<QueueTab>('mine');
+  const [stageTab, setStageTab] = useState<StageTab>('all');
   const [detailTab, setDetailTab] = useState<DetailTab>('details');
   const [search, setSearch] = useState('');
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -59,6 +116,11 @@ export function ApprovalBoard() {
   const [sector, setSector] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(5);
+  const [month, setMonth] = useState(localDate(now).slice(0, 7));
+  const [mode, setMode] = useState<PeriodChoice>('All time');
+  const [from, setFrom] = useState(localDate(new Date(now.getFullYear(), now.getMonth(), 1)));
+  const [to, setTo] = useState(localDate(now));
+  const [exporting, setExporting] = useState(false);
   const [md, setMd] = useState(false);
   const [gm, setGm] = useState(false);
   const [proposal, setProposal] = useState(false);
@@ -112,7 +174,16 @@ export function ApprovalBoard() {
       });
   }, []);
 
-  const tenders = useMemo(() => record.rows.filter((row) => tenderApprovalBucket(row) !== 'enquiry'), [record.rows]);
+  const customInvalid = mode === 'Custom' && (!from || !to || from > to);
+  const bounds = useMemo<Bounds>(() => (mode === 'All time' || customInvalid ? null : periodBounds(mode, month, from, to, now)), [customInvalid, from, mode, month, now, to]);
+  const priorBounds = useMemo(() => (mode === 'All time' || customInvalid ? null : previousPeriodBounds(mode, month, from, to, now)), [customInvalid, from, mode, month, now, to]);
+
+  const allTenders = useMemo(() => record.rows.filter((row) => tenderApprovalBucket(row) !== 'enquiry'), [record.rows]);
+  /** Full commercial register for KPI totals (includes Proposal Register / historical). */
+  const registerRows = useMemo(() => record.rows.filter((row) => !isEnquiryRecord(row)), [record.rows]);
+  /** Period filter applies to the received date, for the inbox and the KPI strip. */
+  const tenders = useMemo(() => allTenders.filter((row) => inPeriod(row, bounds)), [allTenders, bounds]);
+  const periodRegister = useMemo(() => registerRows.filter((row) => inPeriod(row, bounds)), [bounds, registerRows]);
   const pendingMine = useMemo(() => tenders.filter((row) => {
     const bucket = tenderApprovalBucket(row);
     if (proposal && bucket === 'proposal') return true;
@@ -126,15 +197,45 @@ export function ApprovalBoard() {
   }), [tenders]);
   const completed = useMemo(() => tenders.filter((row) => tenderApprovalBucket(row) === 'completed'), [tenders]);
   const queue = tab === 'mine' ? pendingMine : tab === 'completed' ? completed : openApprovals;
+  const stageCounts = useMemo(() => {
+    const counts: Record<StageTab, number> = { all: queue.length, proposal: 0, gm: 0, md: 0, review: 0 };
+    for (const row of queue) {
+      const bucket = tenderApprovalBucket(row);
+      if (bucket === 'proposal') counts.proposal += 1;
+      else if (bucket === 'gm') counts.gm += 1;
+      else if (bucket === 'pending') counts.md += 1;
+      else if (bucket === 'review') counts.review += 1;
+    }
+    return counts;
+  }, [queue]);
+  const showStageTabs = tab !== 'completed';
   const filtered = useMemo(() => {
     const text = search.trim().toLowerCase();
     return queue.filter((row) => {
+      if (showStageTabs && stageTab !== 'all' && tenderApprovalBucket(row) !== STAGE_BUCKET[stageTab]) return false;
       if (priority && row.priority !== priority) return false;
       if (sector && !(row.category || '').toLowerCase().includes(sector.trim().toLowerCase())) return false;
       if (!text) return true;
       return `${row.referenceNo} ${row.title} ${row.clientName}`.toLowerCase().includes(text);
     });
-  }, [priority, queue, search, sector]);
+  }, [priority, queue, search, sector, showStageTabs, stageTab]);
+
+  /** KPI strip mirrors the dashboard: full period register (incl. Proposal Register), no hardcoded figures. */
+  const kpiStats = useMemo(() => {
+    const stats = (rows: TenderOpportunity[]) => ({
+      total: rows.length,
+      approved: rows.filter((row) => bidChoiceOf(row) === 'Bid').length,
+      itt: rows.filter((row) => commercialKindOf(row) === 'ITT').length,
+      rfq: rows.filter((row) => commercialKindOf(row) === 'RFQ').length,
+      eoi: rows.filter((row) => commercialKindOf(row) === 'EOI').length,
+      overdue: rows.filter((row) => overdueOpportunity(row, now)).length,
+    });
+    return {
+      current: stats(periodRegister),
+      prior: priorBounds ? stats(registerRows.filter((row) => inPeriod(row, priorBounds))) : null,
+    };
+  }, [now, periodRegister, priorBounds, registerRows]);
+
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, pageCount);
   const pageRows = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
@@ -300,464 +401,574 @@ export function ApprovalBoard() {
   const currentReview = DEPARTMENT_REVIEW_STAGES.find((stage) => !approvals.some((item) => item.stage === stage && item.decision.toUpperCase() === 'APPROVE'));
   const canReview = Boolean(opportunity && departmentalReviewAllowed(opportunity) && currentReview && (md || gm || stageMatchesActor(currentReview, department, roles)));
 
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-start gap-3">
-          <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#2563eb] text-white"><ClipboardCheck className="h-5 w-5" /></span>
-          <div>
-            <h1 className="text-[22px] font-black tracking-tight text-slate-950">Approvals</h1>
-            <p className="text-[13px] text-slate-500">Submitted opportunities go to Proposal first (priority, review, approve), then GM Commercial (assign, BID / NO BID), then the MD for ITT and RFQ bids.</p>
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {([
-            ['mine', 'Pending My Action', pendingMine.length],
-            ['all', 'All Approvals', openApprovals.length],
-            ['completed', 'Completed', completed.length],
-          ] as const).map(([id, label, count]) => (
-            <button key={id} type="button" onClick={() => { setTab(id); setPage(1); }} className={`h-10 rounded-xl px-4 text-[13px] font-bold ${tab === id ? 'bg-[#2563eb] text-white shadow-sm' : 'border border-slate-200 bg-white text-slate-600'}`}>
-              {label} ({count})
-            </button>
-          ))}
-        </div>
-      </div>
-      {record.error ? <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{record.error}</p> : null}
-      {record.notice ? <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{record.notice}</p> : null}
+  /* ---------------------------------------------------------------- presentation */
 
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(280px,380px)_minmax(0,1fr)]">
-        <section className="min-w-0 rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
-            <h2 className="text-[15px] font-black text-slate-950">{tab === 'completed' ? 'Completed Decisions' : tab === 'all' ? 'Open Approvals' : proposal && !gm && !md ? 'Awaiting Proposal Review' : gm && !md ? 'Awaiting GM Commercial' : md && !gm ? 'Awaiting MD Final Approval' : 'Pending My Action'}</h2>
-            <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-slate-100 px-2 text-[12px] font-bold text-slate-600">{filtered.length}</span>
+  const exportExcel = async () => {
+    setExporting(true);
+    record.setError('');
+    try {
+      const periodLabel = bounds?.label || 'All time';
+      const rows = filtered.map((row) => ({
+        Reference: row.referenceNo,
+        Title: row.title,
+        Client: row.clientName,
+        Sector: row.category,
+        Type: commercialKindOf(row),
+        Priority: row.priority,
+        Received: receivedOf(row),
+        'Internal Deadline': internalDeadlineOf(row),
+        'External Deadline': externalDeadlineOf(row),
+        'Approval Stage': bucketMeta(row).label,
+        Status: registerStatusOf(row),
+        'Assigned Employee': row.ownerName || '',
+      }));
+      const { current: stats } = kpiStats;
+      const payload = await tenderPost<{ fileName: string; contentBase64: string; contentType: string }>({
+        action: 'dashboard-export',
+        fileName: `DLE-Approvals-${mode === 'All time' ? 'all-time' : month}.xlsx`,
+        sheets: [
+          { name: 'Approvals', rows },
+          {
+            name: 'KPI Summary',
+            rows: [
+              ['Total Opportunities', stats.total],
+              ['Approved to Bid', stats.approved],
+              ['ITT', stats.itt],
+              ['RFQ', stats.rfq],
+              ['EOI', stats.eoi],
+              ['Overdue', stats.overdue],
+            ].map(([Metric, Value]) => ({ Period: periodLabel, Metric, Value })),
+          },
+        ],
+      });
+      const bytes = Uint8Array.from(atob(payload.contentBase64), (char) => char.charCodeAt(0));
+      const blob = new Blob([bytes], { type: payload.contentType });
+      const href = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = href;
+      anchor.download = payload.fileName;
+      anchor.click();
+      URL.revokeObjectURL(href);
+    } catch (reason) {
+      record.setError(reason instanceof Error ? reason.message : 'Unable to export approvals.');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const gmAssessmentOk = gmBidNoBidAssessmentComplete({ values: assessmentValues });
+  const gmBlockers = [
+    !officers.length ? 'Assign at least one employee (Assign & Decide tab).' : '',
+    !gmAssessmentOk ? `Complete the GM indicators (${GM_INDICATOR_LABEL}) in the assessment.` : '',
+    choice === 'No Bid' && !comments.trim() ? 'A reason is required in the comments for NO BID.' : '',
+  ].filter(Boolean);
+  const activeTurn = proposalTurn ? 'proposal' : gmTurn ? 'gm' : mdTurn ? 'md' : '';
+  const showDecisionTab = gmTurn && !proposalTurn;
+  const assessmentFirst = proposalWaiting || gmWaiting;
+  const activeTab: DetailTab = detailTab === 'decision' && !showDecisionTab ? 'details' : detailTab;
+  const tabDefs: Array<[DetailTab, string, number | null]> = [
+    ...(assessmentFirst ? [['assessment', 'Bid / No Bid Assessment', null] as [DetailTab, string, number | null]] : []),
+    ...(showDecisionTab ? [['decision', 'Assign & Decide', null] as [DetailTab, string, number | null]] : []),
+    ['details', 'Overview', null],
+    ...(!assessmentFirst ? [['assessment', 'Bid / No Bid Assessment', null] as [DetailTab, string, number | null]] : []),
+    ['documents', 'Client Documents', documents.length],
+    ['comments', 'Comments', approvals.filter((item) => item.comments).length],
+    ['related', 'Related Enquiries', related.length],
+    ['history', 'Approval History', audit.length],
+  ];
+
+  const internalIso = storedInternal || (external ? internalDeadlineFromExternal(external) : '');
+  const lateRecord = opportunity ? overdueOpportunity(opportunity, now) : false;
+  const statusText = opportunity
+    ? decided === 'Bid' ? 'Bid approved' : decided === 'No Bid' ? 'No Bid' : proposalWaiting ? 'Awaiting Proposal review' : mdWaiting ? 'Awaiting MD final approval' : 'Awaiting GM Commercial'
+    : '';
+  const alert = (() => {
+    if (!opportunity) return null;
+    const registerStatus = registerStatusOf(opportunity);
+    if (registerStatus === 'Closed' || registerStatus === 'Submitted') return null;
+    if (lateRecord) {
+      const lateBy = internalDays != null && internalDays < 0 ? -internalDays : externalDays != null && externalDays < 0 ? -externalDays : 0;
+      const which = internalDays != null && internalDays < 0 ? `Internal Deadline: ${formatWhen(internalIso)}` : `External Deadline: ${formatWhen(external)}`;
+      return { late: true, title: lateBy ? `Overdue by ${lateBy} day${lateBy === 1 ? '' : 's'}` : 'Overdue', sub: which };
+    }
+    if (internalDays != null && internalIso) {
+      return { late: false, title: internalDays === 0 ? 'Internal deadline is today' : `${internalDays} day${internalDays === 1 ? '' : 's'} to internal deadline`, sub: `Internal Deadline: ${formatWhen(internalIso)}` };
+    }
+    return null;
+  })();
+
+  const steps = (() => {
+    if (!opportunity) return [];
+    const proposalDone = approvals.some((item) => item.stage === 'Proposal Review' && item.decision.toUpperCase() === 'APPROVE') || gmWaiting || Boolean(gmChoice || decided) || mdWaiting;
+    const assigned = Boolean(opportunity.ownerName);
+    const gmDone = Boolean(gmChoice || decided);
+    const mdDone = Boolean(decided) || gmChoice === 'No Bid' || (kind === 'EOI' && Boolean(gmChoice));
+    const submitted = registerStatusOf(opportunity) === 'Submitted';
+    const list = [
+      { label: 'Proposal Review', done: proposalDone, current: !proposalDone && proposalWaiting },
+      { label: 'Assign Employee', done: assigned, current: !assigned && gmWaiting },
+      { label: 'GM Review', done: gmDone, current: !gmDone && gmWaiting },
+      { label: kind === 'EOI' || gmChoice === 'No Bid' ? 'Stops with GM' : 'MD Decision', done: mdDone, current: !mdDone && mdWaiting },
+      { label: 'Submission', done: submitted, current: !submitted && decided === 'Bid' },
+    ];
+    return list;
+  })();
+
+  const confirmPanel = confirming ? (
+    <div className="ta-confirm">
+      <p>
+        {activeTurn === 'proposal'
+          ? (confirming === 'return' ? 'Return this opportunity for correction?' : `Send to GM Commercial with priority ${reviewPriority}?`)
+          : activeTurn === 'gm'
+            ? (choice === 'No Bid'
+              ? `Record NO BID and notify ${officers.length > 1 ? 'the assigned employees' : 'the assigned employee'} and commercial team?`
+              : kind === 'EOI' ? 'Approve this EOI with GM Commercial? It will not go to the MD.' : 'Approve this BID and send it to the MD for final approval?')
+            : (confirming === 'return' ? 'Return this opportunity to GM Commercial?' : 'Give MD final approval and notify the assigned employee and commercial team?')}
+      </p>
+      <div className="ta-btns">
+        <button type="button" disabled={busy} onClick={() => setConfirming('')}>Cancel</button>
+        <button type="button" className="primary" disabled={busy} onClick={() => run(activeTurn === 'gm' ? 'Approve' : confirming === 'return' ? 'Return' : 'Approve')}>{busy ? 'Saving…' : 'Confirm'}</button>
+      </div>
+    </div>
+  ) : null;
+
+  const delta = (current: number, prior: number | undefined) => {
+    if (prior === undefined || !priorBounds) return null;
+    const result = compareDelta(current, prior);
+    return { text: `${result.delta >= 0 ? '+' : ''}${result.delta} (${result.pct >= 0 ? '+' : ''}${result.pct.toFixed(1)}%) vs ${priorBounds.label}`, tone: result.tone };
+  };
+  const { current: kc, prior: kp } = kpiStats;
+  const periodNote = bounds ? bounds.label : 'All time';
+  const openKpi = (label: string) => {
+    if (label === 'Total Opportunities') {
+      window.location.assign('/commercial/tenders/opportunities');
+      return;
+    }
+    if (label === 'ITT' || label === 'RFQ' || label === 'EOI') {
+      window.location.assign(`/commercial/tenders/opportunities?tab=${encodeURIComponent(label)}`);
+      return;
+    }
+    if (label === 'Overdue') {
+      window.location.assign('/commercial/tenders/opportunities?tab=Overdue');
+      return;
+    }
+    if (label === 'Approved to Bid') {
+      window.location.assign('/commercial/tenders/opportunities?tab=Approved%20to%20Bid');
+    }
+  };
+
+  const kpiCards = [
+    { label: 'Total Opportunities', value: kc.total, icon: <FileText size={20} />, note: delta(kc.total, kp?.total) },
+    { label: 'Approved to Bid', value: kc.approved, icon: <CheckCircle2 size={20} />, note: delta(kc.approved, kp?.approved) },
+    { label: 'ITT', value: kc.itt, icon: <ClipboardList size={20} />, note: { text: periodNote, tone: 'flat' } },
+    { label: 'RFQ', value: kc.rfq, icon: <ListChecks size={20} />, note: { text: periodNote, tone: 'flat' } },
+    { label: 'EOI', value: kc.eoi, icon: <FileText size={20} />, note: { text: periodNote, tone: 'flat' } },
+    { label: 'Overdue', value: kc.overdue, icon: <Clock size={20} />, note: { text: `${kc.total ? ((kc.overdue / kc.total) * 100).toFixed(1) : '0.0'}% of total`, tone: kc.overdue ? 'down' : 'flat' } },
+  ];
+
+  return (
+    <div className="ta">
+      <header className="ta-head">
+        <div className="ta-title">
+          <span className="ta-title-icon"><ClipboardCheck size={22} /></span>
+          <div>
+            <h1>Approvals</h1>
+            <p>Review, assess and authorize commercial opportunities. Proposal reviews first (priority, assessment), then GM Commercial (assign, BID / NO BID), then the MD for ITT and RFQ bids.</p>
           </div>
-          <div className="flex gap-2 px-4 py-3">
-            <label className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search by title, client, reference no..." className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-[13px] outline-none focus:border-blue-500 focus:bg-white" aria-label="Search approvals" />
+        </div>
+        <div className="ta-tools">
+          {mode !== 'All time' && mode !== 'Custom' ? (
+            <label>
+              Period
+              <input
+                aria-label="Reporting month"
+                type="month"
+                value={month}
+                onChange={(event) => { if (!event.target.value) return; setMonth(event.target.value); setPage(1); }}
+              />
             </label>
-            <button type="button" onClick={() => setFiltersOpen((value) => !value)} className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-500" aria-label="Filter approvals"><Filter className="h-4 w-4" /></button>
+          ) : null}
+          <div className="ta-seg" role="group" aria-label="Reporting mode">
+            {PERIOD_MODES.map((item) => (
+              <button key={item} type="button" className={mode === item ? 'active' : ''} onClick={() => { setMode(item); setPage(1); }}>{item}</button>
+            ))}
+          </div>
+          {mode === 'Custom' ? (
+            <>
+              <input aria-label="Start date" type="date" value={from} onChange={(event) => { setFrom(event.target.value); setPage(1); }} />
+              <input aria-label="End date" type="date" value={to} onChange={(event) => { setTo(event.target.value); setPage(1); }} />
+            </>
+          ) : null}
+          <button type="button" className="ta-export" disabled={exporting || record.loading} onClick={() => void exportExcel()}>
+            <Download size={15} /> {exporting ? 'Exporting…' : 'Export to Excel'}
+          </button>
+        </div>
+      </header>
+      <p className="ta-period">
+        Period under review: {customInvalid ? 'Choose a valid custom range (start on or before end) — showing all time.' : bounds ? `${bounds.label} · opportunities received in period` : 'All time'}
+        {bounds ? ` (${formatDashDate(bounds.start.toISOString())} – ${formatDashDate(new Date(bounds.end.getTime() - 1).toISOString())})` : ''}
+      </p>
+
+      <div className="ta-kpis">
+        {kpiCards.map((card, index) => (
+          <button type="button" className={`ta-kpi k${index}`} key={card.label} onClick={() => openKpi(card.label)} title={`Open ${card.label} details`}>
+            <span className="ta-kicon">{card.icon}</span>
+            <div>
+              <strong>{card.value}</strong>
+              <small>{card.label}</small>
+              {card.note ? <em className={card.note.tone === 'up' ? 'up' : card.note.tone === 'down' ? 'down' : ''}>{card.note.text}</em> : null}
+            </div>
+          </button>
+        ))}
+      </div>
+
+      {record.error ? <p role="alert" className="ta-error">{record.error}</p> : null}
+      {record.notice ? <p className="ta-notice">{record.notice}</p> : null}
+
+      <div className="ta-work">
+        <aside className="ta-inbox">
+          <h2>
+            {tab === 'completed' ? 'Completed Decisions' : tab === 'all' ? 'Open Approvals' : proposal && !gm && !md ? 'Awaiting Proposal Review' : gm && !md ? 'Awaiting GM Commercial' : md && !gm ? 'Awaiting MD Final Approval' : 'Pending My Action'}
+            <span>{filtered.length}</span>
+          </h2>
+          <div className="ta-queue">
+            {([
+              ['mine', 'My pending', pendingMine.length],
+              ['all', 'All approvals', openApprovals.length],
+              ['completed', 'Completed', completed.length],
+            ] as const).map(([id, label, count]) => (
+              <button key={id} type="button" className={tab === id ? 'active' : ''} onClick={() => { setTab(id); setStageTab('all'); setPage(1); }}>
+                {label} ({count})
+              </button>
+            ))}
+          </div>
+          {showStageTabs ? (
+            <div className="ta-stages" role="tablist" aria-label="Approval stage">
+              {STAGE_TABS.filter(([id]) => id !== 'review' || stageCounts.review > 0 || stageTab === 'review').map(([id, label]) => (
+                <button key={id} type="button" role="tab" aria-selected={stageTab === id} className={stageTab === id ? 'active' : ''} onClick={() => { setStageTab(id); setPage(1); }}>
+                  {label} ({stageCounts[id]})
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <div className="ta-searchrow">
+            <input placeholder="Search by reference, client or project…" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} aria-label="Search approvals" />
+            <button type="button" onClick={() => setFiltersOpen((value) => !value)} aria-label="Filter approvals" aria-expanded={filtersOpen}><Filter size={15} /></button>
           </div>
           {filtersOpen ? (
-            <div className="grid grid-cols-2 gap-2 px-4 pb-3">
-              <select value={priority} onChange={(event) => { setPriority(event.target.value); setPage(1); }} className="h-10 rounded-lg border border-slate-200 px-2 text-[12px]" aria-label="Priority filter">
+            <div className="ta-filters">
+              <select value={priority} onChange={(event) => { setPriority(event.target.value); setPage(1); }} aria-label="Priority filter">
                 <option value="">All priorities</option>
                 {['High', 'Medium', 'Low'].map((item) => <option key={item}>{item}</option>)}
               </select>
-              <input value={sector} onChange={(event) => { setSector(event.target.value); setPage(1); }} placeholder="Sector" className="h-10 rounded-lg border border-slate-200 px-2 text-[12px]" aria-label="Sector filter" />
+              <input value={sector} onChange={(event) => { setSector(event.target.value); setPage(1); }} placeholder="Sector" aria-label="Sector filter" />
             </div>
           ) : null}
-          <div className="space-y-2 px-3 pb-3">
-            {pageRows.length === 0 ? <p className="px-2 py-8 text-center text-[13px] text-slate-500">{record.loading ? 'Loading approvals…' : 'No opportunities in this view.'}</p> : pageRows.map((row) => {
-              const selected = row.id === record.selectedId;
+          <div className="ta-list">
+            {pageRows.length === 0 ? <p>{record.loading ? 'Loading approvals…' : 'No opportunities in this view.'}</p> : pageRows.map((row) => {
               const due = externalDeadlineOf(row);
               const left = due ? daysUntil(due) : null;
-              const bucket = tenderApprovalBucket(row);
+              const meta = bucketMeta(row);
               return (
-                <button key={row.id} type="button" onClick={() => {
-                  record.setSelectedId(row.id);
-                  setConfirming('');
-                }} className={`w-full rounded-xl border p-3 text-left ${selected ? 'border-[#2563eb] bg-blue-50/40 shadow-sm' : 'border-slate-200 bg-white hover:border-slate-300'}`}>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="text-[12px] font-bold text-[#2563eb]">{row.referenceNo || '—'}</div>
-                      <div className="truncate text-[13px] font-black text-slate-900">{row.title}</div>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-[12px] font-semibold text-slate-700">{due ? formatWhen(due) : '—'}</div>
-                      <div className="text-[11px] font-bold text-[#2563eb]">{left == null ? '' : left < 0 ? 'Overdue' : `${left} days left`}</div>
-                    </div>
+                <button key={row.id} type="button" className={`ta-item ${row.id === record.selectedId ? 'chosen' : ''}`} onClick={() => { record.setSelectedId(row.id); setConfirming(''); }}>
+                  <div className="ta-item-top">
+                    <b>{row.referenceNo || '—'}</b>
+                    <span className={`ta-badge ${meta.tone}`}>{meta.label}</span>
                   </div>
-                  <div className="mt-2 text-[12px] text-slate-500">Client: {row.clientName || '—'} · Sector: {row.category || '—'}</div>
-                  <div className="mt-2 flex items-center justify-between gap-2">
-                    <span className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${priorityTone[row.priority] || 'bg-slate-100 text-slate-600'}`}>{row.priority || '—'}</span>
-                    <span className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${bucket === 'completed' ? 'bg-emerald-50 text-emerald-700' : bucket === 'review' ? 'bg-blue-50 text-blue-700' : bucket === 'proposal' ? 'bg-violet-50 text-violet-700' : bucket === 'gm' ? 'bg-orange-50 text-orange-700' : 'bg-amber-50 text-amber-700'}`}>
-                      {bucket === 'completed' ? (bidChoiceOf(row) === 'No Bid' ? 'No Bid' : 'Completed') : bucket === 'review' ? 'Bid Review' : bucket === 'proposal' ? 'Proposal Review' : bucket === 'gm' ? 'GM Commercial' : 'MD Final Approval'}
-                    </span>
+                  <strong>{row.title}</strong>
+                  <small>{row.clientName || '—'}{row.category ? ` · ${row.category}` : ''}</small>
+                  <div className="ta-item-foot">
+                    <span className={`ta-prio ${row.priority || ''}`}>{row.priority || '—'}</span>
+                    <small>{due ? formatWhen(due) : '—'} <span className={`ta-due ${left != null && left < 0 ? 'late' : ''}`}>{left == null ? '' : left < 0 ? 'Overdue' : `${left} days left`}</span></small>
                   </div>
                 </button>
               );
             })}
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-3 py-3 text-[12px] text-slate-500">
-            <span>Showing {filtered.length === 0 ? 0 : (safePage - 1) * pageSize + 1} to {Math.min(safePage * pageSize, filtered.length)} of {filtered.length}</span>
-            <div className="flex items-center gap-1">
-              <button type="button" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)} className="h-8 rounded-lg border border-slate-200 px-2 disabled:opacity-40">‹</button>
-              <span className="inline-flex h-8 min-w-8 items-center justify-center rounded-lg bg-[#2563eb] px-2 font-bold text-white">{safePage}</span>
-              <button type="button" disabled={safePage >= pageCount} onClick={() => setPage(safePage + 1)} className="h-8 rounded-lg border border-slate-200 px-2 disabled:opacity-40">›</button>
-              <select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }} className="h-8 rounded-lg border border-slate-200 px-1" aria-label="Rows per page">
+          <footer className="ta-pagination">
+            <span>Showing {filtered.length === 0 ? 0 : (safePage - 1) * pageSize + 1}–{Math.min(safePage * pageSize, filtered.length)} of {filtered.length}</span>
+            <div className="ta-pages">
+              <button type="button" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)} aria-label="Previous page">‹</button>
+              {pageWindow(safePage, pageCount).map((item, index) => item === '…'
+                ? <span key={`gap-${index}`}>…</span>
+                : <button key={item} type="button" className={item === safePage ? 'active' : ''} onClick={() => setPage(item)}>{item}</button>)}
+              <button type="button" disabled={safePage >= pageCount} onClick={() => setPage(safePage + 1)} aria-label="Next page">›</button>
+              <select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }} aria-label="Rows per page">
                 {[5, 10].map((size) => <option key={size} value={size}>Show {size}</option>)}
               </select>
             </div>
-          </div>
-        </section>
+          </footer>
+        </aside>
 
-        <section className="min-w-0 space-y-3">
-          {!opportunity ? <div className="rounded-2xl border border-slate-200 bg-white p-8 text-sm text-slate-500">{record.loading ? 'Loading opportunity…' : 'Select an opportunity to review it.'}</div> : (
+        <article className="ta-detail">
+          {!opportunity ? <p className="ta-empty">{record.loading ? 'Loading opportunity…' : 'Select an opportunity to review it.'}</p> : (
             <>
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-[18px] font-black text-slate-950">{opportunity.title}</h2>
-                      <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700">{decided === 'Bid' ? 'Bid approved' : decided === 'No Bid' ? 'No Bid' : proposalWaiting ? 'Awaiting Proposal review' : mdWaiting ? 'Awaiting MD final approval' : 'Awaiting GM Commercial'}</span>
-                    </div>
-                    <p className="text-[12px] font-semibold text-slate-500">{opportunity.referenceNo}</p>
+              <div className="ta-record">
+                <div>
+                  <div className="ta-record-top">
+                    <b className="ta-ref">{opportunity.referenceNo}</b>
+                    {kind ? <span className="ta-badge kind">{kind}</span> : null}
+                    <span className={`ta-badge ${decided === 'No Bid' ? 'nobid' : decided === 'Bid' ? 'completed' : 'pending'}`}>{statusText}</span>
+                    <Link href={`/commercial/tenders/workspace?id=${opportunity.id}`} target="_blank">Open in New Tab</Link>
                   </div>
-                  <Link href={`/commercial/tenders/workspace?id=${opportunity.id}`} target="_blank" className="text-[12px] font-bold text-[#2563eb]">Open in New Tab</Link>
+                  <h2>{opportunity.title}</h2>
+                  <p>{opportunity.clientName || '—'}{opportunity.category ? ` · ${opportunity.category}` : ''} · <span className={`ta-prio ${opportunity.priority || ''}`}>{opportunity.priority || '—'} priority</span></p>
                 </div>
-                <ol className="mt-4 grid gap-2 sm:grid-cols-4 xl:grid-cols-6">
-                  {['Proposal review', 'Assign employee', 'GM Bid / No Bid', kind === 'EOI' || gmChoice === 'No Bid' ? 'Stops with GM' : 'MD final approval', ...DEPARTMENT_REVIEW_STAGES].map((stage, index) => {
-                    const proposalDone = approvals.some((item) => item.stage === 'Proposal Review' && item.decision.toUpperCase() === 'APPROVE') || gmWaiting || Boolean(gmChoice || decided) || mdWaiting;
-                    const approved = index === 0 ? proposalDone : index === 1 ? Boolean(opportunity.ownerName) : index === 2 ? Boolean(gmChoice || decided) : index === 3 ? Boolean(decided) || gmChoice === 'No Bid' || (kind === 'EOI' && Boolean(gmChoice)) : approvals.some((item) => item.stage === stage && item.decision.toUpperCase() === 'APPROVE');
-                    const current = !approved && (index === 0 ? proposalWaiting : index === 1 ? gmTurn && !opportunity.ownerName : index === 2 ? gmTurn : index === 3 ? mdWaiting : decided === 'Bid' && Boolean(opportunity.ownerName) && currentReview === stage);
-                    return (
-                      <li key={stage} className="min-w-0">
-                        <div className={`mx-auto flex h-7 w-7 items-center justify-center rounded-full text-[12px] font-bold ${approved ? 'bg-emerald-500 text-white' : current ? 'bg-[#2563eb] text-white' : 'bg-slate-100 text-slate-400'}`}>{index + 1}</div>
-                        <div className="mt-1 truncate text-center text-[10px] font-semibold text-slate-600">{stage}</div>
-                        <div className={`text-center text-[10px] ${approved ? 'text-emerald-600' : current ? 'text-[#2563eb]' : 'text-slate-400'}`}>{approved ? 'Complete' : current ? 'Current Stage' : 'Pending'}</div>
-                      </li>
-                    );
-                  })}
-                </ol>
+                {alert ? (
+                  <div className={`ta-alert ${alert.late ? 'late' : ''}`} role={alert.late ? 'alert' : undefined}>
+                    {alert.late ? <AlertTriangle size={20} /> : <Clock size={20} />}
+                    <div><strong>{alert.title}</strong><small>({alert.sub})</small></div>
+                  </div>
+                ) : null}
               </div>
 
-              {proposalTurn ? (
-                <article className="rounded-2xl border border-[#2563eb]/30 bg-gradient-to-br from-[#eff6ff] to-white p-4 shadow-sm">
-                  <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#2563eb]">Your action required</div>
-                      <h3 className="text-[16px] font-black text-slate-950">Proposal Review</h3>
-                      <p className="mt-1 text-[12px] text-slate-600">Complete the BID / NO BID assessment first, set priority, then send to GM Commercial or return for correction.</p>
-                    </div>
-                    <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${priorityTone[reviewPriority] || 'bg-slate-100 text-slate-600'}`}>Priority · {reviewPriority}</span>
+              <div className="ta-flow" aria-label="Approval workflow">
+                {steps.map((step, index) => (
+                  <div key={step.label} className={step.done ? 'done' : step.current ? 'current' : ''}>
+                    <span>{step.done ? '✓' : index + 1}</span>
+                    <small>{step.label}</small>
+                    <small>{step.done ? 'Complete' : step.current ? 'Current Stage' : 'Pending'}</small>
                   </div>
-                  <div className="mb-4 rounded-xl border border-blue-100 bg-white/80 p-3">
-                    <div className="mb-2 text-[12px] font-bold text-slate-800">Proposal assessment (complete before GM Commercial)</div>
-                    <p className="mb-3 text-[11px] text-slate-500">Indicators 9, 11, 12, 15, 16, 17 and 18 stay with GM Commercial. Your section is not compulsory, but fill what you can before sending.</p>
-                    <BidNoBidAssessmentForm
-                      values={assessmentValues}
-                      errors={assessmentErrors}
-                      audience="preparer"
-                      showRestricted={false}
-                      lockFromOpportunity
-                      onChange={updateAssessmentField}
-                    />
-                  </div>
-                  <div className="grid gap-3 md:grid-cols-[200px_minmax(0,1fr)]">
-                    <label className="block text-[12px] font-semibold text-slate-600">
-                      Priority <span className="text-rose-500">*</span>
-                      <select value={reviewPriority} onChange={(event) => setReviewPriority(event.target.value)} disabled={busy} className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-[13px] font-semibold text-slate-800 outline-none focus:border-blue-500">
-                        {['High', 'Medium', 'Low'].map((item) => <option key={item} value={item}>{item}</option>)}
-                      </select>
-                    </label>
-                    <label className="block text-[12px] font-semibold text-slate-600">
-                      Review comments
-                      <textarea maxLength={1000} value={comments} onChange={(event) => setComments(event.target.value)} disabled={busy} placeholder="Notes for GM Commercial, or the reason if returning for correction..." className="mt-1 min-h-24 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] font-normal text-slate-800 outline-none focus:border-blue-500" />
-                      <span className="mt-1 block text-right text-[11px] font-normal text-slate-400">{comments.length}/1000</span>
-                    </label>
-                  </div>
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-blue-100 pt-3">
-                    <button type="button" disabled={busy || !comments.trim()} onClick={() => setConfirming('return')} className="h-10 rounded-xl border border-slate-200 bg-white px-4 text-[13px] font-bold text-slate-700 disabled:opacity-40">Return for correction</button>
-                    <button type="button" disabled={busy || !reviewPriority} onClick={() => setConfirming('decision')} className="h-10 rounded-xl bg-[#2563eb] px-4 text-[13px] font-bold text-white disabled:opacity-40">Send to GM Commercial</button>
-                  </div>
-                  {confirming ? (
-                    <div className="mt-3 rounded-xl border border-slate-200 bg-white p-3 text-[13px]">
-                      <p className="font-semibold text-slate-800">{confirming === 'return' ? 'Return this opportunity for correction?' : `Send to GM Commercial with priority ${reviewPriority}?`}</p>
-                      <div className="mt-2 flex gap-2">
-                        <button type="button" disabled={busy} onClick={() => setConfirming('')} className="h-9 rounded-lg border border-slate-200 bg-white px-3 font-bold text-slate-700">Cancel</button>
-                        <button type="button" disabled={busy} onClick={() => run(confirming === 'return' ? 'Return' : 'Approve')} className="h-9 rounded-lg bg-[#2563eb] px-3 font-bold text-white">{busy ? 'Saving…' : 'Confirm'}</button>
-                      </div>
-                    </div>
-                  ) : null}
-                </article>
-              ) : null}
-
-              {gmTurn && !proposalTurn ? (
-                <article className="rounded-2xl border border-orange-200/80 bg-gradient-to-br from-orange-50/80 to-white p-4 shadow-sm">
-                  <div className="mb-3">
-                    <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-orange-700">Your action required</div>
-                    <h3 className="text-[16px] font-black text-slate-950">GM Commercial Approval</h3>
-                    <p className="mt-1 text-[12px] text-slate-600">Proposal has completed their assessment. Complete indicators 9, 11, 12, 15, 16, 17 and 18, then decide BID or NO BID, assign employee(s), and approve.</p>
-                    <button type="button" onClick={() => setDetailTab('assessment')} className="mt-2 text-[12px] font-bold text-[#2563eb]">
-                      {gmBidNoBidAssessmentComplete({ values: assessmentValues }) ? 'Open full assessment (GM section complete)' : 'Open full assessment'}
-                    </button>
-                  </div>
-                  <div className="mb-4 rounded-xl border border-orange-100 bg-white/80 p-3">
-                    <div className="mb-2 text-[12px] font-bold text-slate-800">GM assessment fields (required before decision)</div>
-                    <BidNoBidAssessmentForm
-                      values={assessmentValues}
-                      errors={assessmentErrors}
-                      audience="gm"
-                      showRestricted
-                      lockFromOpportunity={false}
-                      onChange={updateAssessmentField}
-                    />
-                  </div>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <DecisionCard
-                      selected={choice === 'Bid'}
-                      disabled={busy}
-                      tone="emerald"
-                      title="BID"
-                      hint={kind === 'EOI' ? 'Stops with GM Commercial' : 'Goes to the MD next'}
-                      onSelect={() => setChoice('Bid')}
-                    />
-                    <DecisionCard
-                      selected={choice === 'No Bid'}
-                      disabled={busy}
-                      tone="rose"
-                      title="NO BID"
-                      hint="Stops here · reason required"
-                      onSelect={() => setChoice('No Bid')}
-                    />
-                  </div>
-                  {choice === 'Bid' ? (
-                    <p className="mt-3 text-[12px] font-semibold text-slate-600">
-                      {kind === 'EOI'
-                        ? 'Assign the employee(s). This EOI stops with GM Commercial and does not go to the MD.'
-                        : 'Assign the employee(s). This ITT/RFQ BID goes to the MD for final approval.'}
-                    </p>
-                  ) : null}
-                  {choice === 'No Bid' ? (
-                    <p className="mt-3 text-[12px] font-semibold text-rose-700">Stops here. A reason is required in comments.</p>
-                  ) : null}
-                  <div className="mt-3 grid gap-3 md:grid-cols-2">
-                    <div>
-                      <div className="mb-1 text-[12px] font-semibold text-slate-600">Assigned employees <span className="text-rose-500">*</span></div>
-                      <OfficerMultiSearch
-                        employees={directory}
-                        selected={officers}
-                        disabled={busy}
-                        onChange={setOfficers}
-                      />
-                    </div>
-                    {choice !== 'No Bid' ? (
-                      <label className="block text-[12px] font-semibold text-slate-600">Internal submission deadline
-                        <input type="date" value={internal} onChange={(event) => setInternal(event.target.value)} disabled={busy} className="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-[13px]" />
-                      </label>
-                    ) : (
-                      <label className="block text-[12px] font-semibold text-slate-600">
-                        Reason <span className="text-rose-500">*</span>
-                        <textarea maxLength={1000} value={comments} onChange={(event) => setComments(event.target.value)} disabled={busy} placeholder="Reason for NO BID..." className="mt-1 min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] outline-none focus:border-blue-500" />
-                      </label>
-                    )}
-                  </div>
-                  {choice !== 'No Bid' ? (
-                    <label className="mt-3 block text-[12px] font-semibold text-slate-600">
-                      Comments
-                      <textarea maxLength={1000} value={comments} onChange={(event) => setComments(event.target.value)} disabled={busy} placeholder="Decision notes or instructions..." className="mt-1 min-h-20 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] outline-none focus:border-blue-500" />
-                    </label>
-                  ) : null}
-                  <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-orange-100 pt-3">
-                    <button
-                      type="button"
-                      disabled={busy || !choice || !officers.length || (choice === 'No Bid' && !comments.trim()) || !gmBidNoBidAssessmentComplete({ values: assessmentValues })}
-                      onClick={() => setConfirming('decision')}
-                      className="h-10 rounded-xl bg-[#2563eb] px-4 text-[13px] font-bold text-white disabled:opacity-40"
-                    >
-                      {choice === 'No Bid' ? 'Record NO BID' : 'Approve'}
-                    </button>
-                  </div>
-                  {confirming === 'decision' ? (
-                    <div className="mt-3 rounded-xl border border-slate-200 bg-white p-3 text-[13px]">
-                      <p className="font-semibold text-slate-800">{choice === 'No Bid' ? `Record NO BID and notify ${officers.length > 1 ? 'the assigned employees' : 'the assigned employee'} and commercial team?` : kind === 'EOI' ? 'Approve this EOI with GM Commercial? It will not go to the MD.' : 'Approve this BID and send it to the MD for final approval?'}</p>
-                      <div className="mt-2 flex gap-2">
-                        <button type="button" disabled={busy} onClick={() => setConfirming('')} className="h-9 rounded-lg border border-slate-200 bg-white px-3 font-bold text-slate-700">Cancel</button>
-                        <button type="button" disabled={busy} onClick={() => run('Approve')} className="h-9 rounded-lg bg-[#2563eb] px-3 font-bold text-white">{busy ? 'Saving…' : 'Confirm'}</button>
-                      </div>
-                    </div>
-                  ) : null}
-                </article>
-              ) : null}
-
-              {mdTurn && !proposalTurn ? (
-                <article className="rounded-2xl border border-[#2563eb]/30 bg-gradient-to-br from-[#eff6ff] to-white p-4 shadow-sm">
-                  <div className="mb-3">
-                    <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#2563eb]">Your action required</div>
-                    <h3 className="text-[16px] font-black text-slate-950">MD Final Approval</h3>
-                    <p className="mt-1 text-[12px] text-slate-600">GM Commercial approved a BID. Give final approval or return it.</p>
-                    <p className="mt-2 text-[12px] font-semibold text-slate-700">Assigned employee{(opportunity.assignedOfficers?.length || 0) > 1 ? 's' : ''}: {opportunity.ownerName || '—'}</p>
-                  </div>
-                  <label className="block text-[12px] font-semibold text-slate-600">
-                    Comments <span className="text-rose-500">*</span>
-                    <textarea maxLength={1000} value={comments} onChange={(event) => setComments(event.target.value)} disabled={busy} placeholder="Final approval notes, or the reason for return..." className="mt-1 min-h-24 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] outline-none focus:border-blue-500" />
-                  </label>
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-blue-100 pt-3">
-                    <button type="button" disabled={busy || !comments.trim()} onClick={() => setConfirming('return')} className="h-10 rounded-xl border border-slate-200 bg-white px-4 text-[13px] font-bold text-slate-700 disabled:opacity-40">Return to GM Commercial</button>
-                    <button type="button" disabled={busy || !comments.trim()} onClick={() => setConfirming('decision')} className="h-10 rounded-xl bg-[#2563eb] px-4 text-[13px] font-bold text-white disabled:opacity-40">Give final approval</button>
-                  </div>
-                  {confirming ? (
-                    <div className="mt-3 rounded-xl border border-slate-200 bg-white p-3 text-[13px]">
-                      <p className="font-semibold text-slate-800">{confirming === 'return' ? 'Return this opportunity to GM Commercial?' : 'Give MD final approval and notify the assigned employee and commercial team?'}</p>
-                      <div className="mt-2 flex gap-2">
-                        <button type="button" disabled={busy} onClick={() => setConfirming('')} className="h-9 rounded-lg border border-slate-200 bg-white px-3 font-bold text-slate-700">Cancel</button>
-                        <button type="button" disabled={busy} onClick={() => run(confirming === 'return' ? 'Return' : 'Approve')} className="h-9 rounded-lg bg-[#2563eb] px-3 font-bold text-white">{busy ? 'Saving…' : 'Confirm'}</button>
-                      </div>
-                    </div>
-                  ) : null}
-                </article>
-              ) : null}
-
-              {canReview && currentReview ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-blue-100 bg-blue-50/50 px-4 py-3">
-                  <span className="text-[12px] font-semibold text-slate-700">{currentReview} can start because the bid is approved and an officer is assigned.</span>
-                  <span className="flex gap-2">
-                    <button type="button" disabled={busy} onClick={() => review(currentReview, 'RETURN')} className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-[12px] font-bold text-slate-700">Return</button>
-                    <button type="button" disabled={busy} onClick={() => review(currentReview, 'APPROVE')} className="h-9 rounded-lg bg-[#2563eb] px-3 text-[12px] font-bold text-white">Approve stage</button>
-                  </span>
-                </div>
-              ) : null}
-
-              <div className="flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white px-2">
-                {([
-                  ['details', 'Opportunity Details', 0],
-                  ['documents', 'Client Documents', documents.length],
-                  ['assessment', 'Bid / No Bid Assessment', 0],
-                  ['comments', 'Comments', approvals.filter((item) => item.comments).length],
-                  ['related', 'Related Enquiries', related.length],
-                  ['history', 'History', audit.length],
-                ] as const).map(([id, label, count]) => (
-                  <button key={id} type="button" onClick={() => setDetailTab(id)} className={`whitespace-nowrap border-b-2 px-3 py-3 text-[13px] font-semibold ${detailTab === id ? 'border-[#2563eb] text-[#2563eb]' : 'border-transparent text-slate-500'}`}>
-                    {label}{id === 'details' || id === 'assessment' ? '' : ` (${count})`}
-                  </button>
                 ))}
               </div>
+              {decided === 'Bid' ? (
+                <div className="ta-dept">
+                  <span>Department review:</span>
+                  {DEPARTMENT_REVIEW_STAGES.map((stage) => {
+                    const done = approvals.some((item) => item.stage === stage && item.decision.toUpperCase() === 'APPROVE');
+                    return <span key={stage} className={`ta-badge ${done ? 'done' : currentReview === stage && opportunity.ownerName ? 'current' : ''}`}>{stage}{done ? ' ✓' : ''}</span>;
+                  })}
+                </div>
+              ) : null}
 
-              {detailTab === 'details' ? (
-                <div className="grid min-w-0 gap-3 lg:grid-cols-2">
-                  <article className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4">
-                    <h3 className="mb-3 text-[14px] font-black text-slate-900">Key Information</h3>
-                    <dl className="space-y-2 text-[13px]">
+              <nav className="ta-tabs" aria-label="Opportunity sections">
+                {tabDefs.map(([id, label, count]) => (
+                  <button key={id} type="button" className={activeTab === id ? 'active' : ''} onClick={() => setDetailTab(id)}>
+                    {label}{count === null ? '' : ` (${count})`}
+                  </button>
+                ))}
+              </nav>
+
+              <div className="ta-body">
+                {activeTab === 'details' ? (
+                  <div className="ta-overview">
+                    <section>
+                      <h3>Opportunity details</h3>
                       <Info label="Project Title" value={opportunity.title} />
                       <Info label="Client" value={opportunity.clientName} />
                       <Info label="Sector" value={opportunity.category} />
                       <Info label="Tender Type" value={opportunity.tenderType || opportunity.contractType} />
-                      <div className="min-w-0">
-                        <dt className="text-slate-400">Project Scope</dt>
-                        <dd className="break-words text-slate-800">{opportunity.description || '—'}</dd>
-                      </div>
-                      <div className="min-w-0">
-                        <dt className="text-slate-400">Key Requirements</dt>
-                        <dd>{requirements.length ? <ul className="list-disc pl-4 text-slate-800">{requirements.map((line) => <li key={line} className="break-words">{line}</li>)}</ul> : <span className="text-slate-500">No key requirements have been recorded.</span>}</dd>
-                      </div>
-                    </dl>
-                    <span className={`mt-3 inline-flex rounded-md px-2 py-0.5 text-[11px] font-bold ${priorityTone[opportunity.priority] || 'bg-slate-100 text-slate-600'}`}>{opportunity.priority || '—'}</span>
-                  </article>
-                  <div className="min-w-0 space-y-3">
-                    <article className="rounded-2xl border border-slate-200 bg-white p-4">
-                      <h3 className="mb-3 text-[14px] font-black text-slate-900">Deadlines</h3>
-                      <Deadline label="External Submission Date" value={external ? formatWhen(external) : '—'} days={externalDays} />
-                      <Deadline label="Internal Submission Date (Default: 24h)" value={(storedInternal || (external ? internalDeadlineFromExternal(external) : '')) ? formatWhen(storedInternal || internalDeadlineFromExternal(external)) : '—'} days={internalDays} />
-                      <button type="button" onClick={() => setDetailTab('history')} className="mt-2 text-[12px] font-bold text-[#2563eb]">View deadline history</button>
-                    </article>
-                    <article className="rounded-2xl border border-slate-200 bg-white p-4">
-                      <h3 className="mb-3 text-[14px] font-black text-slate-900">Client Information</h3>
-                      <Info label="Client" value={opportunity.clientName} />
-                      <Info label="Contact Person" value={opportunity.contactPerson} />
-                      <Info label="Client Reference" value={opportunity.enquiryRef} />
-                      <Info label="Sector" value={opportunity.category} />
-                      <Info label="Location" value={opportunity.location || opportunity.projectLocation} />
-                    </article>
+                      <Info label="Priority" value={opportunity.priority} />
+                      <Info label="Received" value={receivedOf(opportunity) ? formatWhen(receivedOf(opportunity)) : ''} />
+                      <div className="ta-pair"><span>Project Scope</span><b>{opportunity.description || '—'}</b></div>
+                      <div className="ta-pair"><span>Key Requirements</span><b>{requirements.length ? <ul className="ta-list-plain">{requirements.map((line) => <li key={line}>{line}</li>)}</ul> : <span className="ta-muted">No key requirements have been recorded.</span>}</b></div>
+                    </section>
+                    <div>
+                      <section>
+                        <h3>Deadlines</h3>
+                        <Deadline label="External Submission Date" value={external ? formatWhen(external) : '—'} days={externalDays} />
+                        <Deadline label="Internal Submission Date (Default: 24h)" value={internalIso ? formatWhen(internalIso) : '—'} days={internalDays} />
+                        <button type="button" onClick={() => setDetailTab('history')}>View deadline history</button>
+                      </section>
+                      <section>
+                        <h3>Client information</h3>
+                        <Info label="Client" value={opportunity.clientName} />
+                        <Info label="Contact Person" value={opportunity.contactPerson} />
+                        <Info label="Client Reference" value={opportunity.enquiryRef} />
+                        <Info label="Sector" value={opportunity.category} />
+                        <Info label="Location" value={opportunity.location || opportunity.projectLocation} />
+                      </section>
+                    </div>
                   </div>
-                </div>
-              ) : null}
+                ) : null}
 
-              {detailTab === 'documents' ? (
-                <article className="rounded-2xl border border-slate-200 bg-white p-4">
-                  {documents.length === 0 ? <p className="text-sm text-slate-500">No client documents have been uploaded.</p> : (
-                    <ul className="divide-y divide-slate-100">
+                {activeTab === 'documents' ? (
+                  documents.length === 0 ? <p className="ta-muted">No client documents have been uploaded.</p> : (
+                    <section className="ta-card">
                       {documents.map((file) => (
-                        <li key={file.id} className="flex items-center justify-between gap-3 py-2 text-[13px]">
-                          <span className="min-w-0"><span className="block truncate font-semibold text-slate-800">{file.fileName}</span><span className="text-slate-400">{file.category} · {fileSize(file.sizeBytes)} · {formatWhen(file.uploadedAt)}</span></span>
-                          <a className="font-bold text-[#2563eb]" href={`/api/commercial/tenders?resource=document&documentId=${file.id}`}>Open</a>
-                        </li>
+                        <div className="ta-pair" key={file.id}>
+                          <span><b style={{ display: 'block', maxWidth: 'none', textAlign: 'left', color: '#0f172a' }}>{file.fileName}</b>{file.category} · {fileSize(file.sizeBytes)} · {formatWhen(file.uploadedAt)}</span>
+                          <a href={`/api/commercial/tenders?resource=document&documentId=${file.id}`}>Open</a>
+                        </div>
                       ))}
-                    </ul>
-                  )}
-                </article>
-              ) : null}
+                    </section>
+                  )
+                ) : null}
 
-              {detailTab === 'assessment' ? (
-                <Assessment
-                  opportunity={opportunity}
-                  approvals={approvals}
-                  decided={decided}
-                  showRestricted={gm || md}
-                  proposalTurn={proposalTurn}
-                  gmTurn={gmTurn}
-                  values={assessmentValues}
-                  errors={assessmentErrors}
-                  onChange={updateAssessmentField}
-                />
-              ) : null}
-              {detailTab === 'comments' ? (
-                <article className="rounded-2xl border border-slate-200 bg-white p-4">
-                  {approvals.filter((item) => item.comments).length === 0 ? <p className="text-sm text-slate-500">No comments yet.</p> : approvals.filter((item) => item.comments).map((item) => (
-                    <Comment key={item.id} item={item} />
-                  ))}
-                </article>
-              ) : null}
-              {detailTab === 'related' ? (
-                <article className="rounded-2xl border border-slate-200 bg-white p-4">
-                  {related.length === 0 ? <p className="text-sm text-slate-500">No related enquiry is linked to this opportunity.</p> : related.map((row) => (
-                    <Link key={row.id} href={`/commercial/tenders/enquiries?id=${row.id}`} className="block py-2 text-[13px] font-semibold text-[#2563eb]">{row.referenceNo} · {row.title}</Link>
-                  ))}
-                </article>
-              ) : null}
-              {detailTab === 'history' ? (
-                <article className="rounded-2xl border border-slate-200 bg-white p-4">
-                  {audit.length === 0 ? <p className="text-sm text-slate-500">No history has been recorded.</p> : (
-                    <ol className="space-y-2">{audit.map((event) => (
-                      <li key={event.id} className="rounded-xl border border-slate-100 px-3 py-2 text-[13px]"><span className="font-bold text-slate-800">{event.action}</span> <span className="text-slate-500">{event.actor} · {formatWhen(event.createdAt)}</span><div className="text-slate-600">{event.details}</div></li>
-                    ))}</ol>
-                  )}
-                </article>
-              ) : null}
+                {activeTab === 'assessment' ? (
+                  <AssessmentWorkspace
+                    key={opportunity.id}
+                    opportunity={opportunity}
+                    approvals={approvals}
+                    decided={decided}
+                    showRestricted={gm || md}
+                    proposalTurn={proposalTurn}
+                    gmTurn={gmTurn}
+                    values={assessmentValues}
+                    errors={assessmentErrors}
+                    onChange={updateAssessmentField}
+                  />
+                ) : null}
 
+                {activeTab === 'decision' && showDecisionTab ? (
+                  <section className="ta-card">
+                    <h3>GM Commercial Approval</h3>
+                    <p className="ta-muted" style={{ marginBottom: 12 }}>
+                      Proposal has completed their assessment. Complete indicators {GM_INDICATOR_LABEL} in the assessment tab, then decide BID or NO BID, assign employee(s), and approve from the buttons below.
+                    </p>
+                    <div className="ta-choices">
+                      <button type="button" className={`ta-choice bid ${choice === 'Bid' ? 'on' : ''}`} disabled={busy} onClick={() => setChoice('Bid')}>
+                        <b><CheckCircle2 size={18} /> BID</b>
+                        <small>{kind === 'EOI' ? 'Stops with GM Commercial' : 'Goes to the MD next'}</small>
+                      </button>
+                      <button type="button" className={`ta-choice nobid ${choice === 'No Bid' ? 'on' : ''}`} disabled={busy} onClick={() => setChoice('No Bid')}>
+                        <b><XCircle size={18} /> NO BID</b>
+                        <small>Stops here · reason required</small>
+                      </button>
+                    </div>
+                    <p className="ta-muted" style={{ marginBottom: 12 }}>
+                      {choice === 'Bid'
+                        ? (kind === 'EOI' ? 'Assign the employee(s). This EOI stops with GM Commercial and does not go to the MD.' : 'Assign the employee(s). This ITT/RFQ BID goes to the MD for final approval.')
+                        : choice === 'No Bid' ? 'Stops here. A reason is required in the comments.' : 'Choose BID or NO BID.'}
+                    </p>
+                    <div className="ta-decide-grid">
+                      <div className="ta-form">
+                        <div className="ta-field-label" style={{ marginBottom: 4 }}>Assigned employees <span className="ta-req">*</span></div>
+                        <OfficerMultiSearch employees={directory} selected={officers} disabled={busy} onChange={setOfficers} />
+                      </div>
+                      {choice !== 'No Bid' ? (
+                        <label>Internal submission deadline
+                          <input type="date" value={internal} onChange={(event) => setInternal(event.target.value)} disabled={busy} />
+                        </label>
+                      ) : null}
+                    </div>
+                    <div style={{ minHeight: 160 }} aria-hidden="true" />
+                  </section>
+                ) : null}
+
+                {activeTab === 'comments' ? (
+                  approvals.filter((item) => item.comments).length === 0 ? <p className="ta-muted">No comments yet.</p> : (
+                    <section className="ta-card">{approvals.filter((item) => item.comments).map((item) => <Comment key={item.id} item={item} />)}</section>
+                  )
+                ) : null}
+
+                {activeTab === 'related' ? (
+                  related.length === 0 ? <p className="ta-muted">No related enquiry is linked to this opportunity.</p> : (
+                    <section className="ta-card">
+                      {related.map((row) => (
+                        <div className="ta-pair" key={row.id}>
+                          <Link href={`/commercial/tenders/enquiries?id=${row.id}`} style={{ color: 'var(--blue)', fontWeight: 700 }}>{row.referenceNo}</Link>
+                          <b>{row.title}</b>
+                        </div>
+                      ))}
+                    </section>
+                  )
+                ) : null}
+
+                {activeTab === 'history' ? (
+                  audit.length === 0 ? <p className="ta-muted">No history has been recorded.</p> : (
+                    <ol className="ta-history">
+                      {audit.map((event) => (
+                        <li key={event.id}><b>{event.action}</b> <small>{event.actor} · {formatWhen(event.createdAt)}</small><div>{event.details}</div></li>
+                      ))}
+                    </ol>
+                  )
+                ) : null}
+              </div>
+
+              <footer className="ta-actions">
+                {activeTurn || canReview ? (
+                  <div className="ta-dock">
+                    {activeTurn === 'proposal' ? (
+                      <label>
+                        Priority <span className="ta-req">*</span>
+                        <select value={reviewPriority} onChange={(event) => setReviewPriority(event.target.value)} disabled={busy} aria-label="Priority">
+                          {['High', 'Medium', 'Low'].map((item) => <option key={item} value={item}>{item}</option>)}
+                        </select>
+                      </label>
+                    ) : null}
+                    <label>
+                      {activeTurn === 'proposal' ? 'Review comments' : activeTurn === 'gm' ? 'Comments / NO BID reason' : activeTurn === 'md' ? 'Comments *' : 'Review comments'}
+                      <textarea
+                        rows={2}
+                        maxLength={1000}
+                        value={comments}
+                        onChange={(event) => setComments(event.target.value)}
+                        disabled={busy}
+                        aria-label="Decision comments"
+                        placeholder={activeTurn === 'proposal' ? 'Notes for GM Commercial, or the reason if returning for correction...' : activeTurn === 'gm' ? 'Decision notes, or the reason for NO BID...' : activeTurn === 'md' ? 'Final approval notes, or the reason for return...' : 'Comments (required to return this review)...'}
+                      />
+                    </label>
+                  </div>
+                ) : <p className="ta-muted">No action is required from you on this opportunity.</p>}
+
+                {activeTurn === 'gm' && gmBlockers.length ? <div className="ta-hint">{gmBlockers.map((text) => <span key={text}>{text}</span>)}</div> : null}
+                {confirmPanel}
+
+                {activeTurn === 'proposal' ? (
+                  <div className="ta-btns">
+                    <button type="button" className="grow" disabled={busy || !comments.trim()} onClick={() => setConfirming('return')}>Return for Correction</button>
+                    <button type="button" className="primary" disabled={busy || !reviewPriority} onClick={() => setConfirming('decision')}>Forward to GM Commercial</button>
+                  </div>
+                ) : null}
+                {activeTurn === 'gm' ? (
+                  <div className="ta-btns">
+                    <button type="button" className="success" disabled={busy || !officers.length || !gmAssessmentOk} onClick={() => { setChoice('Bid'); setConfirming('decision'); }}>
+                      {kind === 'EOI' ? 'Approve EOI' : 'Recommend Bid'}
+                    </button>
+                    <button type="button" className="danger" disabled={busy || !officers.length || !comments.trim() || !gmAssessmentOk} onClick={() => { setChoice('No Bid'); setConfirming('decision'); }}>
+                      No Bid
+                    </button>
+                  </div>
+                ) : null}
+                {activeTurn === 'md' ? (
+                  <div className="ta-btns">
+                    <p className="ta-muted grow">Assigned employee{(opportunity.assignedOfficers?.length || 0) > 1 ? 's' : ''}: {opportunity.ownerName || '—'}</p>
+                    <button type="button" disabled={busy || !comments.trim()} onClick={() => setConfirming('return')}>Return to GM Commercial</button>
+                    <button type="button" className="primary" disabled={busy || !comments.trim()} onClick={() => setConfirming('decision')}>Give final approval</button>
+                  </div>
+                ) : null}
+
+                {canReview && currentReview ? (
+                  <div className="ta-stagebar">
+                    <span>{currentReview} can start because the bid is approved and an officer is assigned.</span>
+                    <span className="ta-btns">
+                      <button type="button" disabled={busy} onClick={() => review(currentReview, 'RETURN')}>Return</button>
+                      <button type="button" className="primary" disabled={busy} onClick={() => review(currentReview, 'APPROVE')}>Approve stage</button>
+                    </span>
+                  </div>
+                ) : null}
+              </footer>
             </>
           )}
-        </section>
+        </article>
       </div>
     </div>
   );
 }
 
 function Info({ label, value }: { label: string; value?: string }) {
-  return (
-    <div className="flex min-w-0 justify-between gap-3">
-      <dt className="shrink-0 text-slate-400">{label}</dt>
-      <dd className="min-w-0 break-words text-right font-semibold text-slate-800">{value || '—'}</dd>
-    </div>
-  );
+  return <div className="ta-pair"><span>{label}</span><b>{value || '—'}</b></div>;
 }
 
 function Deadline({ label, value, days }: { label: string; value: string; days: number | null }) {
   return (
-    <div className="mb-2 flex items-center justify-between gap-2 text-[13px]">
-      <span><span className="block text-slate-400">{label}</span><span className="font-semibold text-slate-800">{value}</span></span>
-      {days != null ? <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-bold text-[#2563eb]">{days < 0 ? 'Overdue' : `${days} days left`}</span> : null}
+    <div className="ta-pair">
+      <span>{label}</span>
+      <b>{value}{days != null ? <em className={days < 0 ? 'late' : ''}>{days < 0 ? 'Overdue' : `${days} days left`}</em> : null}</b>
     </div>
   );
 }
 
-function DecisionCard({ selected, disabled, tone, title, hint, onSelect }: { selected: boolean; disabled: boolean; tone: 'emerald' | 'rose'; title: string; hint: string; onSelect: () => void }) {
-  const active = tone === 'emerald' ? 'border-emerald-300 bg-emerald-50' : 'border-rose-300 bg-rose-50';
-  return (
-    <button type="button" disabled={disabled} onClick={onSelect} className={`rounded-2xl border px-4 py-5 text-left transition ${selected ? active : 'border-slate-200 bg-white hover:border-slate-300'} disabled:cursor-default`}>
-      <div className={`inline-flex items-center gap-2 text-[15px] font-black ${tone === 'emerald' ? 'text-emerald-700' : 'text-rose-600'}`}>
-        {tone === 'emerald' ? <CheckCircle2 className="h-5 w-5" /> : <XCircle className="h-5 w-5" />} {title}
-      </div>
-      <p className="mt-2 text-[12px] font-semibold text-slate-500">{hint}</p>
-    </button>
-  );
-}
-
 function Comment({ item }: { item: TenderApproval }) {
-  return <div className="border-b border-slate-100 py-2 text-[13px]"><div className="font-bold text-slate-800">{item.actor} · {item.stage} · {item.decision}</div><p className="text-slate-600">{item.comments}</p><div className="text-[11px] text-slate-400">{formatWhen(item.createdAt)}</div></div>;
+  return <div className="ta-comment-row"><b>{item.actor} · {item.stage} · {item.decision}</b><p>{item.comments}</p><small>{formatWhen(item.createdAt)}</small></div>;
 }
 
-function Assessment({
+/**
+ * Single assessment workspace around BidNoBidAssessmentForm (production field IDs).
+ * Proposal (11) / GM Commercial (7) counters filter the criteria shown; the section rail pages through the form.
+ */
+function AssessmentWorkspace({
   opportunity,
   approvals,
   decided,
@@ -778,42 +989,81 @@ function Assessment({
   errors: Record<string, string>;
   onChange: (fieldId: string, value: string) => void;
 }) {
+  const [owner, setOwner] = useState<OwnerFilter>(proposalTurn ? 'preparer' : 'all');
+  const [section, setSection] = useState(0);
   const decision = approvals.find((item) => (item.stage === 'GM Commercial Approval' || item.stage === 'MD Final Approval' || item.stage === 'MD Bid / No Bid') && ['BID', 'NO BID'].includes(item.decision.toUpperCase()));
   const assessment = opportunity.bidNoBidAssessment;
   const editableAudience = proposalTurn ? 'preparer' as const : gmTurn ? 'gm' as const : undefined;
+  const sectionStats = BID_NO_BID_SECTIONS.map((name, index) => {
+    const indicators = indicatorsForAudience(owner).filter((item) => item.section === index);
+    return { name, total: indicators.length, done: indicators.filter((item) => indicatorDone(item, values)).length };
+  });
+  const current = sectionStats[section];
+  const errorSections = new Set(
+    BID_NO_BID_INDICATORS.filter((item) => item.fields.some((field) => errors[field.id])).map((item) => item.section),
+  );
+  const hasValues = Object.keys(values).length > 0;
+
   return (
-    <div className="space-y-3">
-      <article className="rounded-2xl border border-slate-200 bg-white p-4 text-[13px] text-slate-700">
-        <p className="font-semibold text-slate-900">Official decision</p>
-        <p className="mt-1">{decided
-          ? `The recorded decision is ${decided}.`
-          : proposalTurn
-            ? 'Proposal completes the assessment first, then sends to GM Commercial.'
-            : 'No bid decision yet. After Proposal assessment, GM Commercial completes indicators 9, 11, 12, 15, 16, 17 and 18, then decides BID or NO BID.'}</p>
-        {decision ? <p className="mt-2">{decision.actor} · {formatWhen(decision.createdAt)}{decision.comments ? ` · ${decision.comments}` : ''}</p> : null}
-        {assessment?.completedAt ? (
-          <p className="mt-2 text-[12px] text-slate-500">Proposal assessment saved {formatWhen(assessment.completedAt)}{assessment.completedBy ? ` by ${assessment.completedBy}` : ''}.</p>
-        ) : null}
-        {assessment?.gmCompletedAt ? (
-          <p className="mt-1 text-[12px] text-slate-500">GM assessment completed {formatWhen(assessment.gmCompletedAt)}{assessment.gmCompletedBy ? ` by ${assessment.gmCompletedBy}` : ''}.</p>
-        ) : null}
-      </article>
-      {Object.keys(values).length ? (
-        <BidNoBidAssessmentForm
-          values={values}
-          errors={errors}
-          audience="all"
-          editableAudience={editableAudience}
-          readOnly={!editableAudience}
-          showRestricted={showRestricted}
-          lockFromOpportunity={proposalTurn}
-          onChange={onChange}
-        />
-      ) : (
-        <article className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-[13px] text-amber-900">
-          No BID / NO BID assessment values yet. Proposal will complete their section on Approvals.
-        </article>
-      )}
+    <div className="ta-assess">
+      <aside>
+        <div className="ta-owner">
+          <button type="button" className={owner === 'preparer' ? 'on' : ''} onClick={() => setOwner('preparer')} aria-pressed={owner === 'preparer'}>
+            <small>Proposal Department</small><b>{PROPOSAL_INDICATOR_COUNT}</b><small>Criteria</small>
+          </button>
+          <button type="button" className={owner === 'gm' ? 'on' : ''} onClick={() => setOwner('gm')} aria-pressed={owner === 'gm'}>
+            <small>GM Commercial</small><b>{GM_INDICATOR_COUNT}</b><small>Criteria</small>
+          </button>
+        </div>
+        <button type="button" className={owner === 'all' ? 'active' : ''} onClick={() => setOwner('all')} aria-pressed={owner === 'all'}>
+          <span>All criteria</span><small>{BID_NO_BID_INDICATORS.length}</small>
+        </button>
+        {sectionStats.map((item, index) => (
+          <button key={item.name} type="button" className={`${section === index ? 'active' : ''} ${item.total && item.done === item.total ? 'done' : ''}`} onClick={() => setSection(index)}>
+            <span>{item.total && item.done === item.total ? '✓ ' : ''}{item.name}{errorSections.has(index) ? ' ⚠' : ''}</span>
+            <small>{item.done}/{item.total}</small>
+          </button>
+        ))}
+      </aside>
+      <section className="ta-assess-main">
+        <div className="ta-assess-note">
+          <strong>Official decision</strong>
+          <p>
+            {decided
+              ? `The recorded decision is ${decided}.`
+              : proposalTurn
+                ? 'Proposal completes the assessment first, then sends to GM Commercial. Indicators 9, 11, 12, 15, 16, 17 and 18 stay with GM Commercial; your section is not compulsory, but fill what you can before sending.'
+                : `No bid decision yet. After Proposal assessment, GM Commercial completes indicators ${GM_INDICATOR_LABEL}, then decides BID or NO BID.`}
+          </p>
+          {decision ? <p>{decision.actor} · {formatWhen(decision.createdAt)}{decision.comments ? ` · ${decision.comments}` : ''}</p> : null}
+          {assessment?.completedAt ? <p>Proposal assessment saved {formatWhen(assessment.completedAt)}{assessment.completedBy ? ` by ${assessment.completedBy}` : ''}.</p> : null}
+          {assessment?.gmCompletedAt ? <p>GM assessment completed {formatWhen(assessment.gmCompletedAt)}{assessment.gmCompletedBy ? ` by ${assessment.gmCompletedBy}` : ''}.</p> : null}
+        </div>
+        <h3>{current.name}</h3>
+        {!hasValues ? (
+          <p className="ta-muted">No BID / NO BID assessment values yet. Proposal will complete their section on Approvals.</p>
+        ) : current.total === 0 ? (
+          <p className="ta-muted">No {owner === 'gm' ? 'GM Commercial' : 'Proposal'} criteria in this section.</p>
+        ) : (
+          <div className="ta-form">
+            <BidNoBidAssessmentForm
+              values={values}
+              errors={errors}
+              audience={owner}
+              sectionIndex={section}
+              editableAudience={editableAudience}
+              readOnly={!editableAudience}
+              showRestricted={showRestricted}
+              lockFromOpportunity={proposalTurn}
+              onChange={onChange}
+            />
+          </div>
+        )}
+        <div className="ta-section-nav">
+          <button type="button" disabled={section === 0} onClick={() => setSection(section - 1)}>Previous section</button>
+          <button type="button" disabled={section >= BID_NO_BID_SECTIONS.length - 1} onClick={() => setSection(section + 1)}>Next section</button>
+        </div>
+      </section>
     </div>
   );
 }

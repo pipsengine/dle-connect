@@ -33,6 +33,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { leavePendingInfo } from '@/lib/leave-request-shared';
 import {
   EssCard,
   EssKpiCard,
@@ -55,6 +56,10 @@ type ApprovalItem = {
   endDate: string;
   stage: string;
   status: string;
+  approvalLabel: string;
+  pendingWith: string;
+  lineManagerName: string;
+  hrApproverName: string;
   reliever: string;
   handover: string;
   conflict: string;
@@ -113,16 +118,19 @@ export type EssLeaveApprovalsPayload = {
   };
 };
 
-const WORKFLOW_ORDER = ['Employee', 'Supervisor', 'Line Manager', 'HR Manager', 'Payroll', 'Completed'];
+const WORKFLOW_ORDER = ['Employee', 'Line Manager', 'HR', 'Approved'];
 
 const currentStageIndex = (item: ApprovalItem): number => {
   const stage = (item.stage || '').toLowerCase();
   const status = (item.status || '').toLowerCase();
-  if (status.includes('approv') || status.includes('complete') || status.includes('closed')) return 5;
-  if (status.includes('reject')) return 2;
-  if (stage.includes('hr')) return 3;
-  if (stage.includes('line manager') || stage.includes('supervisor')) return 2;
-  return 2;
+  if (status.includes('approv') || status.includes('complete') || status.includes('closed')) return 3;
+  if (status.includes('reject')) {
+    if (stage.includes('hr') || status.includes('hr')) return 2;
+    return 1;
+  }
+  if (stage.includes('hr') || status.includes('hr')) return 2;
+  if (stage.includes('line manager') || stage.includes('supervisor') || status.includes('line manager') || status.includes('submitted')) return 1;
+  return 1;
 };
 
 const buildStages = (item: ApprovalItem) => {
@@ -135,6 +143,25 @@ const buildStages = (item: ApprovalItem) => {
     else if (index === current) state = 'current';
     return { id: label, label, state };
   });
+};
+
+const approvalDisplay = (item: ApprovalItem) => {
+  if (item.approvalLabel) return item.approvalLabel;
+  return leavePendingInfo({
+    status: item.stage || item.status,
+    lineManagerName: item.lineManagerName,
+    hrApproverName: item.hrApproverName,
+  }).label;
+};
+
+const pendingPerson = (item: ApprovalItem) => {
+  if (item.pendingWith) return item.pendingWith;
+  const info = leavePendingInfo({
+    status: item.stage || item.status,
+    lineManagerName: item.lineManagerName,
+    hrApproverName: item.hrApproverName,
+  });
+  return info.pendingWith || info.role || item.stage.replace(' Review', '');
 };
 
 const fmtDate = (value?: string) => {
@@ -160,7 +187,7 @@ const statusBadge = (status: string) => {
   if (value.includes('approv') || value.includes('complete') || value.includes('track')) return 'bg-[#ECFDF5] text-[#16A34A]';
   if (value.includes('reject') || value.includes('overdue')) return 'bg-[#FEF2F2] text-[#DC2626]';
   if (value.includes('escalat')) return 'bg-[#FDF2F8] text-[#BE185D]';
-  if (value.includes('risk') || value.includes('pending')) return 'bg-[#FFF7ED] text-[#D97706]';
+  if (value.includes('awaiting') || value.includes('risk') || value.includes('pending')) return 'bg-[#FFF7ED] text-[#D97706]';
   if (value.includes('progress') || value.includes('review')) return 'bg-[#DBEAFE] text-[#2563EB]';
   return 'bg-[#EFF6FF] text-[#2563EB]';
 };
@@ -190,35 +217,50 @@ const slaRemainingLabel = (item?: ApprovalItem) => {
 };
 
 const mapApprovals = (rows: SimpleRecord[]): ApprovalItem[] =>
-  rows.map((row, index) => ({
-    id: String(row.id ?? `live-${index}`),
-    requestId: String(row.requestId ?? row.id ?? ''),
-    title: String(row.title ?? `${row.type ?? 'Leave'} Request`),
-    employee: String(row.employee ?? 'Employee'),
-    employeeId: String(row.employeeId ?? ''),
-    employeeCode: String(row.employeeCode ?? row.employeeId ?? ''),
-    type: String(row.type ?? 'Leave'),
-    days: Number(row.days ?? 0),
-    startDate: String(row.startDate ?? ''),
-    endDate: String(row.endDate ?? ''),
-    stage: String(row.stage ?? 'Line Manager Review'),
-    status: String(row.status ?? 'In Progress'),
-    reliever: String(row.reliever ?? 'Not configured'),
-    handover: String(row.handover ?? '—'),
-    conflict: String(row.conflict ?? 'No conflict'),
-    department: String(row.department ?? 'Unassigned'),
-    designation: String(row.designation ?? 'Employee'),
-    costCentre: String(row.costCentre ?? 'Unassigned'),
-    appliedOn: String(row.appliedOn ?? row.startDate ?? ''),
-    priority: String(row.priority ?? 'Normal'),
-    reason: String(row.reason ?? ''),
-    slaStatus: String(row.slaStatus ?? 'On Track'),
-    elapsedWorkingDays: Number(row.elapsedWorkingDays ?? 0),
-    slaWorkingDays: Number(row.slaWorkingDays ?? 5),
-    leaveBalance: Number(row.leaveBalance ?? 0),
-    attachmentNames: Array.isArray(row.attachmentNames) ? (row.attachmentNames as string[]) : [],
-    comments: Array.isArray(row.comments) ? (row.comments as ApprovalItem['comments']) : [],
-  }));
+  rows.map((row, index) => {
+    const stage = String(row.stage ?? 'Line Manager Review');
+    const status = String(row.status ?? 'In Progress');
+    const lineManagerName = String(row.lineManagerName ?? '');
+    const hrApproverName = String(row.hrApproverName ?? '');
+    const pending = leavePendingInfo({
+      status: stage || status,
+      lineManagerName,
+      hrApproverName,
+    });
+    return {
+      id: String(row.id ?? `live-${index}`),
+      requestId: String(row.requestId ?? row.id ?? ''),
+      title: String(row.title ?? `${row.type ?? 'Leave'} Request`),
+      employee: String(row.employee ?? 'Employee'),
+      employeeId: String(row.employeeId ?? ''),
+      employeeCode: String(row.employeeCode ?? row.employeeId ?? ''),
+      type: String(row.type ?? 'Leave'),
+      days: Number(row.days ?? 0),
+      startDate: String(row.startDate ?? ''),
+      endDate: String(row.endDate ?? ''),
+      stage,
+      status,
+      approvalLabel: String(row.approvalLabel ?? pending.label),
+      pendingWith: String(row.pendingWith ?? pending.pendingWith ?? pending.role ?? ''),
+      lineManagerName,
+      hrApproverName,
+      reliever: String(row.reliever ?? 'Not configured'),
+      handover: String(row.handover ?? '—'),
+      conflict: String(row.conflict ?? 'No conflict'),
+      department: String(row.department ?? 'Unassigned'),
+      designation: String(row.designation ?? 'Employee'),
+      costCentre: String(row.costCentre ?? 'Unassigned'),
+      appliedOn: String(row.appliedOn ?? row.startDate ?? ''),
+      priority: String(row.priority ?? 'Normal'),
+      reason: String(row.reason ?? ''),
+      slaStatus: String(row.slaStatus ?? 'On Track'),
+      elapsedWorkingDays: Number(row.elapsedWorkingDays ?? 0),
+      slaWorkingDays: Number(row.slaWorkingDays ?? 5),
+      leaveBalance: Number(row.leaveBalance ?? 0),
+      attachmentNames: Array.isArray(row.attachmentNames) ? (row.attachmentNames as string[]) : [],
+      comments: Array.isArray(row.comments) ? (row.comments as ApprovalItem['comments']) : [],
+    };
+  });
 
 type EssLeaveApprovalsViewProps = {
   payload: EssLeaveApprovalsPayload | null;
@@ -457,14 +499,14 @@ export function EssLeaveApprovalsView({ payload, saving, actingRequestId, onLeav
 
               <div className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                 {[
-                  ['Current Approver', selected.stage.replace(' Review', '')],
+                  ['Next Approver', pendingPerson(selected)],
                   ['SLA Due In', slaRemainingLabel(selected)],
                   ['Priority', displayPriority(selected.priority)],
-                  ['Status', selected.status],
+                  ['Status', approvalDisplay(selected)],
                 ].map(([label, value]) => (
                   <div key={String(label)} className="rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1.5">
                     <p className="text-[9px] font-semibold uppercase tracking-wide text-[#94A3B8]">{label}</p>
-                    <p className="truncate text-[12px] font-bold text-[#0F172A]">{value}</p>
+                    <p className="truncate text-[12px] font-bold text-[#0F172A]" title={String(value)}>{value}</p>
                   </div>
                 ))}
               </div>
@@ -652,7 +694,7 @@ export function EssLeaveApprovalsView({ payload, saving, actingRequestId, onLeav
                 <th className="px-3 py-2">Duration</th>
                 <th className="px-3 py-2">Dates</th>
                 <th className="px-3 py-2">Applied On</th>
-                <th className="px-3 py-2">Current Stage</th>
+                <th className="px-3 py-2">Next Approver</th>
                 <th className="px-3 py-2">SLA Due</th>
                 <th className="px-3 py-2">Priority</th>
                 <th className="px-3 py-2">Status</th>
@@ -679,10 +721,10 @@ export function EssLeaveApprovalsView({ payload, saving, actingRequestId, onLeav
                   <td className="px-3 py-2 text-[#475569]">{row.days} Days</td>
                   <td className="px-3 py-2 text-[#475569]">{fmtDate(row.startDate)} – {fmtDate(row.endDate)}</td>
                   <td className="px-3 py-2 text-[#475569]">{fmtDate(row.appliedOn)}</td>
-                  <td className="px-3 py-2 text-[#475569]">{row.stage.replace(' Review', '')}</td>
+                  <td className="px-3 py-2 font-semibold text-[#0F172A]" title={pendingPerson(row)}>{pendingPerson(row)}</td>
                   <td className="px-3 py-2"><span className={`text-[11px] font-semibold ${slaTone(row).text}`}>{slaRemainingLabel(row)}</span></td>
                   <td className="px-3 py-2"><span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${priorityBadge(displayPriority(row.priority))}`}>{displayPriority(row.priority)}</span></td>
-                  <td className="px-3 py-2"><span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${statusBadge(row.status)}`}>{row.status}</span></td>
+                  <td className="px-3 py-2"><span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${statusBadge(approvalDisplay(row))}`} title={approvalDisplay(row)}>{approvalDisplay(row)}</span></td>
                   <td className="px-3 py-2">
                     <div className="flex items-center justify-end gap-1">
                       <button

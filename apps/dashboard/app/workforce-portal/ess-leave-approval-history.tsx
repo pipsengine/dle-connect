@@ -1,6 +1,7 @@
 'use client';
 
 import { History } from 'lucide-react';
+import { leavePendingInfo } from '@/lib/leave-request-shared';
 import { EssCard } from './ess-portal-ui';
 
 export type LeaveApprovalHistoryEvent = {
@@ -24,6 +25,8 @@ export type LeaveApprovalHistoryItem = {
   status?: string;
   stage?: string;
   approvalStage?: string;
+  approvalLabel?: string;
+  pendingWith?: string | null;
   submittedAt?: string;
   updatedAt?: string;
   lineManager?: string;
@@ -40,10 +43,19 @@ const formatWhen = (value?: string) => {
 
 const statusClass = (status?: string) => {
   const text = String(status || '').toLowerCase();
-  if (text.includes('reject') || text.includes('terminat') || text.includes('cancel')) return 'bg-[#FEF2F2] text-[#B91C1C]';
+  if (text.includes('reject') || text.includes('terminat') || text.includes('cancel') || text.includes('withdraw')) return 'bg-[#FEF2F2] text-[#B91C1C]';
   if (text.includes('approv') || text.includes('complete') || text.includes('closed')) return 'bg-[#ECFDF5] text-[#047857]';
-  if (text.includes('review') || text.includes('pending') || text.includes('submitted')) return 'bg-[#EFF6FF] text-[#1D4ED8]';
+  if (text.includes('awaiting') || text.includes('review') || text.includes('pending') || text.includes('submitted')) return 'bg-[#FFF7ED] text-[#C2410C]';
   return 'bg-[#F1F5F9] text-[#475569]';
+};
+
+const historyStatusLabel = (row: LeaveApprovalHistoryItem) => {
+  if (row.approvalLabel) return row.approvalLabel;
+  return leavePendingInfo({
+    status: row.status,
+    stage: row.stage || row.approvalStage,
+    lineManagerName: row.lineManager,
+  }).label;
 };
 
 export function EssLeaveApprovalHistoryList({
@@ -90,8 +102,8 @@ export function EssLeaveApprovalHistoryList({
                     .join(' · ')}
                 </p>
               </div>
-              <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${statusClass(row.status)}`}>
-                {row.status || row.stage || 'Recorded'}
+              <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${statusClass(historyStatusLabel(row))}`} title={historyStatusLabel(row)}>
+                {historyStatusLabel(row)}
               </span>
             </div>
             <ol className="mt-3 space-y-2 border-t border-[#E2E8F0] pt-3">

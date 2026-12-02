@@ -45,6 +45,9 @@ type AppRecord = {
   endDate: string;
   days: number;
   status: string;
+  stage?: string;
+  approvalStatus?: string;
+  exceptions?: string[];
 };
 
 type BalanceRecord = {
@@ -326,8 +329,25 @@ export default function LeaveCommandCenter({
             <div className="mt-3 space-y-2">
               {[
                 { label: 'Pending Requests', value: summary?.pendingApplications || 0 },
-                { label: 'Manager Approvals', value: applications.filter((item) => item.status === 'Under Review').length },
-                { label: 'HR Approvals', value: applications.filter((item) => item.status === 'Submitted').length },
+                { label: 'Manager Approvals', value: applications.filter((item) => {
+                  const status = String(item.status || '').toLowerCase();
+                  const stage = String(item.stage || '').toLowerCase();
+                  const approval = String(item.approvalStatus || '').toLowerCase();
+                  return approval.includes('awaiting line manager')
+                    || status === 'line manager review'
+                    || status === 'submitted'
+                    || stage === 'supervisor'
+                    || stage === 'manager';
+                }).length },
+                { label: 'HR Approvals', value: applications.filter((item) => {
+                  const status = String(item.status || '').toLowerCase();
+                  const stage = String(item.stage || '').toLowerCase();
+                  const approval = String(item.approvalStatus || '').toLowerCase();
+                  return approval.includes('awaiting hr')
+                    || status === 'hr review'
+                    || stage === 'hr'
+                    || (status === 'under review' && stage === 'hr');
+                }).length },
                 { label: 'Escalated Requests', value: applications.filter((item) => (item as AppRecord & { exceptions?: string[] }).exceptions?.length).length || 0 },
                 { label: 'Approval SLA Status', value: (summary?.pendingApprovals || 0) > 0 ? 'Within SLA' : 'On Track' },
               ].map((item) => (

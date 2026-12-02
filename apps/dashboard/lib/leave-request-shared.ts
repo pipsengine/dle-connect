@@ -91,3 +91,102 @@ export const approvalStatusForEss = (normalized: LeaveNormalizedStatus, rawStatu
   if (['Cancelled', 'Withdrawn', 'Terminated'].includes(normalized)) return normalized;
   return 'Pending';
 };
+
+/** Strip trailing "(P0xxx)" / job-title suffixes for compact status chips. */
+export const leaveDisplayPersonName = (value?: string | null) => {
+  const text = clean(value);
+  if (!text) return '';
+  if (/^hr manager(\s*\/\s*head)?$/i.test(text)) return '';
+  if (/^line manager(\s*\/\s*lead\s*\/\s*supervisor)?$/i.test(text)) return '';
+  if (/^selected reliever$/i.test(text)) return '';
+  return text.replace(/\s*[—–-]\s*[A-Z0-9].*$/, '').replace(/\s*\([^)]*\)\s*$/, '').trim() || text;
+};
+
+export type LeavePendingInfo = {
+  /** At-a-glance label, e.g. "Awaiting Line Manager – Jane Doe". */
+  label: string;
+  role: 'Line Manager' | 'HR' | null;
+  pendingWith: string | null;
+  isPending: boolean;
+};
+
+/**
+ * Explicit leave approval pending state for UI chips/tables.
+ * Prefer this over raw ESS statuses like "Line Manager Review" / "HR Review".
+ */
+export const leavePendingInfo = (input: {
+  status?: string | null;
+  stage?: string | null;
+  lineManagerName?: string | null;
+  managerName?: string | null;
+  hrApproverName?: string | null;
+  workflow?: Array<{ stage?: string | null; owner?: string | null; status?: string | null }> | null;
+}): LeavePendingInfo => {
+  const status = clean(input.status);
+  const lower = status.toLowerCase();
+  const stage = clean(input.stage).toLowerCase();
+  const workflow = input.workflow || [];
+  const currentStep = workflow.find((step) => /current/i.test(clean(step.status)));
+  const hrStep = workflow.find((step) => /hr/i.test(clean(step.stage)));
+  const lmStep = workflow.find((step) => /line manager|supervisor/i.test(clean(step.stage)));
+
+  const lmName = leaveDisplayPersonName(
+    input.lineManagerName
+    || input.managerName
+    || (currentStep && /line manager|supervisor/i.test(clean(currentStep.stage)) ? currentStep.owner : '')
+    || lmStep?.owner
+    || '',
+  );
+  const hrName = leaveDisplayPersonName(
+    input.hrApproverName
+    || (currentStep && /hr/i.test(clean(currentStep.stage)) ? currentStep.owner : '')
+    || hrStep?.owner
+    || '',
+  );
+
+  const awaiting = (role: 'Line Manager' | 'HR', person: string | null): LeavePendingInfo => ({
+    label: person ? `Awaiting ${role} – ${person}` : `Awaiting ${role}`,
+    role,
+    pendingWith: person || null,
+    isPending: true,
+  });
+
+  if (['approved', 'completed', 'closed'].includes(lower)) {
+    return { label: 'Approved', role: null, pendingWith: null, isPending: false };
+  }
+  if (lower === 'rejected') {
+    return { label: 'Rejected', role: null, pendingWith: null, isPending: false };
+  }
+  if (['cancelled', 'canceled', 'withdrawn', 'terminated'].includes(lower)) {
+    return { label: status || 'Closed', role: null, pendingWith: null, isPending: false };
+  }
+  if (lower === 'draft') {
+    return { label: 'Draft', role: null, pendingWith: null, isPending: false };
+  }
+
+  if (lower === 'hr review' || stage === 'hr' || (currentStep && /hr/i.test(clean(currentStep.stage)))) {
+    return awaiting('HR', hrName || null);
+  }
+  if (
+    lower === 'line manager review'
+    || lower === 'submitted'
+    || stage === 'supervisor'
+    || stage === 'manager'
+    || (currentStep && /line manager|supervisor/i.test(clean(currentStep.stage)))
+  ) {
+    return awaiting('Line Manager', lmName || null);
+  }
+  if (lower === 'under review') {
+    if (stage === 'hr' || (hrStep && /current/i.test(clean(hrStep.status)))) {
+      return awaiting('HR', hrName || null);
+    }
+    return awaiting('Line Manager', lmName || null);
+  }
+
+  return {
+    label: status || 'Pending',
+    role: null,
+    pendingWith: null,
+    isPending: !['approved', 'rejected', 'completed', 'closed', 'cancelled', 'withdrawn', 'terminated'].includes(lower),
+  };
+};

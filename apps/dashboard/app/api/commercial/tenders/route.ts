@@ -487,6 +487,24 @@ export async function POST(request: NextRequest) {
         if (!isGmCommercial(session)) return err(403, 'Only GM Commercial can convert an enquiry into a tender opportunity.');
         return ok(await convertEnquiryToTender(id, actor));
       }
+      case 'dashboard-export': {
+        const sheets = Array.isArray(body.sheets) ? body.sheets as Array<{ name?: string; rows?: Array<Record<string, string | number>> }> : [];
+        if (!sheets.length) return err(400, 'Export sheets are required.');
+        const XLSX = await import('xlsx');
+        const workbook = XLSX.utils.book_new();
+        for (const sheet of sheets.slice(0, 8)) {
+          const name = String(sheet.name || 'Sheet').replace(/[\\/?*[\]:]/g, ' ').slice(0, 31) || 'Sheet';
+          const rows = Array.isArray(sheet.rows) ? sheet.rows : [];
+          XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(rows), name);
+        }
+        const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+        const fileName = String(body.fileName || 'DLE-Tenders-dashboard.xlsx').replace(/[^\w.\-]+/g, '_');
+        return ok({
+          fileName: fileName.endsWith('.xlsx') ? fileName : `${fileName}.xlsx`,
+          contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          contentBase64: buffer.toString('base64'),
+        });
+      }
       default:
         return err(400, 'Unknown action.');
     }

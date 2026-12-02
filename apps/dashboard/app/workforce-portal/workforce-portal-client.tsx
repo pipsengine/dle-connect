@@ -43,6 +43,7 @@ import {
   essLeaveApplicationHasPastDates,
   LEAVE_CALENDAR_WEEKDAYS,
 } from '@/lib/leave-day-engine';
+import { leavePendingInfo } from '@/lib/leave-request-shared';
 import { Activity,
   ArrowRight,
   Building2,
@@ -92,6 +93,7 @@ type EssRequest = {
   comments: Array<{ at: string; actor: string; comment: string }>;
   relieverEmployeeId?: string;
   relieverName?: string;
+  lineManagerName?: string;
   leaveType?: string;
   startDate?: string;
   endDate?: string;
@@ -1378,7 +1380,15 @@ function EssLeaveWorkspace({ payload, employee, onLeaveSubmitted, onLeaveAction,
           {(payload?.requests.filter((item) => /leave/i.test(item.category)) || []).map((item) => (
             <div key={item.id} className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
               <p className="text-sm font-black text-slate-950">{item.title}</p>
-              <p className="mt-1 text-xs font-semibold text-slate-600">Status: {item.status} · Submitted: {new Date(item.submittedAt).toLocaleString('en-GB')}</p>
+              <p className="mt-1 text-xs font-semibold text-slate-600">
+                Status: {leavePendingInfo({
+                  status: item.status,
+                  lineManagerName: item.lineManagerName,
+                  workflow: item.workflow,
+                }).label}
+                {' · '}
+                Submitted: {new Date(item.submittedAt).toLocaleString('en-GB')}
+              </p>
               <div className="mt-3">
                 <EssWorkflowDeliveryPanel
                   requestId={item.id}

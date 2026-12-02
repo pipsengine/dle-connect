@@ -861,8 +861,22 @@ function ApprovalView({ rows, busyAction, onAction }: { rows: AppRecord[]; busyA
               <td className="px-4 py-3 text-sm font-bold text-slate-700">{item.managerName}</td>
               <td className="px-4 py-3 text-sm font-bold text-slate-700">{item.leaveType}</td>
               <td className="px-4 py-3 text-sm font-bold text-slate-700">{item.days} days<br /><span className="text-xs font-semibold text-slate-500">{item.startDate} to {item.endDate}</span></td>
-              <td className="px-4 py-3"><Chip value={item.approvalStatus} /></td>
-              <td className="px-4 py-3 text-sm font-bold text-slate-700">{item.stage}</td>
+              <td className="px-4 py-3">
+                <Chip
+                  value={
+                    item.approvalStatus === 'Awaiting Line Manager' && item.managerName
+                      ? `Awaiting Line Manager – ${item.managerName}`
+                      : item.approvalStatus
+                  }
+                />
+              </td>
+              <td className="px-4 py-3 text-sm font-bold text-slate-700">
+                {item.stage === 'Supervisor' || item.stage === 'Manager'
+                  ? (item.managerName || 'Line Manager')
+                  : item.stage === 'HR'
+                    ? 'HR'
+                    : item.stage}
+              </td>
               <td className="px-4 py-3"><Chip value={item.policyComplianceStatus} /></td>
               <td className="px-4 py-3">
                 <div className="flex flex-wrap gap-2">
@@ -1295,15 +1309,30 @@ function LeaveAllowanceExceptionsView({ rows }: { rows: AllowanceExceptionRecord
 }
 
 function ApplicationRow({ item }: { item: AppRecord }) {
+  const statusLabel = item.approvalStatus === 'Awaiting Line Manager' && item.managerName
+    ? `Awaiting Line Manager – ${item.managerName}`
+    : item.approvalStatus && /awaiting|approved|rejected|cancelled|withdrawn/i.test(item.approvalStatus)
+      ? item.approvalStatus
+      : item.status === 'Line Manager Review'
+        ? (item.managerName ? `Awaiting Line Manager – ${item.managerName}` : 'Awaiting Line Manager')
+        : item.status === 'HR Review'
+          ? 'Awaiting HR'
+          : item.status;
   return (
     <tr className="hover:bg-slate-50">
-      <td className="px-4 py-3"><div className="font-black text-slate-950">{item.id}</div><div className="text-xs font-semibold text-slate-500">{item.status}</div></td>
+      <td className="px-4 py-3"><div className="font-black text-slate-950">{item.id}</div><div className="text-xs font-semibold text-slate-500">{statusLabel}</div></td>
       <td className="px-4 py-3"><div className="font-black text-slate-950">{item.fullName}</div><div className="text-xs font-semibold text-slate-500">{item.employeeId} - {item.department}</div></td>
       <td className="px-4 py-3 text-sm font-bold text-slate-700">{item.leaveType}</td>
       <td className="px-4 py-3 text-sm font-bold text-slate-700">{item.startDate} to {item.endDate}</td>
       <td className="px-4 py-3 text-sm font-black text-slate-900">{item.days}</td>
       <td className="px-4 py-3 text-sm font-bold text-slate-700">{item.availableBalance} available, {item.balanceImpact} impact</td>
-      <td className="px-4 py-3 text-sm font-bold text-slate-700">{item.stage}</td>
+      <td className="px-4 py-3 text-sm font-bold text-slate-700">
+        {item.stage === 'Supervisor' || item.stage === 'Manager'
+          ? (item.managerName || 'Line Manager')
+          : item.stage === 'HR'
+            ? 'HR'
+            : item.stage}
+      </td>
       <td className="px-4 py-3"><Chip value={item.policyComplianceStatus} /></td>
       <td className="px-4 py-3 text-xs font-semibold text-slate-600">{item.allowanceStatus || 'Not eligible'}</td>
       <td className="px-4 py-3 text-xs font-semibold text-slate-600">{item.exceptions.length ? item.exceptions.join(', ') : 'None'}</td>
