@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { fmtDate, formDate } from '@/lib/galvanizing/release-meta';
+import { MEMO_REF } from '@/lib/galvanizing/work-order-meta';
 import type { GalvanizingMaterial, GalvanizingSnapshot, NoWaybillMemo } from '@/lib/galvanizing/types';
 
 type Draft = Omit<GalvanizingMaterial, 'id' | 'createdAt' | 'updatedAt'>;
@@ -13,19 +14,20 @@ const inputClass = 'h-11 w-full rounded-lg border border-slate-200 bg-white px-3
 const labelClass = 'mb-1.5 block text-xs font-semibold text-slate-600';
 const today = () => new Date().toISOString().slice(0, 10);
 
-const blankMemo = (draft: Pick<Draft, 'dateReceived' | 'vehicleNo' | 'clientName' | 'items'>): NoWaybillMemo => ({
+const blankMemo = (): NoWaybillMemo => ({
   deliveryNote: '',
-  date: draft.dateReceived,
+  date: '',
   ticketNumber: '',
-  vehicle: draft.vehicleNo,
+  vehicle: '',
   deliveryNumber: '',
-  clientName: draft.clientName,
+  clientName: '',
   orderNumber: '',
   tripNo: '',
   destination: '',
-  product: draft.items,
+  product: '',
   driverName: '',
   clientSignatoryName: '',
+  verifierName: '',
 });
 
 const blankMaterial = (jobNo: string): Draft => ({
@@ -56,11 +58,13 @@ const monthLabel = (key: string) => {
 const tonnes = (kg: number) => `${(kg / 1000).toLocaleString('en-NG', { maximumFractionDigits: 3 })} t`;
 const num = (value: number | null) => (value == null ? '—' : value.toLocaleString('en-GB', { maximumFractionDigits: 1 }));
 
+const jobSeq = (jobNo: string) => {
+  const match = jobNo.match(/(\d+)\s*$/);
+  return match ? Number(match[1]) : 0;
+};
+
 const nextJobNo = (materials: GalvanizingMaterial[]) => {
-  const seq = materials.reduce((max, material) => {
-    const match = material.jobNo.match(/(\d+)$/);
-    return Math.max(max, match ? Number(match[1]) : 0);
-  }, 0) + 1;
+  const seq = materials.reduce((max, material) => Math.max(max, jobSeq(material.jobNo)), 0) + 1;
   return String(seq).padStart(3, '0');
 };
 
@@ -150,7 +154,7 @@ export function MaterialRegister() {
     return materials
       .filter((item) => month === 'all' || monthKey(item.dateReceived) === month)
       .filter((item) => !needle || [item.clientName, item.items, item.jobNo, item.vehicleNo].some((value) => value.toLowerCase().includes(needle)))
-      .sort((a, b) => b.dateReceived.localeCompare(a.dateReceived) || b.jobNo.localeCompare(a.jobNo));
+      .sort((a, b) => b.dateReceived.localeCompare(a.dateReceived) || jobSeq(b.jobNo) - jobSeq(a.jobNo));
   }, [materials, query, month]);
   const groups = useMemo(() => {
     const map = new Map<string, GalvanizingMaterial[]>();
@@ -218,7 +222,7 @@ export function MaterialRegister() {
                           <td className="max-w-[220px] truncate px-4 py-3 font-medium text-slate-900">{material.clientName} <span className="font-normal text-slate-400">({loadNo(material, materials)})</span></td>
                           <td className="max-w-[260px] truncate px-4 py-3 text-slate-700">{material.items}</td>
                           <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-slate-800">{material.jobNo}</td>
-                          <td className="whitespace-nowrap px-4 py-3 text-slate-600">{direct ? <span className="text-xs italic">Direct measurement</span> : material.vehicleNo}</td>
+                          <td className="whitespace-nowrap px-4 py-3 text-slate-600">{direct ? <span className="text-xs italic">Direct measurement</span> : material.vehicleNo}{material.noWaybill ? <span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700 ring-1 ring-amber-200" title="Came without a waybill; memorandum completed">No waybill</span> : null}</td>
                           <td className="px-3 py-3 text-right tabular-nums text-slate-600">{direct ? 'NA' : num(material.grossWeight)}</td>
                           <td className="px-3 py-3 text-right tabular-nums text-slate-600">{direct ? 'NA' : num(material.emptyWeight)}</td>
                           <td className="px-3 py-3 text-right font-semibold tabular-nums text-slate-900">{num(netWeight(material))}</td>
@@ -280,7 +284,7 @@ function MaterialDialog({ initial, materials, releaseNo, releaseId, busy, server
 }) {
   const router = useRouter();
   const [start] = useState(initial);
-  const [draft, setDraft] = useState<Draft & { id?: number }>({ ...initial, noWaybillMemo: initial.noWaybill ? initial.noWaybillMemo || blankMemo(initial) : null });
+  const [draft, setDraft] = useState<Draft & { id?: number }>({ ...initial, noWaybillMemo: initial.noWaybillMemo || (initial.noWaybill ? blankMemo() : null) });
   const [submitted, setSubmitted] = useState(false);
   const [confirm, setConfirm] = useState<'delete' | 'discard' | null>(null);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((current) => ({ ...current, [key]: value }));
@@ -315,7 +319,7 @@ function MaterialDialog({ initial, materials, releaseNo, releaseId, busy, server
       items: draft.items.trim(),
       jobNo: draft.jobNo.trim().toUpperCase(),
       noWaybill: draft.noWaybill,
-      noWaybillMemo: draft.noWaybill ? draft.noWaybillMemo || blankMemo(draft) : null,
+      noWaybillMemo: draft.noWaybill ? draft.noWaybillMemo || blankMemo() : null,
       ...(draft.weighMethod === 'weighbridge' ? { directNetWeight: null } : { vehicleNo: '', grossWeight: null, emptyWeight: null }),
     };
     if (await onSave(clean)) onClose();
@@ -362,8 +366,8 @@ function MaterialDialog({ initial, materials, releaseNo, releaseId, busy, server
           <div className="mt-4 max-w-sm"><Weight label="Net weight" value={draft.directNetWeight} onChange={(value) => set('directNetWeight', value)} error={shown.directNetWeight} hint="Measured directly, without the weighbridge" /></div>
         )}
       </div>
-      <label className="mt-5 flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={draft.noWaybill} onChange={(event) => setDraft((current) => ({ ...current, noWaybill: event.target.checked, noWaybillMemo: event.target.checked ? current.noWaybillMemo || blankMemo(current) : null }))} /> No waybill</label>
-      {draft.noWaybill && draft.noWaybillMemo ? <MemoFields memo={draft.noWaybillMemo} onChange={(memo) => set('noWaybillMemo', memo)} /> : null}
+      <label className="mt-5 flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={draft.noWaybill} onChange={(event) => setDraft((current) => ({ ...current, noWaybill: event.target.checked, noWaybillMemo: current.noWaybillMemo || blankMemo() }))} /> No waybill (complete the memorandum)</label>
+      {draft.noWaybill && draft.noWaybillMemo ? <MemoFields memo={draft.noWaybillMemo} material={draft} onChange={(memo) => set('noWaybillMemo', memo)} /> : null}
       {serverError ? <p className="mt-3 text-sm font-medium text-rose-700">{serverError}</p> : null}
       {confirm ? (
         <Modal title={confirm === 'delete' ? 'Delete registration?' : 'Discard changes?'} text={confirm === 'delete' ? `${initial.jobNo} will be removed from the register. A linked job release is kept, but it will no longer point at this material.` : 'What you entered for this material will be lost.'} onClose={() => setConfirm(null)} footer={(
@@ -377,82 +381,90 @@ function MaterialDialog({ initial, materials, releaseNo, releaseId, busy, server
   );
 }
 
-function MemoFields({ memo, onChange }: { memo: NoWaybillMemo; onChange: (memo: NoWaybillMemo) => void }) {
+type MemoMaterial = Pick<Draft, 'dateReceived' | 'clientName' | 'items' | 'vehicleNo' | 'weighMethod'>;
+
+const memoVehicle = (memo: NoWaybillMemo, material: MemoMaterial) => (material.weighMethod === 'weighbridge' ? material.vehicleNo : memo.vehicle);
+
+function MemoFields({ memo, material, onChange }: { memo: NoWaybillMemo; material: MemoMaterial; onChange: (memo: NoWaybillMemo) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const set = <K extends keyof NoWaybillMemo>(key: K, value: NoWaybillMemo[K]) => onChange({ ...memo, [key]: value });
   return (
-    <section className="mt-4 rounded-xl border border-blue-200 bg-blue-50/30 p-4">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <section className="mt-4 rounded-xl border border-amber-200 bg-amber-50/40 p-4">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="font-semibold text-slate-900">No-waybill memo</h3>
-          <p className="mt-0.5 text-sm text-slate-500">Complete the memo for this material registration.</p>
+          <h3 className="font-semibold text-slate-900">Memorandum for client without waybill</h3>
+          <p className="mt-0.5 text-sm text-slate-500">Ref {MEMO_REF.refNo}. Date, client name{material.weighMethod === 'weighbridge' ? ', vehicle' : ''} and product are taken from the registration above.</p>
         </div>
-        <button type="button" onClick={() => ref.current && printMemo(ref.current)} className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold"><Printer className="h-4 w-4" /> Print memo</button>
+        <button type="button" onClick={() => ref.current && printMemo(ref.current, material.clientName)} className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold"><Printer className="h-4 w-4" /> Print memo</button>
       </div>
-      <div className="grid gap-5 xl:grid-cols-2">
-        <div className="grid content-start gap-4 sm:grid-cols-2">
-          <Field label="Delivery note" value={memo.deliveryNote} onChange={(value) => set('deliveryNote', value)} />
-          <Field label="Date" type="date" value={memo.date} onChange={(value) => set('date', value)} />
-          <Field label="Ticket number" value={memo.ticketNumber} onChange={(value) => set('ticketNumber', value)} />
-          <Field label="Vehicle" value={memo.vehicle} onChange={(value) => set('vehicle', value)} />
+      <div className="space-y-5">
+        <div className="grid content-start gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <Field label="Delivery note" value={memo.deliveryNote} onChange={(value) => set('deliveryNote', value)} className="sm:col-span-2 lg:col-span-3" />
+          <Field label="Ticket number" value={memo.ticketNumber} onChange={(value) => set('ticketNumber', value)} hint="Weighbridge ticket" />
           <Field label="Delivery number" value={memo.deliveryNumber} onChange={(value) => set('deliveryNumber', value)} />
-          <Field label="Client name" value={memo.clientName} onChange={(value) => set('clientName', value)} />
           <Field label="Order number" value={memo.orderNumber} onChange={(value) => set('orderNumber', value)} />
-          <Field label="Trip number" value={memo.tripNo} onChange={(value) => set('tripNo', value)} />
-          <Field label="Destination" value={memo.destination} onChange={(value) => set('destination', value)} className="sm:col-span-2" />
+          <Field label="Trip no." value={memo.tripNo} onChange={(value) => set('tripNo', value)} />
+          {material.weighMethod === 'direct' ? <Field label="Vehicle (memo)" value={memo.vehicle} onChange={(value) => set('vehicle', value.toUpperCase())} placeholder="e.g. LND 167 XZ" /> : null}
+          <Field label="Destination" value={memo.destination} onChange={(value) => set('destination', value)} />
           <Field label="Driver name" value={memo.driverName} onChange={(value) => set('driverName', value)} />
-          <Field label="Client signatory name" value={memo.clientSignatoryName} onChange={(value) => set('clientSignatoryName', value)} />
-          <p className="text-sm text-slate-500 sm:col-span-2">Verifier: Anthony Nwaefi. Signature lines are left blank for signing on the printed copy.</p>
-          <label className="block sm:col-span-2"><span className={labelClass}>Product</span><textarea rows={3} value={memo.product} onChange={(event) => set('product', event.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-[#0b1f4a]" /></label>
+          <Field label="Client representative" value={memo.clientSignatoryName} onChange={(value) => set('clientSignatoryName', value)} hint="Signs for the client" />
+          <Field label="Verifier name" value={memo.verifierName} onChange={(value) => set('verifierName', value)} />
+          <p className="self-end text-xs text-slate-500 sm:pb-2.5">Signatures are left blank for signing on the printed memo.</p>
         </div>
-        <div className="overflow-x-auto rounded-xl bg-slate-100 p-3"><MemoSheet sheetRef={ref} memo={memo} /></div>
+        <div className="overflow-x-auto rounded-xl bg-slate-100 p-3 sm:p-5">
+          <div className="mx-auto min-w-[680px] max-w-[794px] shadow-[0_2px_12px_rgba(15,23,42,0.12)]"><MemoSheet sheetRef={ref} memo={memo} material={material} /></div>
+        </div>
       </div>
     </section>
   );
 }
 
-function MemoSheet({ memo, sheetRef }: { memo: NoWaybillMemo; sheetRef: RefObject<HTMLDivElement | null> }) {
+function MemoSheet({ memo, material, sheetRef }: { memo: NoWaybillMemo; material: MemoMaterial; sheetRef: RefObject<HTMLDivElement | null> }) {
   return (
-  <div ref={sheetRef} className="memo-sheet mx-auto min-h-[560px] w-full max-w-[794px] border border-black bg-white p-6 font-[Arial,Helvetica,sans-serif] text-[13px] leading-relaxed text-black">
-    <h2 className="mb-8 text-center text-[16px] font-bold uppercase">Memorandum for Client Without Waybill for Toll Galvanizing</h2>
-    <div className="space-y-4">
-      <MemoLine label="Delivery note:" value={memo.deliveryNote} />
-      <div className="grid grid-cols-2 gap-4">
-        <MemoLine label="Date:" value={formDate(memo.date)} />
-        <MemoLine label="Ticket Number:" value={memo.ticketNumber} />
-        <MemoLine label="Vehicle:" value={memo.vehicle} />
-        <MemoLine label="Delivery Number:" value={memo.deliveryNumber} />
-        <MemoLine label="Client Name:" value={memo.clientName} />
-        <MemoLine label="Order Number:" value={memo.orderNumber} />
+    <div ref={sheetRef} className="memo-sheet mx-auto flex min-h-[1000px] w-full max-w-[794px] flex-col bg-white px-10 py-8 font-[Calibri,Carlito,Arial,sans-serif] text-[14px] leading-normal text-black">
+      <img src="/brand/dorman-long-logo.png" alt="Dorman Long Engineering Limited" className="h-14 w-auto" />
+      <p className="mt-6 text-[12px] font-bold italic">Reference No {MEMO_REF.refNo}</p>
+      <h2 className="mt-7 text-center text-[15px] font-bold uppercase">Memorandum for Client Without Waybill for Toll Galvanizing</h2>
+      <div className="mt-12 space-y-3.5">
+        <p className="flex gap-2"><span>Delivery note:-</span><span className="font-semibold text-[#0b2a6b]">{memo.deliveryNote}</span></p>
+        <div className="grid grid-cols-2 gap-x-8 gap-y-3.5">
+          <p>Date:- <span className="font-semibold text-[#0b2a6b]">{formDate(material.dateReceived)}</span></p>
+          <p>Ticket Number : - <span className="font-semibold text-[#0b2a6b]">{memo.ticketNumber}</span></p>
+          <p>Vehicle:- <span className="font-semibold text-[#0b2a6b]">{memoVehicle(memo, material)}</span></p>
+          <p>Delivery Number : - <span className="font-semibold text-[#0b2a6b]">{memo.deliveryNumber}</span></p>
+          <p>Client Name:- <span className="font-semibold text-[#0b2a6b]">{material.clientName}</span></p>
+          <p>Order Number : - <span className="font-semibold text-[#0b2a6b]">{memo.orderNumber}</span></p>
+        </div>
+        <p>Trip No:- <span className="font-semibold text-[#0b2a6b]">{memo.tripNo}</span></p>
+        <p>Destination:- <span className="font-semibold text-[#0b2a6b]">{memo.destination}</span></p>
+        <p>Product:- <span className="whitespace-pre-wrap font-semibold text-[#0b2a6b]">{material.items}</span></p>
       </div>
-      <MemoLine label="Trip No:" value={memo.tripNo} />
-      <MemoLine label="Destination:" value={memo.destination} />
-      <MemoLine label="Product:" value={memo.product} />
+      <div className="mt-auto space-y-4 pt-16">
+        <SignRow label="Driver Name:" name={memo.driverName} />
+        <SignRow label="Client Name:" name={memo.clientSignatoryName} />
+        <SignRow label="Verifier Name:" name={memo.verifierName} />
+      </div>
     </div>
-    <div className="mt-10 grid grid-cols-2 gap-4">
-      <MemoLine label="Driver Name:" value={memo.driverName} />
-      <MemoLine label="Signature:" value="" />
-      <MemoLine label="Client Name:" value={memo.clientSignatoryName} />
-      <MemoLine label="Signature:" value="" />
-      <MemoLine label="Verifier Name:" value="Anthony Nwaefi" />
-      <MemoLine label="Signature:" value="" />
-    </div>
-  </div>
   );
 }
 
-function MemoLine({ label, value }: { label: string; value: string }) {
-  return <div className="flex min-w-0 items-end gap-2"><span className="shrink-0 font-medium">{label}</span><span className="min-h-6 flex-1 border-b border-black px-1 font-semibold">{value || '\u00a0'}</span></div>;
+function SignRow({ label, name }: { label: string; name: string }) {
+  return (
+    <div className="grid grid-cols-2 gap-8">
+      <p className="flex items-end gap-1"><span>{label}</span><span className="min-w-0 flex-1 truncate border-b border-dotted border-black px-1 font-semibold text-[#0b2a6b]">{name || '\u00a0'}</span></p>
+      <p className="flex items-end gap-1"><span>Signature:</span><span className="flex-1 border-b border-dotted border-black">{'\u00a0'}</span></p>
+    </div>
+  );
 }
 
-function printMemo(element: HTMLElement) {
+function printMemo(element: HTMLElement, clientName: string) {
   const frame = document.createElement('iframe');
   Object.assign(frame.style, { position: 'fixed', right: '0', bottom: '0', width: '0', height: '0', border: '0' });
   document.body.appendChild(frame);
   const doc = frame.contentDocument;
   if (!doc || !frame.contentWindow) return;
   doc.open();
-  doc.write(`<!doctype html><html><head><title>No-waybill galvanizing memo</title><style>@page{size:A4;margin:12mm}body{margin:0;font-family:Arial,sans-serif}</style></head><body>${element.outerHTML}</body></html>`);
+  doc.write(`<!doctype html><html><head><base href="${location.origin}/"><title>No-waybill memo – ${clientName.replace(/</g, '')}</title><style>@page{size:A4;margin:12mm}body{margin:0;font-family:Calibri,Arial,sans-serif}</style></head><body>${element.outerHTML}</body></html>`);
   doc.close();
   setTimeout(() => { frame.contentWindow?.print(); setTimeout(() => frame.remove(), 1000); }, 200);
 }

@@ -51,7 +51,8 @@ type Overview = {
   pages: number;
   pending: PendingItem[];
   departmentsOptions: string[];
-  access?: 'full' | 'participant';
+  access?: 'full' | 'participant' | 'reviewer';
+  canApprove?: boolean;
 };
 
 const TABS: { id: TabKey; label: string }[] = [
@@ -67,6 +68,7 @@ const PAGE_SIZES = [10, 25, 50, 100, 250];
 const COLORS = ['#3b82f6', '#22c55e', '#8b5cf6', '#f59e0b', '#06b6d4', '#ec4899', '#64748b', '#94a3b8'];
 const STATUS_CLASS: Record<string, string> = {
   New: 'bg-blue-50 text-blue-600',
+  'Pending Review': 'bg-orange-50 text-orange-700',
   Assigned: 'bg-violet-50 text-violet-600',
   'In Progress': 'bg-amber-50 text-amber-700',
   Overdue: 'bg-rose-50 text-rose-600',
@@ -226,6 +228,16 @@ export function CorporateOfficeOverview() {
     setNote('');
   };
 
+  useEffect(() => {
+    const itemId = searchParams.get('item');
+    if (!itemId) return;
+    openItem(itemId).catch((openError) => setError(openError instanceof Error ? openError.message : 'Could not open this correspondence.'));
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete('item');
+    const next = params.toString();
+    router.replace(next ? `/corporate-office?${next}` : '/corporate-office', { scroll: false });
+  }, [router, searchParams]);
+
   const act = async (action: string, id: string, extra: Record<string, unknown> = {}) => {
     setBusy(true);
     try {
@@ -290,12 +302,12 @@ export function CorporateOfficeOverview() {
               Manage incoming and outgoing correspondence, route to the appropriate departments, track actions, and ensure timely follow-up.
             </p>
           </div>
-          {data?.access === 'participant' ? null : (
+          {data?.access === 'full' ? (
             <button type="button" onClick={() => setLogOpen(true)} className="inline-flex h-11 items-center justify-center gap-2 self-start rounded-lg bg-[#2f6fed] px-4 text-sm font-semibold text-white shadow-sm hover:bg-[#245ed4] lg:self-center">
               <Plus className="h-4 w-4" />
               Log Correspondence
             </button>
-          )}
+          ) : null}
         </div>
       </section>
 
@@ -540,6 +552,7 @@ export function CorporateOfficeOverview() {
 
       <Modal isOpen={logOpen} onClose={() => setLogOpen(false)} title="Log Correspondence" size="lg">
         <CorrespondenceForm
+          routing={false}
           onCancel={() => setLogOpen(false)}
           submitLabel="Log Correspondence"
           onSave={async (data, files) => {
@@ -589,6 +602,29 @@ export function CorporateOfficeOverview() {
               ))}
             </dl>
             <DepartmentRouting item={detail} onUpdated={(next) => { setDetail(next); load().catch(() => undefined); }} />
+            {detail.workflowStatus === 'Pending Review' && data?.canApprove ? (
+              <div className="mt-6 border-t border-slate-100 pt-4">
+                <h4 className="text-sm font-semibold text-slate-900">Assign and approve</h4>
+                <p className="mt-1 mb-4 text-sm text-slate-500">Choose the addressee and departments. Approval sends the correspondence email to those people.</p>
+                <CorrespondenceForm
+                  initial={detail}
+                  submitLabel="Approve and notify"
+                  onCancel={() => setDetail(null)}
+                  onSave={async (formData, files) => {
+                    const body = new FormData();
+                    body.set('action', 'approve');
+                    body.set('payload', JSON.stringify({ id: detail.id, data: formData }));
+                    for (const [fileId, file] of Object.entries(files)) body.append('files', file, `${fileId}::${file.name}`);
+                    const response = await fetch('/api/corporate-office/front-desk', { method: 'POST', credentials: 'same-origin', body });
+                    const json = await response.json();
+                    if (!response.ok) throw new Error(json.error || 'Could not approve this correspondence.');
+                    setDetail(json.data as Correspondence);
+                    setNotice(`${json.data?.referenceNo || 'Correspondence'} approved`);
+                    await load();
+                  }}
+                />
+              </div>
+            ) : null}
             <div className="mt-6">
               <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Routing history</h4>
               <ol className="mt-2 space-y-2">
@@ -606,7 +642,7 @@ export function CorporateOfficeOverview() {
               <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Documents</h4>
               <AttachmentViewer attachments={detail.attachments} />
             </div>
-            {detail.status === 'Open' ? (
+            {detail.status === 'Open' && detail.workflowStatus !== 'Pending Review' ? (
               <div className="mt-6 space-y-3 border-t border-slate-100 pt-4">
                 <textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} placeholder="Response or acknowledgement note" className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
                 <div className="flex flex-wrap justify-end gap-2">
@@ -620,12 +656,12 @@ export function CorporateOfficeOverview() {
                   )}
                 </div>
               </div>
-            ) : (
+            ) : detail.status !== 'Open' ? (
               <div className="mt-6 flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">
                 <button type="button" disabled={busy} onClick={() => act('archive', detail.id).catch((actionError: unknown) => setError(actionError instanceof Error ? actionError.message : 'The action could not be completed.'))} className="rounded-lg border border-slate-200 px-3 py-2 text-sm">Archive</button>
                 <button type="button" disabled={busy || !note.trim()} onClick={() => act('reopen', detail.id, { reason: note }).catch((actionError: unknown) => setError(actionError instanceof Error ? actionError.message : 'The action could not be completed.'))} className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white">Reopen</button>
               </div>
-            )}
+            ) : null}
           </div>
         </div>
       ) : null}

@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import { FinancePortalShell } from './finance-portal-shell';
+import './reporting-dashboard.css';
+import './reporting-tabs.css';
 
 export const metadata = {
   title: 'Finance Intelligence & Approvals',

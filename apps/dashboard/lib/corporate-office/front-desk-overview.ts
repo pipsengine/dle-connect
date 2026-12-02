@@ -22,6 +22,7 @@ export type OverviewFilters = {
   direction: 'asc' | 'desc';
   employeeCode: string;
   participantOnly: boolean;
+  reviewerQueue: boolean;
 };
 
 const TABS: OverviewTab[] = ['all', 'incoming', 'outgoing', 'assigned', 'pending', 'overdue', 'closed'];
@@ -48,6 +49,7 @@ const monthBounds = (today: string) => {
 const displaySql = `
   CASE
     WHEN [Status] = N'Closed' OR [WorkflowStatus] IN (N'Closed', N'Archived') THEN N'Closed'
+    WHEN [WorkflowStatus] = N'Pending Review' THEN N'Pending Review'
     WHEN [DueDate] IS NOT NULL AND [DueDate] < @Today AND [Status] <> N'Closed' THEN N'Overdue'
     WHEN [WorkflowStatus] = N'In Progress' THEN N'In Progress'
     WHEN [WorkflowStatus] = N'Assigned' OR NULLIF([AssignedEmployeeCode], N'') IS NOT NULL THEN N'Assigned'
@@ -136,7 +138,9 @@ const whereSql = (filters: OverviewFilters, includeTab: boolean) => {
   if (filters.status) parts.push(`[DisplayStatus] = @Status`);
   if (filters.from) parts.push(`[ActivityDate] >= @FromDate`);
   if (filters.to) parts.push(`[ActivityDate] <= @ToDate`);
-  if (filters.participantOnly) parts.push('[Participant] = 1');
+  if (filters.participantOnly) {
+    parts.push(filters.reviewerQueue ? '([Participant] = 1 OR [WorkflowStatus] = N\'Pending Review\')' : '[Participant] = 1');
+  }
   if (includeTab) {
     if (filters.tab === 'incoming') parts.push(`[Direction] = N'Incoming'`);
     if (filters.tab === 'outgoing') parts.push(`[Direction] = N'Outgoing'`);
@@ -172,6 +176,7 @@ export const parseOverviewFilters = (params: URLSearchParams, employeeCode: stri
     direction: params.get('direction') === 'asc' ? 'asc' : 'desc',
     employeeCode: clean(employeeCode, 40),
     participantOnly: false,
+    reviewerQueue: false,
   };
 };
 
@@ -185,7 +190,7 @@ export const loadCorporateOfficeOverview = async (filters: OverviewFilters) => {
   kpiRequest.input('LastMonthStart', sql.Date, new Date(`${bounds.previous}T12:00:00.000Z`));
   kpiRequest.input('NextMonth', sql.Date, new Date(`${bounds.next}T12:00:00.000Z`));
   kpiRequest.input('EmployeeCode', sql.NVarChar(40), filters.employeeCode);
-  const participantWhere = filters.participantOnly ? `WHERE ${participantOnTable}` : '';
+  const participantWhere = filters.participantOnly ? `WHERE (${participantOnTable}${filters.reviewerQueue ? ` OR [WorkflowStatus] = N'Pending Review'` : ''})` : '';
   const kpis = await kpiRequest.query(`
     SELECT
       COUNT(*) AS total,
@@ -209,7 +214,7 @@ export const loadCorporateOfficeOverview = async (filters: OverviewFilters) => {
   const trendRequest = pool.request();
   trendRequest.input('Year', sql.Int, filters.year);
   trendRequest.input('EmployeeCode', sql.NVarChar(40), filters.employeeCode);
-  const trendParticipant = filters.participantOnly ? `AND ${participantOnTable}` : '';
+  const trendParticipant = filters.participantOnly ? `AND (${participantOnTable}${filters.reviewerQueue ? ` OR [WorkflowStatus] = N'Pending Review'` : ''})` : '';
   const trend = await trendRequest.query(`
     SELECT MONTH(COALESCE(CASE WHEN [Direction] = N'Outgoing' THEN [DateSent] END, [DateReceived])) AS [MonthNo],
            [Direction],
@@ -226,7 +231,7 @@ export const loadCorporateOfficeOverview = async (filters: OverviewFilters) => {
   departmentRequest.input('FromDate', sql.Date, new Date(`${departmentFrom}T12:00:00.000Z`));
   departmentRequest.input('ToDate', sql.Date, new Date(`${departmentTo}T12:00:00.000Z`));
   departmentRequest.input('EmployeeCode', sql.NVarChar(40), filters.employeeCode);
-  const departmentParticipant = filters.participantOnly ? `AND ${participantOnTable}` : '';
+  const departmentParticipant = filters.participantOnly ? `AND (${participantOnTable}${filters.reviewerQueue ? ` OR [WorkflowStatus] = N'Pending Review'` : ''})` : '';
   const departments = await departmentRequest.query(`
     SELECT [Department] AS [Name], COUNT(*) AS [Total]
     FROM [corporate].[FrontDeskCorrespondence]
@@ -284,7 +289,7 @@ export const loadCorporateOfficeOverview = async (filters: OverviewFilters) => {
         ${baseCte}
         SELECT TOP 8 [CorrespondenceId], [ReferenceNo], [SubjectLabel], [DueDate], [Priority], [DisplayStatus]
         FROM [office]
-        WHERE [Status] = N'Open' AND (${filters.participantOnly ? '[Participant] = 1' : 'UPPER([AssignedEmployeeCode]) = UPPER(@EmployeeCode) OR [RouteAssigned] = 1'})
+        WHERE [Status] = N'Open' AND (${filters.participantOnly ? (filters.reviewerQueue ? '([Participant] = 1 OR [WorkflowStatus] = N\'Pending Review\')' : '[Participant] = 1') : 'UPPER([AssignedEmployeeCode]) = UPPER(@EmployeeCode) OR [RouteAssigned] = 1'})
         ORDER BY CASE WHEN [DueDate] IS NULL THEN 1 ELSE 0 END, [DueDate], [ReferenceNo]
       `)
     : { recordset: [] };
@@ -381,7 +386,7 @@ export const loadCorporateOfficeOverview = async (filters: OverviewFilters) => {
       status: clean(row.DisplayStatus, 40),
     })),
     departmentsOptions: departmentOptions,
-    access: filters.participantOnly ? 'participant' as const : 'full' as const,
+    access: filters.reviewerQueue ? 'reviewer' as const : filters.participantOnly ? 'participant' as const : 'full' as const,
   };
 };
 

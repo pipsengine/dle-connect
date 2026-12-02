@@ -34,6 +34,8 @@ import type {
   GalvanizingReceipt,
   GalvanizingSnapshot,
   GalvanizingStock,
+  GalvanizingWorkOrder,
+  GalvanizingWorkOrderLine,
 } from '@/lib/galvanizing/types';
 
 const ready = { value: false };
@@ -212,6 +214,7 @@ const memoFrom = (row: Record<string, unknown>) => ({
   product: text(row.Product, 2000),
   driverName: text(row.DriverName, 120),
   clientSignatoryName: text(row.ClientSignatoryName, 120),
+  verifierName: text(row.VerifierName, 120),
 });
 
 const mapMaterial = (row: Record<string, unknown>): GalvanizingMaterial => {
@@ -236,7 +239,7 @@ const mapMaterial = (row: Record<string, unknown>): GalvanizingMaterial => {
 
 export const galvanizingSnapshot = async (actor: GalvanizingActor): Promise<GalvanizingSnapshot> => {
   const pool = await ensureGalvanizingDb();
-  const [jobsRs, receiptsRs, articlesRs, batchesRs, inspectionsRs, ncrsRs, movesRs, dispatchRs, auditRs, releaseRs, materialRs] = await Promise.all([
+  const [jobsRs, receiptsRs, articlesRs, batchesRs, inspectionsRs, ncrsRs, movesRs, dispatchRs, auditRs, releaseRs, materialRs, workOrderRs, workLineRs] = await Promise.all([
     pool.request().query(`SELECT TOP 500 * FROM [galvanizing].[Jobs] ORDER BY [Id] DESC`),
     pool.request().query(`
       SELECT TOP 500 r.*, j.[Number] AS JobNumber, j.[CustomerProject], j.[Ownership]
@@ -275,6 +278,13 @@ export const galvanizingSnapshot = async (actor: GalvanizingActor): Promise<Galv
     pool.request().query(`SELECT TOP 200 * FROM [galvanizing].[Audit] ORDER BY [Id] DESC`),
     pool.request().query(`SELECT TOP 500 * FROM [galvanizing].[JobReleases] ORDER BY [Id] DESC`),
     pool.request().query(`SELECT TOP 500 * FROM [galvanizing].[MaterialRegister] ORDER BY [Id] DESC`),
+    pool.request().query(`SELECT TOP 500 * FROM [galvanizing].[WorkOrders] ORDER BY [Id] DESC`),
+    pool.request().query(`
+      SELECT l.*
+      FROM [galvanizing].[WorkOrderLines] l
+      INNER JOIN (SELECT TOP 500 [Id] FROM [galvanizing].[WorkOrders] ORDER BY [Id] DESC) w ON w.[Id] = l.[WorkOrderId]
+      ORDER BY l.[WorkOrderId], l.[LineNo]
+    `),
   ]);
 
   const jobs = (jobsRs.recordset as Record<string, unknown>[]).map(mapJob);
@@ -425,6 +435,38 @@ export const galvanizingSnapshot = async (actor: GalvanizingActor): Promise<Galv
   const materialCost = movements.reduce((sum, movement) => (
     movement.kind === 'CONSUMPTION' ? sum + movement.quantity * movement.unitCost : sum
   ), 0);
+  const linesByOrder = new Map<number, GalvanizingWorkOrderLine[]>();
+  for (const row of workLineRs.recordset as Record<string, unknown>[]) {
+    const orderId = Number(row.WorkOrderId);
+    const lines = linesByOrder.get(orderId) || [];
+    lines.push({
+      materialId: Number(row.MaterialRegisterId || 0),
+      poNumber: text(row.PoNumber, 80),
+      jobNumber: text(row.JobNumber, 80),
+      client: text(row.ClientName, 200),
+      jobDescription: text(row.JobDescription, 4000),
+      quantity: text(row.Quantity, 80),
+      amountNaira: text(row.AmountNaira, 40),
+      amountUsd: text(row.AmountUsd, 40),
+      startDate: text(row.StartDate, 20),
+      finishDate: text(row.FinishDate, 20),
+      remark: text(row.Remark, 500),
+    });
+    linesByOrder.set(orderId, lines);
+  }
+  const workOrders: GalvanizingWorkOrder[] = (workOrderRs.recordset as Record<string, unknown>[]).map((row) => ({
+    id: Number(row.Id),
+    workOrderDate: text(row.WorkOrderDate, 20),
+    lines: linesByOrder.get(Number(row.Id)) || [],
+    preparedBy: text(row.PreparedBy, 120),
+    preparedByDesignation: text(row.PreparedByDesignation, 120),
+    preparedByDate: text(row.PreparedByDate, 20),
+    approvedBy: text(row.ApprovedBy, 120),
+    approvedByDesignation: text(row.ApprovedByDesignation, 120),
+    approvedByDate: text(row.ApprovedByDate, 20),
+    createdAt: iso(row.CreatedAt),
+    updatedAt: iso(row.UpdatedAt),
+  }));
   const wipKg = batches.filter((batch) => batch.status === 'IN_PROGRESS' || batch.status === 'HOLD').reduce((sum, batch) => sum + batch.weightKg, 0);
   const completedKg = batches.filter((batch) => batch.status === 'COMPLETED').reduce((sum, batch) => sum + batch.weightKg, 0);
   return {
@@ -439,6 +481,7 @@ export const galvanizingSnapshot = async (actor: GalvanizingActor): Promise<Galv
     dispatches,
     releases: (releaseRs.recordset as Record<string, unknown>[]).map(mapRelease),
     materials: (materialRs.recordset as Record<string, unknown>[]).map(mapMaterial),
+    workOrders,
     audit: auditRows,
     dashboard: {
       jobs: jobs.length,
@@ -1395,6 +1438,7 @@ const memoInput = (value: unknown) => {
     product: text(memo.product, 2000),
     driverName: text(memo.driverName, 120),
     clientSignatoryName: text(memo.clientSignatoryName, 120),
+    verifierName: text(memo.verifierName, 120),
   };
 };
 
@@ -1431,6 +1475,12 @@ export const saveGalvanizingMaterial = async (actor: GalvanizingActor, input: Re
   }
   const noWaybill = input.noWaybill === true || text(input.noWaybill, 8).toUpperCase() === 'YES';
   const memo = noWaybill ? memoInput(input.noWaybillMemo) : memoInput(null);
+  if (noWaybill) {
+    memo.date = dateReceived;
+    memo.clientName = clientName;
+    memo.product = items;
+    if (weighMethod === 'weighbridge') memo.vehicle = vehicleNo;
+  }
   const values: SqlInput[] = [
     ['dated', sql.NVarChar(20), dateReceived],
     ['client', sql.NVarChar(200), clientName],
@@ -1454,6 +1504,7 @@ export const saveGalvanizingMaterial = async (actor: GalvanizingActor, input: Re
     ['product', sql.NVarChar(sql.MAX), memo.product],
     ['driver', sql.NVarChar(120), memo.driverName],
     ['signatory', sql.NVarChar(120), memo.clientSignatoryName],
+    ['verifier', sql.NVarChar(120), memo.verifierName],
   ];
   if (id > 0) {
     await one(tx, `SELECT [Id] FROM [galvanizing].[MaterialRegister] WHERE [Id] = @id`, [['id', sql.Int, id]], 'Material registration not found.');
@@ -1463,7 +1514,7 @@ export const saveGalvanizingMaterial = async (actor: GalvanizingActor, input: Re
           [VehicleNo] = @vehicle, [GrossWeight] = @gross, [EmptyWeight] = @empty, [DirectNetWeight] = @direct, [NoWaybill] = @noWaybill,
           [DeliveryNote] = @note, [MemoDate] = @memoDate, [TicketNumber] = @ticket, [MemoVehicle] = @memoVehicle, [DeliveryNumber] = @deliveryNo,
           [MemoClientName] = @memoClient, [OrderNumber] = @orderNo, [TripNo] = @trip, [Destination] = @destination, [Product] = @product,
-          [DriverName] = @driver, [ClientSignatoryName] = @signatory, [UpdatedAt] = SYSUTCDATETIME()
+          [DriverName] = @driver, [ClientSignatoryName] = @signatory, [VerifierName] = @verifier, [UpdatedAt] = SYSUTCDATETIME()
       WHERE [Id] = @id
     `, [...values, ['id', sql.Int, id]]);
     await audit(tx, 'material', id, 'UPDATE', actor.name, jobNo);
@@ -1472,10 +1523,10 @@ export const saveGalvanizingMaterial = async (actor: GalvanizingActor, input: Re
   const inserted = await run(tx, `
     INSERT INTO [galvanizing].[MaterialRegister] (
       [DateReceived], [ClientName], [Items], [JobNo], [WeighMethod], [VehicleNo], [GrossWeight], [EmptyWeight], [DirectNetWeight], [NoWaybill],
-      [DeliveryNote], [MemoDate], [TicketNumber], [MemoVehicle], [DeliveryNumber], [MemoClientName], [OrderNumber], [TripNo], [Destination], [Product], [DriverName], [ClientSignatoryName]
+      [DeliveryNote], [MemoDate], [TicketNumber], [MemoVehicle], [DeliveryNumber], [MemoClientName], [OrderNumber], [TripNo], [Destination], [Product], [DriverName], [ClientSignatoryName], [VerifierName]
     )
     OUTPUT INSERTED.[Id]
-    VALUES (@dated, @client, @items, @jobNo, @method, @vehicle, @gross, @empty, @direct, @noWaybill, @note, @memoDate, @ticket, @memoVehicle, @deliveryNo, @memoClient, @orderNo, @trip, @destination, @product, @driver, @signatory)
+    VALUES (@dated, @client, @items, @jobNo, @method, @vehicle, @gross, @empty, @direct, @noWaybill, @note, @memoDate, @ticket, @memoVehicle, @deliveryNo, @memoClient, @orderNo, @trip, @destination, @product, @driver, @signatory, @verifier)
   `, values);
   const createdId = Number(inserted.recordset[0].Id);
   await audit(tx, 'material', createdId, 'CREATE', actor.name, jobNo);
@@ -1486,7 +1537,151 @@ export const deleteGalvanizingMaterial = async (actor: GalvanizingActor, input: 
   if (!canGalvanizingIntake(actor) && !canGalvanizingRelease(actor)) fail(403, 'You cannot delete a material registration.');
   const row = await one<Record<string, unknown>>(tx, `SELECT * FROM [galvanizing].[MaterialRegister] WHERE [Id] = @id`, [['id', sql.Int, num(input.id)]], 'Material registration not found.');
   await run(tx, `UPDATE [galvanizing].[JobReleases] SET [MaterialRegisterId] = NULL WHERE [MaterialRegisterId] = @id`, [['id', sql.Int, Number(row.Id)]]);
+  await run(tx, `UPDATE [galvanizing].[WorkOrderLines] SET [MaterialRegisterId] = NULL WHERE [MaterialRegisterId] = @id`, [['id', sql.Int, Number(row.Id)]]);
   await run(tx, `DELETE FROM [galvanizing].[MaterialRegister] WHERE [Id] = @id`, [['id', sql.Int, Number(row.Id)]]);
   await audit(tx, 'material', Number(row.Id), 'DELETE', actor.name, text(row.JobNo, 80));
   return `${text(row.JobNo, 80)} deleted.`;
+});
+
+const amountText = (value: unknown) => text(value, 40).replace(/[,\s]/g, '');
+
+const isMoney = (value: string) => !value || /^\d+(\.\d{1,2})?$/.test(value);
+
+const workOrderLines = async (tx: sql.Transaction, lines: unknown, orderId: number) => {
+  if (!Array.isArray(lines) || lines.length < 1) throw new GalvanizingRuleError(422, 'Add at least one work order row.');
+  const clean: GalvanizingWorkOrderLine[] = [];
+  for (const [index, raw] of lines.entries()) {
+    const line = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
+    const jobNumber = text(line.jobNumber, 80).toUpperCase();
+    const client = text(line.client, 200);
+    const jobDescription = text(line.jobDescription, 4000);
+    const quantity = text(line.quantity, 80);
+    const amountNaira = amountText(line.amountNaira);
+    const amountUsd = amountText(line.amountUsd);
+    const startDate = text(line.startDate, 20);
+    const finishDate = text(line.finishDate, 20);
+    const materialId = num(line.materialId);
+    if (!jobNumber) throw new GalvanizingRuleError(422, `Enter the job number on row ${index + 1}.`);
+    if (!client) throw new GalvanizingRuleError(422, `Enter the client on row ${index + 1}.`);
+    if (!jobDescription) throw new GalvanizingRuleError(422, `Describe the job on row ${index + 1}.`);
+    if (!quantity) throw new GalvanizingRuleError(422, `Enter the quantity on row ${index + 1}.`);
+    if (!isMoney(amountNaira)) throw new GalvanizingRuleError(422, `Enter a naira amount on row ${index + 1}, e.g. 798187.50.`);
+    if (!isMoney(amountUsd)) throw new GalvanizingRuleError(422, `Enter a dollar amount on row ${index + 1}, e.g. 1250.00.`);
+    if (startDate && finishDate && finishDate < startDate) throw new GalvanizingRuleError(422, `Finish date must be on or after the start date on row ${index + 1}.`);
+    if (materialId > 0) {
+      await one(tx, `SELECT [Id] FROM [galvanizing].[MaterialRegister] WHERE [Id] = @id`, [['id', sql.Int, materialId]], `The material linked on row ${index + 1} was not found.`);
+    }
+    clean.push({
+      materialId,
+      poNumber: text(line.poNumber, 80),
+      jobNumber,
+      client,
+      jobDescription,
+      quantity,
+      amountNaira,
+      amountUsd,
+      startDate,
+      finishDate,
+      remark: text(line.remark, 500),
+    });
+  }
+  await run(tx, `DELETE FROM [galvanizing].[WorkOrderLines] WHERE [WorkOrderId] = @id`, [['id', sql.Int, orderId]]);
+  for (const [index, line] of clean.entries()) {
+    await run(tx, `
+      INSERT INTO [galvanizing].[WorkOrderLines] (
+        [WorkOrderId], [LineNo], [MaterialRegisterId], [PoNumber], [JobNumber], [ClientName], [JobDescription], [Quantity],
+        [AmountNaira], [AmountUsd], [StartDate], [FinishDate], [Remark]
+      )
+      VALUES (@orderId, @lineNo, @materialId, @po, @jobNumber, @client, @description, @quantity, @naira, @usd, @startDate, @finishDate, @remark)
+    `, [
+      ['orderId', sql.Int, orderId],
+      ['lineNo', sql.Int, index + 1],
+      ['materialId', sql.Int, line.materialId > 0 ? line.materialId : null],
+      ['po', sql.NVarChar(80), line.poNumber],
+      ['jobNumber', sql.NVarChar(80), line.jobNumber],
+      ['client', sql.NVarChar(200), line.client],
+      ['description', sql.NVarChar(sql.MAX), line.jobDescription],
+      ['quantity', sql.NVarChar(80), line.quantity],
+      ['naira', sql.NVarChar(40), line.amountNaira],
+      ['usd', sql.NVarChar(40), line.amountUsd],
+      ['startDate', sql.NVarChar(20), line.startDate],
+      ['finishDate', sql.NVarChar(20), line.finishDate],
+      ['remark', sql.NVarChar(500), line.remark],
+    ]);
+  }
+  return clean.map((line) => line.jobNumber).join(', ');
+};
+
+export const saveGalvanizingWorkOrder = async (actor: GalvanizingActor, input: Record<string, unknown>) => withTx(actor, async (tx) => {
+  if (!canGalvanizingIntake(actor) && !canGalvanizingRelease(actor)) fail(403, 'You cannot save a work order.');
+  const workOrderDate = text(input.workOrderDate, 20);
+  const preparedBy = text(input.preparedBy, 120);
+  if (!workOrderDate) fail(422, 'Enter the work order date.');
+  if (!preparedBy) fail(422, 'Enter who prepared the work order.');
+  const id = num(input.id);
+  const header: SqlInput[] = [
+    ['dated', sql.NVarChar(20), workOrderDate],
+    ['prepared', sql.NVarChar(120), preparedBy],
+    ['preparedRole', sql.NVarChar(120), text(input.preparedByDesignation, 120) || 'Sales Manager'],
+    ['preparedDate', sql.NVarChar(20), text(input.preparedByDate, 20)],
+  ];
+  let orderId = id;
+  if (id > 0) {
+    await one(tx, `SELECT [Id] FROM [galvanizing].[WorkOrders] WHERE [Id] = @id`, [['id', sql.Int, id]], 'Work order not found.');
+    await run(tx, `
+      UPDATE [galvanizing].[WorkOrders]
+      SET [WorkOrderDate] = @dated, [PreparedBy] = @prepared, [PreparedByDesignation] = @preparedRole, [PreparedByDate] = @preparedDate, [UpdatedAt] = SYSUTCDATETIME()
+      WHERE [Id] = @id
+    `, [...header, ['id', sql.Int, id]]);
+  } else {
+    const inserted = await run(tx, `
+      INSERT INTO [galvanizing].[WorkOrders] ([WorkOrderDate], [PreparedBy], [PreparedByDesignation], [PreparedByDate])
+      OUTPUT INSERTED.[Id]
+      VALUES (@dated, @prepared, @preparedRole, @preparedDate)
+    `, header);
+    orderId = Number(inserted.recordset[0].Id);
+  }
+  const jobs = await workOrderLines(tx, input.lines, orderId);
+  await audit(tx, 'work-order', orderId, id > 0 ? 'UPDATE' : 'CREATE', actor.name, jobs);
+  return id > 0 ? `Work order for ${jobs} updated.` : `Work order for ${jobs} saved.`;
+});
+
+export const approveGalvanizingWorkOrder = async (actor: GalvanizingActor, input: Record<string, unknown>) => withTx(actor, async (tx) => {
+  if (!canGalvanizingRelease(actor)) fail(403, 'You cannot approve a work order.');
+  const row = await one<Record<string, unknown>>(tx, `SELECT * FROM [galvanizing].[WorkOrders] WHERE [Id] = @id`, [['id', sql.Int, num(input.id)]], 'Work order not found.');
+  const designation = text(row.ApprovedByDesignation, 120) || 'MD / CEO';
+  await run(tx, `
+    UPDATE [galvanizing].[WorkOrders]
+    SET [ApprovedBy] = @name, [ApprovedByDesignation] = @role, [ApprovedByDate] = @dated, [UpdatedAt] = SYSUTCDATETIME()
+    WHERE [Id] = @id
+  `, [
+    ['name', sql.NVarChar(120), actor.name],
+    ['role', sql.NVarChar(120), designation],
+    ['dated', sql.NVarChar(20), todayDate()],
+    ['id', sql.Int, Number(row.Id)],
+  ]);
+  await audit(tx, 'work-order', Number(row.Id), 'APPROVE', actor.name, designation);
+  return 'Work order approved.';
+});
+
+export const revokeGalvanizingWorkOrder = async (actor: GalvanizingActor, input: Record<string, unknown>) => withTx(actor, async (tx) => {
+  if (!canGalvanizingRelease(actor)) fail(403, 'You cannot withdraw a work order approval.');
+  const row = await one<Record<string, unknown>>(tx, `SELECT * FROM [galvanizing].[WorkOrders] WHERE [Id] = @id`, [['id', sql.Int, num(input.id)]], 'Work order not found.');
+  if (!text(row.ApprovedBy, 120) || !text(row.ApprovedByDate, 20)) fail(409, 'This work order is not approved.');
+  await run(tx, `
+    UPDATE [galvanizing].[WorkOrders]
+    SET [ApprovedBy] = N'', [ApprovedByDate] = N'', [UpdatedAt] = SYSUTCDATETIME()
+    WHERE [Id] = @id
+  `, [['id', sql.Int, Number(row.Id)]]);
+  await audit(tx, 'work-order', Number(row.Id), 'REVOKE', actor.name, '');
+  return 'Work order approval withdrawn.';
+});
+
+export const deleteGalvanizingWorkOrder = async (actor: GalvanizingActor, input: Record<string, unknown>) => withTx(actor, async (tx) => {
+  if (!canGalvanizingIntake(actor) && !canGalvanizingRelease(actor)) fail(403, 'You cannot delete a work order.');
+  const row = await one<Record<string, unknown>>(tx, `SELECT * FROM [galvanizing].[WorkOrders] WHERE [Id] = @id`, [['id', sql.Int, num(input.id)]], 'Work order not found.');
+  await run(tx, `DELETE FROM [galvanizing].[WorkOrderLines] WHERE [WorkOrderId] = @id`, [['id', sql.Int, Number(row.Id)]]);
+  await run(tx, `DELETE FROM [galvanizing].[WorkOrders] WHERE [Id] = @id`, [['id', sql.Int, Number(row.Id)]]);
+  await audit(tx, 'work-order', Number(row.Id), 'DELETE', actor.name, text(row.WorkOrderDate, 20));
+  return 'Work order deleted.';
 });

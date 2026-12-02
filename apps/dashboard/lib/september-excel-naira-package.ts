@@ -1,4 +1,5 @@
 import type { DleEmployeeDirectoryRow } from '@/lib/dle-enterprise-db';
+import { seniorUsdHalfPackageApplies } from '@/lib/senior-usd-half-package';
 
 /**
  * Naira payslips from the September 2026 salary schedule (PERM STAFF).
@@ -103,6 +104,8 @@ export const septemberExcelNairaPackageFor = (
   const pack = SEPTEMBER_EXCEL_NAIRA_PACKAGES.find((item) => packageMatchesEmployee(item, employee)) || null;
   // Odulate moves to Goal Seek from October 2026; keep September Excel only for 2026-09.
   if (pack?.employeeCode === 'P0442' && key && key >= '2026-10') return null;
+  // Nkeiru and Mamora move to the half-dollar / half-naira package from November 2026.
+  if (pack && seniorUsdHalfPackageApplies({ employeeCode: pack.employeeCode }, key || period)) return null;
   return pack;
 };
 

@@ -379,8 +379,9 @@ export function FrontDeskDashboard({ onCreate }: { onCreate?: () => void }) {
       )}
 
       <Modal isOpen={showForm} onClose={() => { if (!busy) { setShowForm(false); setEditing(null); } }} title={editing ? `Edit ${editing.referenceNo}` : 'Log Incoming Correspondence'} size="lg">
-        <CorrespondenceForm
-          key={editing?.id ?? 'new'}
+          <CorrespondenceForm
+            routing={Boolean(editing)}
+            key={editing?.id ?? 'new'}
           initial={editing ?? undefined}
           onCancel={() => { setShowForm(false); setEditing(null); }}
           onSave={async (data, files, removedAttachmentIds) => {

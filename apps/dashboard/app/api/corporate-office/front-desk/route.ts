@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { canAccessCorporateOfficePortal, hasFullCorporateOfficeAccess } from '@/lib/access/corporate-office-access';
 import { employeeHasCorrespondenceAccess, withCorrespondenceParticipantPermission } from '@/lib/corporate-office/front-desk-access';
+import { isCorrespondenceReviewer } from '@/lib/access/corporate-office-access';
 import { effectivePermissionsForUser } from '@/lib/auth/access-control-store';
 import { isSuperActor } from '@/lib/auth/role-delegation';
 import { AUTH_COOKIE, verifySessionToken, type SessionPayload } from '@/lib/auth/session';
@@ -26,7 +27,7 @@ import {
   type IncomingAttachment,
 } from '@/lib/corporate-office/front-desk-store';
 import { listFrontDeskDirectories, loadCorporateOfficeOverview, lookupDepartmentHead, parseOverviewFilters, resolveCorporateEmployee, searchCorporateEmployees } from '@/lib/corporate-office/front-desk-overview';
-import { notifyCorrespondenceAssigned, notifyCorrespondenceClosed, notifyCorrespondenceRoutes, notifyCorrespondenceSubmitted, notifyRouteCompleted } from '@/lib/corporate-office/front-desk-notify';
+import { notifyCorrespondenceAssigned, notifyCorrespondenceClosed, notifyCorrespondenceReview, notifyCorrespondenceRoutes, notifyCorrespondenceSubmitted, notifyRouteCompleted } from '@/lib/corporate-office/front-desk-notify';
 import type { CorrespondenceInput } from '@/lib/corporate-office/front-desk-types';
 
 export const dynamic = 'force-dynamic';
@@ -55,14 +56,19 @@ const authorize = async (request: NextRequest) => {
   const permissions = await permissionsFrom(session);
   const globalAdmin = Boolean(session.isGlobalAdmin) || isSuperActor(session);
   const fullAccess = hasFullCorporateOfficeAccess(permissions, globalAdmin);
-  const allowed = fullAccess || canAccessCorporateOfficePortal(permissions, globalAdmin);
+  const reviewer = isCorrespondenceReviewer(session.employeeCode);
+  const allowed = fullAccess || reviewer || canAccessCorporateOfficePortal(permissions, globalAdmin);
   if (!allowed) return { error: err(403, 'Forbidden') };
-  return { session, permissions, fullAccess };
+  return { session, permissions, fullAccess, reviewer };
 };
 
-const requireOwnCorrespondence = async (fullAccess: boolean, employeeCode: string | undefined, correspondenceId: string) => {
+const requireOwnCorrespondence = async (fullAccess: boolean, employeeCode: string | undefined, correspondenceId: string, reviewer = false) => {
   if (fullAccess) return null;
   if (employeeCode && await employeeHasCorrespondenceAccess(employeeCode, correspondenceId)) return null;
+  if (reviewer) {
+    const row = await getCorrespondence(correspondenceId);
+    if (row?.workflowStatus === 'Pending Review') return null;
+  }
   return err(403, 'This correspondence is not assigned to you.');
 };
 
@@ -93,7 +99,9 @@ export async function GET(request: NextRequest) {
       const employeeCode = String(auth.session?.employeeCode || '');
       const filters = parseOverviewFilters(searchParams, employeeCode);
       filters.participantOnly = !auth.fullAccess;
-      return ok(await loadCorporateOfficeOverview(filters));
+      filters.reviewerQueue = !auth.fullAccess && Boolean(auth.reviewer);
+      const overview = await loadCorporateOfficeOverview(filters);
+      return ok({ ...overview, canApprove: Boolean(auth.reviewer) || isSuperActor(auth.session) });
     }
     if (resource === 'employees') {
       return ok(await searchCorporateEmployees(searchParams.get('q') || '', searchParams.get('department') || ''));
@@ -107,7 +115,7 @@ export async function GET(request: NextRequest) {
     if (resource === 'attachment') {
       const file = await readAttachmentFile(searchParams.get('id') || '', '');
       if (!file) return err(404, 'Document was not found.');
-      const owned = await requireOwnCorrespondence(Boolean(auth.fullAccess), auth.session?.employeeCode, file.correspondenceId);
+      const owned = await requireOwnCorrespondence(Boolean(auth.fullAccess), auth.session?.employeeCode, file.correspondenceId, Boolean(auth.reviewer));
       if (owned) return owned;
       if (auth.session) await readAttachmentFile(searchParams.get('id') || '', actorFrom(auth.session));
       return new NextResponse(new Uint8Array(file.bytes), {
@@ -120,7 +128,7 @@ export async function GET(request: NextRequest) {
     }
     if (resource === 'item') {
       const itemId = searchParams.get('id') || '';
-      const owned = await requireOwnCorrespondence(Boolean(auth.fullAccess), auth.session?.employeeCode, itemId);
+      const owned = await requireOwnCorrespondence(Boolean(auth.fullAccess), auth.session?.employeeCode, itemId, Boolean(auth.reviewer));
       if (owned) return owned;
       const row = await getCorrespondence(itemId);
       if (!row) return err(404, 'Correspondence was not found.');
@@ -130,6 +138,10 @@ export async function GET(request: NextRequest) {
     if (auth.fullAccess) return ok(rows);
     const visible = [];
     for (const row of rows) {
+      if (auth.reviewer && row.workflowStatus === 'Pending Review') {
+        visible.push(row);
+        continue;
+      }
       if (await employeeHasCorrespondenceAccess(auth.session?.employeeCode || '', row.id)) visible.push(row);
     }
     return ok(visible);
@@ -192,11 +204,13 @@ export async function POST(request: NextRequest) {
     }
     const id = String(payload.id || '');
     const officeOnly = new Set(['create', 'update', 'close', 'assign', 'delete', 'reopen', 'archive', 'route-reassign', 'route-waive']);
-    if (!auth.fullAccess && officeOnly.has(action)) return err(403, 'Only Corporate Office staff can change the register.');
+    if (!auth.fullAccess && !(auth.reviewer && action === 'approve') && officeOnly.has(action)) return err(403, 'Only Corporate Office staff can change the register.');
     const ownedAction = new Set(['acknowledge', 'progress', 'respond', 'route-acknowledge', 'route-progress', 'route-complete', 'close', 'update']);
     if (ownedAction.has(action)) {
-      const owned = await requireOwnCorrespondence(Boolean(auth.fullAccess), session.employeeCode, id);
+      const owned = await requireOwnCorrespondence(Boolean(auth.fullAccess), session.employeeCode, id, Boolean(auth.reviewer));
       if (owned) return owned;
+      const pending = await getCorrespondence(id);
+      if (pending?.workflowStatus === 'Pending Review') return err(400, 'This correspondence is waiting for review.');
     }
     const canReopen = permissions.includes('*')
       || permissions.includes('corporate.front-desk.edit')
@@ -208,8 +222,20 @@ export async function POST(request: NextRequest) {
       const resolved = await resolveCorrespondencePeople(data);
       if (resolved) return resolved;
       const created = await createCorrespondence(data, files, actor);
-      await notifyCorrespondenceSubmitted(session, created);
+      await notifyCorrespondenceReview(session, created, actor);
       return ok(created);
+    }
+    if (action === 'approve') {
+      if (!auth.reviewer && !isSuperActor(session)) return err(403, 'Only the Corporate Office reviewer can approve correspondence.');
+      const current = await getCorrespondence(id);
+      if (!current) return err(404, 'Correspondence was not found.');
+      if (current.workflowStatus !== 'Pending Review') return err(400, 'This correspondence is not waiting for review.');
+      const data = payload.data as CorrespondenceInput;
+      const resolved = await resolveCorrespondencePeople(data);
+      if (resolved) return resolved;
+      const approved = await updateCorrespondence(id, data, files, [], actor, 'Assigned');
+      await notifyCorrespondenceSubmitted(session, approved);
+      return ok(approved);
     }
     if (action === 'update') {
       const data = payload.data as CorrespondenceInput;

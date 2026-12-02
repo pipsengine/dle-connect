@@ -27,6 +27,7 @@ export default function NewCorrespondencePage() {
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         {isLoaded && !error ? (
           <CorrespondenceForm
+            routing={false}
             onCancel={() => router.push('/corporate-office/front-desk')}
             onSave={async (data, files) => {
               const created = await addCorrespondence(data, files);

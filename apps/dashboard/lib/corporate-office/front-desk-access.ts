@@ -1,5 +1,5 @@
 import sql from 'mssql';
-import { CORPORATE_OFFICE_PARTICIPANT_PERMISSION } from '@/lib/access/corporate-office-access';
+import { CORPORATE_OFFICE_PARTICIPANT_PERMISSION, isCorrespondenceReviewer } from '@/lib/access/corporate-office-access';
 import { ensureFrontDeskDb } from '@/lib/corporate-office/front-desk-store';
 
 export { CORPORATE_OFFICE_PARTICIPANT_PERMISSION };
@@ -43,7 +43,9 @@ export const employeeHasCorrespondenceAccess = async (employeeCode: string, corr
 
 export const withCorrespondenceParticipantPermission = async (permissions: string[], employeeCode?: string) => {
   const list = [...(permissions || [])];
-  if (!employeeCode || list.includes('*') || list.includes(CORPORATE_OFFICE_PARTICIPANT_PERMISSION)) return list;
-  if (await employeeHasCorrespondenceAccess(employeeCode)) list.push(CORPORATE_OFFICE_PARTICIPANT_PERMISSION);
+  if (list.includes('*') || list.includes(CORPORATE_OFFICE_PARTICIPANT_PERMISSION)) return list;
+  if (isCorrespondenceReviewer(employeeCode) || (employeeCode && await employeeHasCorrespondenceAccess(employeeCode))) {
+    list.push(CORPORATE_OFFICE_PARTICIPANT_PERMISSION);
+  }
   return list;
 };

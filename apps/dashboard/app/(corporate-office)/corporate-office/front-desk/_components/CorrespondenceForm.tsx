@@ -136,7 +136,7 @@ const seedRoutes = (initial?: Correspondence): DepartmentRouteInput[] => {
       status: route.status,
     }));
   }
-  if (initial?.department) {
+  if (initial?.department && initial.department !== 'Pending review') {
     return [{
       department: initial.department,
       lead: true,
@@ -154,11 +154,13 @@ export function CorrespondenceForm({
   onSave,
   onCancel,
   submitLabel,
+  routing = true,
 }: {
   initial?: Correspondence;
   onSave: (data: CorrespondenceInput, files: Record<string, File>, removedAttachmentIds: string[]) => Promise<void> | void;
   onCancel?: () => void;
   submitLabel?: string;
+  routing?: boolean;
 }) {
   const [form, setForm] = useState<CorrespondenceInput>(() => ({
     direction: initial?.direction ?? 'Incoming',
@@ -170,9 +172,9 @@ export function CorrespondenceForm({
     senderCategory: initial?.senderCategory ?? '' as SenderCategory,
     assignedEmployeeCode: initial?.assignedEmployeeCode ?? '',
     assignedEmployeeName: initial?.assignedEmployeeName ?? '',
-    addressedTo: initial?.addressedTo ?? '',
+    addressedTo: initial?.addressedTo && initial.addressedTo !== 'Pending review' ? initial.addressedTo : '',
     addressedEmployeeCode: initial?.addressedEmployeeCode ?? '',
-    department: initial?.department ?? '',
+    department: initial?.department && initial.department !== 'Pending review' ? initial.department : '',
     location: initial?.location ?? '',
     type: initial?.type ?? 'Letter',
     copies: initial?.copies ?? 1,
@@ -301,11 +303,11 @@ export function CorrespondenceForm({
     if (!form.description.trim()) next.description = 'Describe the item received';
     if (!form.senderCompany.trim()) next.senderCompany = 'Sender is required';
     if (!(SENDER_CATEGORIES as readonly string[]).includes(form.senderCategory)) next.senderCategory = 'Choose who sent this letter';
-    if (!form.addressedEmployeeCode) next.addressedTo = 'Choose the addressee from the employee directory';
-    if ((form.assignedEmployeeName || '').trim() && !form.assignedEmployeeCode) next.assignedEmployeeCode = 'Choose the assignee from the employee directory';
+    if (routing && !form.addressedEmployeeCode) next.addressedTo = 'Choose the addressee from the employee directory';
+    if (routing && (form.assignedEmployeeName || '').trim() && !form.assignedEmployeeCode) next.assignedEmployeeCode = 'Choose the assignee from the employee directory';
     if (!form.dueDate) next.dueDate = 'Response due date is required';
     else if (form.dueDate < form.dateReceived) next.dueDate = 'Cannot be before the date received';
-    if (!(form.routes || []).length) next.routes = 'Choose at least one department';
+    if (routing && !(form.routes || []).length) next.routes = 'Choose at least one department';
     setErrors(next);
     if (Object.keys(next).length) return;
 
@@ -321,15 +323,15 @@ export function CorrespondenceForm({
         subject: form.subject.trim() || form.description.trim(),
         description: form.description.trim(),
         senderCompany: form.senderCompany.trim(),
-        assignedEmployeeCode: form.assignedEmployeeCode || undefined,
-        assignedEmployeeName: form.assignedEmployeeName || undefined,
-        addressedEmployeeCode: form.addressedEmployeeCode || undefined,
-        addressedTo: form.addressedTo.trim(),
-        department: (form.routes || []).find((route) => route.lead)?.department || form.department,
+        assignedEmployeeCode: routing ? form.assignedEmployeeCode || undefined : undefined,
+        assignedEmployeeName: routing ? form.assignedEmployeeName || undefined : undefined,
+        addressedEmployeeCode: routing ? form.addressedEmployeeCode || undefined : undefined,
+        addressedTo: routing ? form.addressedTo.trim() : '',
+        department: routing ? ((form.routes || []).find((route) => route.lead)?.department || form.department) : '',
         location: form.location?.trim() || undefined,
         remarks: form.remarks?.trim() || undefined,
         dueDate: form.dueDate,
-        routes: form.routes,
+        routes: routing ? form.routes : [],
       }, pendingFiles, removedAttachmentIds);
     } catch (error) {
       setSaving(false);
@@ -392,6 +394,7 @@ export function CorrespondenceForm({
         </div>
       </section>
 
+      {routing ? (
       <section>
         <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Routing</h3>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -467,6 +470,14 @@ export function CorrespondenceForm({
               <p className="mt-1 text-sm text-slate-700"><span className="font-medium">Supporting:</span> {supportingDepartments.length ? supportingDepartments.join(', ') : '—'}</p>
             </div>
           </div>
+        </div>
+      </section>
+      ) : (
+        <p className="rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">Corporate Office review assigns the addressee and departments after this correspondence is logged.</p>
+      )}
+
+      <section>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <SearchableSelect
             label="Location"
             value={form.location || ''}
@@ -511,7 +522,7 @@ export function CorrespondenceForm({
         <p className="mt-2 text-xs text-slate-400">Every logged item needs a response due date. Department deadlines follow this date until you set a different one.</p>
       </section>
 
-      {(form.routes || []).length ? (
+      {routing && (form.routes || []).length ? (
       <section>
         <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Department assignments</h3>
         <div className="space-y-3">

@@ -126,6 +126,7 @@ type ComposerForm = {
   paymentSiteCode: string;
   expenseCode: string;
   title: string;
+  requestDetail: string;
   businessJustification: string;
   beneficiaryName: string;
   beneficiaryCode: string;
@@ -136,7 +137,6 @@ type ComposerForm = {
   dueDate: string;
   vatAmount: string;
   whtAmount: string;
-  retentionAmount: string;
   purchaseOrderNo: string;
   deliveryNoteNo: string;
   invoiceCategory: SupplierInvoiceCategory;
@@ -161,6 +161,7 @@ const emptyForm = (): ComposerForm => ({
   paymentSiteCode: '',
   expenseCode: '',
   title: '',
+  requestDetail: '',
   businessJustification: '',
   beneficiaryName: '',
   beneficiaryCode: '',
@@ -171,7 +172,6 @@ const emptyForm = (): ComposerForm => ({
   dueDate: '',
   vatAmount: '',
   whtAmount: '',
-  retentionAmount: '',
   purchaseOrderNo: '',
   deliveryNoteNo: '',
   invoiceCategory: 'po-backed',
@@ -1268,6 +1268,7 @@ export default function PaymentRequestsClient({
       paymentSiteCode: row.paymentSiteCode || row.companyCode || '',
       expenseCode: row.expenseCode || '',
       title: row.title || '',
+      requestDetail: row.description && row.description !== row.title ? row.description : '',
       businessJustification: row.businessJustification || '',
       beneficiaryName: row.beneficiaryName || '',
       beneficiaryCode: row.beneficiaryCode || '',
@@ -1278,7 +1279,6 @@ export default function PaymentRequestsClient({
       dueDate: row.dueDate ? String(row.dueDate).slice(0, 10) : '',
       vatAmount: String(row.vatAmount || ''),
       whtAmount: String(row.whtAmount || ''),
-      retentionAmount: String(row.retentionAmount || ''),
       purchaseOrderNo: type === 'Expense Payment' ? '' : (row.purchaseOrderNo || ''),
       deliveryNoteNo: type === 'Expense Payment' ? '' : (row.deliveryNoteNo || ''),
       invoiceCategory: type === 'Expense Payment' ? 'expense-no-po' : 'po-backed',
@@ -1403,7 +1403,7 @@ export default function PaymentRequestsClient({
       if (form.businessJustification.trim().length < 10) errors.push('Business justification must be at least 10 characters.');
       if (!editingRequestId && eligibility?.blocked) errors.push(eligibility.message);
     } else {
-      if (!form.title.trim()) errors.push('Request title is required.');
+      if (!form.expenseCode.trim()) errors.push('Request title is required.');
       if (!form.beneficiaryName.trim()) {
         errors.push(composerType === 'Expense Payment' ? 'Payee / supplier name is required.' : 'Supplier name is required.');
       }
@@ -1444,7 +1444,7 @@ export default function PaymentRequestsClient({
       if (form.businessJustification.trim().length < 10) errors.push('Business justification must be at least 10 characters.');
       if (!editingRequestId && latestEligibility?.blocked) errors.push(latestEligibility.message);
     } else {
-      if (!form.title.trim()) errors.push('Request title is required.');
+      if (!form.expenseCode.trim()) errors.push('Request title is required.');
       if (!form.beneficiaryName.trim()) {
         errors.push(composerType === 'Expense Payment' ? 'Payee / supplier name is required.' : 'Supplier name is required.');
       }
@@ -1484,9 +1484,10 @@ export default function PaymentRequestsClient({
           requestId: editingRequestId || undefined,
           resubmit: editingRequestId ? true : undefined,
           paymentType: composerType,
-          title: composerType === 'Cash Advance Payment' ? (selectedExpense?.label || form.title) : form.title,
+          title: selectedExpense?.label || form.title,
           expenseCode: form.expenseCode,
           purpose: selectedExpense?.description || '',
+          description: form.requestDetail.trim(),
           businessJustification: form.businessJustification,
           beneficiaryCode: form.employeeCode || form.beneficiaryCode,
           beneficiaryName: form.employeeName || form.beneficiaryName,
@@ -1507,7 +1508,7 @@ export default function PaymentRequestsClient({
           dueDate: form.dueDate,
           vatAmount: Number(form.vatAmount || 0),
           whtAmount: Number(form.whtAmount || 0),
-          retentionAmount: Number(form.retentionAmount || 0),
+          retentionAmount: 0,
           invoiceCategory: composerType === 'Expense Payment'
             ? 'expense-no-po'
             : composerType === 'Supplier Invoice Payment'
@@ -2739,6 +2740,16 @@ export default function PaymentRequestsClient({
                   />
 
                   <label className="block text-sm">
+                    <span className="mb-1 block font-medium text-slate-700">Request Detail</span>
+                    <input
+                      value={form.requestDetail}
+                      onChange={(e) => setForm((prev) => ({ ...prev, requestDetail: e.target.value }))}
+                      placeholder="Add more detail for this request"
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#DBEAFE]"
+                    />
+                  </label>
+
+                  <label className="block text-sm">
                     <span className="mb-1 block font-medium text-slate-700">Business justification *</span>
                     <textarea value={form.businessJustification} onChange={(e) => setForm((prev) => ({ ...prev, businessJustification: e.target.value }))} rows={3} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#DBEAFE]" />
                   </label>
@@ -2806,9 +2817,29 @@ export default function PaymentRequestsClient({
                 </>
               ) : (
                 <>
+                  <SearchableSelect
+                    label="Request title"
+                    required
+                    value={form.expenseCode}
+                    placeholder="Search expense / request title"
+                    options={(lookups?.expenseCodes || []).map((item) => ({
+                      value: item.expenseCode,
+                      label: item.label,
+                    }))}
+                    onChange={(value, option) => setForm((prev) => ({
+                      ...prev,
+                      expenseCode: value,
+                      title: option?.label || '',
+                    }))}
+                  />
                   <label className="block text-sm">
-                    <span className="mb-1 block font-medium text-slate-700">Request title *</span>
-                    <input value={form.title} onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#DBEAFE]" />
+                    <span className="mb-1 block font-medium text-slate-700">Request Detail</span>
+                    <input
+                      value={form.requestDetail}
+                      onChange={(e) => setForm((prev) => ({ ...prev, requestDetail: e.target.value }))}
+                      placeholder="Add more detail for this request"
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#DBEAFE]"
+                    />
                   </label>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <label className="block text-sm">
@@ -2895,10 +2926,6 @@ export default function PaymentRequestsClient({
                     <label className="block text-sm">
                       <span className="mb-1 block font-medium text-slate-700">WHT</span>
                       <input type="number" value={form.whtAmount} onChange={(e) => setForm((prev) => ({ ...prev, whtAmount: e.target.value }))} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#DBEAFE]" />
-                    </label>
-                    <label className="block text-sm">
-                      <span className="mb-1 block font-medium text-slate-700">Retention</span>
-                      <input type="number" value={form.retentionAmount} onChange={(e) => setForm((prev) => ({ ...prev, retentionAmount: e.target.value }))} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#DBEAFE]" />
                     </label>
                   </div>
                   <div className="grid gap-3 sm:grid-cols-2">

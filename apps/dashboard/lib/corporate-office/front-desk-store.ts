@@ -67,7 +67,7 @@ const asDirection = (value: unknown): CorrespondenceDirection => (clean(value, 2
 
 const asWorkflow = (value: unknown, status: 'Open' | 'Closed'): WorkflowStatus => {
   const text = clean(value, 40);
-  if (text === 'Assigned' || text === 'In Progress' || text === 'Archived') return text;
+  if (text === 'Pending Review' || text === 'Assigned' || text === 'In Progress' || text === 'Archived') return text;
   if (status === 'Closed' || text === 'Closed') return 'Closed';
   return 'New';
 };
@@ -384,7 +384,7 @@ const normalizeRoutes = (input: CorrespondenceInput, dateReceived: string, dueDa
   return routes;
 };
 
-const validateInput = (input: CorrespondenceInput) => {
+const validateInput = (input: CorrespondenceInput, routingRequired = true) => {
   const dateReceived = dateOnly(input.dateReceived);
   const description = clean(input.description, 2000);
   const senderCompany = clean(input.senderCompany, 300);
@@ -396,11 +396,11 @@ const validateInput = (input: CorrespondenceInput) => {
   if (!senderCompany) throw new Error('Sender is required.');
   const senderCategory = asSenderCategory(input.senderCategory, null);
   if (!senderCategory) throw new Error('Choose a sender category: government/regulators, vendors, clients, or others.');
-  if (!addressedTo || !clean(input.addressedEmployeeCode, 40)) throw new Error('An addressee from the employee directory is required.');
+  if (routingRequired && (!addressedTo || !clean(input.addressedEmployeeCode, 40))) throw new Error('An addressee from the employee directory is required.');
   if (!dueDate) throw new Error('Response due date is required.');
   if (dueDate < dateReceived) throw new Error('Response due date cannot be before the date received.');
   const priority = asPriority(input.priority);
-  const routes = normalizeRoutes(input, dateReceived, dueDate, priority);
+  const routes = routingRequired || (input.routes || []).length ? normalizeRoutes({ ...input, routes: input.routes || [] }, dateReceived, dueDate, priority) : [];
   const lead = routes?.find((route) => route.lead);
   const copies = Math.max(1, Math.min(999, Number(input.copies) || 1));
   const direction = asDirection(input.direction);
@@ -418,9 +418,9 @@ const validateInput = (input: CorrespondenceInput) => {
     description,
     senderCompany,
     senderCategory,
-    addressedTo,
+    addressedTo: addressedTo || 'Pending review',
     addressedEmployeeCode: clean(input.addressedEmployeeCode, 40),
-    department: lead?.department || asDepartment(input.department),
+    department: lead?.department || (routingRequired ? asDepartment(input.department) : 'Pending review'),
     location: clean(input.location, 180),
     type: asType(input.type),
     copies,
@@ -593,7 +593,7 @@ export const createCorrespondence = async (
   actor: string,
 ) => {
   assertFiles(files);
-  const value = validateInput(input);
+  const value = validateInput(input, false);
   const pool = await ensureFrontDeskDb();
   const id = idFor('cor');
   let referenceNo = '';
@@ -605,7 +605,7 @@ export const createCorrespondence = async (
       value.direction,
       value.dateReceived,
     );
-    const workflow = value.assignedEmployeeCode ? 'Assigned' : 'New';
+    const workflow = 'Pending Review';
     const request = pool.request();
     request.input('CorrespondenceId', sql.NVarChar(40), id);
     request.input('ReferenceNo', sql.NVarChar(40), referenceNo);
@@ -653,16 +653,8 @@ export const createCorrespondence = async (
   }
   if (!inserted) throw new Error('Could not allocate a correspondence reference.');
   await replaceRecipients(pool, id, value.recipients);
-  const routes = value.routes ?? [{
-    department: value.department,
-    lead: true,
-    assigneeCode: value.assignedEmployeeCode || undefined,
-    assigneeName: value.assignedEmployeeName || undefined,
-    priority: value.priority,
-    dueDate: value.dueDate || undefined,
-  }];
-  await saveRoutes(pool, id, routes, actor, true);
-  await writeFrontDeskEvent(pool, id, 'Registered', actor, `${value.direction} · ${value.subject}`);
+  if (value.routes?.length) await saveRoutes(pool, id, value.routes, actor, true);
+  await writeFrontDeskEvent(pool, id, 'Submitted for review', actor, `${value.direction} · ${value.subject}`);
   if (value.assignedEmployeeCode) {
     await writeFrontDeskEvent(pool, id, 'Assigned', actor, value.assignedEmployeeName || value.assignedEmployeeCode);
   }
@@ -680,6 +672,7 @@ export const updateCorrespondence = async (
   files: IncomingAttachment[],
   removedAttachmentIds: string[],
   actor: string,
+  workflowOverride?: WorkflowStatus,
 ) => {
   assertFiles(files);
   const current = await getCorrespondence(id);
@@ -689,7 +682,8 @@ export const updateCorrespondence = async (
   const pool = await ensureFrontDeskDb();
   const request = pool.request();
   request.input('CorrespondenceId', sql.NVarChar(40), current.id);
-  const workflow = value.assignedEmployeeCode ? (current.workflowStatus === 'In Progress' ? 'In Progress' : 'Assigned') : 'New';
+  const workflow = workflowOverride
+    || (current.workflowStatus === 'Pending Review' ? 'Pending Review' : value.assignedEmployeeCode ? (current.workflowStatus === 'In Progress' ? 'In Progress' : 'Assigned') : 'New');
   request.input('Direction', sql.NVarChar(20), value.direction);
   request.input('DateReceived', sql.Date, sqlDate(value.dateReceived));
   request.input('DateSent', sql.Date, value.dateSent ? sqlDate(value.dateSent) : null);
@@ -738,7 +732,13 @@ export const updateCorrespondence = async (
   if (!updated.rowsAffected[0]) throw new Error('Closed records are read-only.');
   await replaceRecipients(pool, current.id, value.recipients);
   if (value.routes) await saveRoutes(pool, current.id, value.routes, actor, false);
-  await writeFrontDeskEvent(pool, current.id, 'Updated', actor, value.subject);
+  await writeFrontDeskEvent(
+    pool,
+    current.id,
+    workflowOverride === 'Assigned' && current.workflowStatus === 'Pending Review' ? 'Approved' : 'Updated',
+    actor,
+    value.subject,
+  );
   const known = new Set(current.attachments.map((attachment) => attachment.id));
   for (const attachmentId of removedAttachmentIds) {
     if (known.has(attachmentId)) await removeAttachment(pool, current.id, attachmentId);
@@ -1178,6 +1178,7 @@ export const listDepartmentDeadlineTargets = async (): Promise<DepartmentDeadlin
       FROM [corporate].[FrontDeskRoutes] r
       INNER JOIN [corporate].[FrontDeskCorrespondence] c ON c.[CorrespondenceId] = r.[CorrespondenceId]
       WHERE c.[Status] = N'Open'
+        AND c.[WorkflowStatus] <> N'Pending Review'
         AND r.[Status] NOT IN (N'Completed', N'Waived')
         AND r.[DueDate] IS NOT NULL
     `),
@@ -1185,6 +1186,7 @@ export const listDepartmentDeadlineTargets = async (): Promise<DepartmentDeadlin
       SELECT c.[CorrespondenceId], c.[ReferenceNo], c.[Subject], c.[Description], c.[CorrespondenceType], c.[Priority], c.[DueDate], c.[Department]
       FROM [corporate].[FrontDeskCorrespondence] c
       WHERE c.[Status] = N'Open'
+        AND c.[WorkflowStatus] <> N'Pending Review'
         AND c.[DueDate] IS NOT NULL
         AND NOT EXISTS (
           SELECT 1 FROM [corporate].[FrontDeskRoutes] r WHERE r.[CorrespondenceId] = c.[CorrespondenceId]

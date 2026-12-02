@@ -34,6 +34,7 @@ import {
   gmOperationsGoalSeekApplies,
 } from '@/lib/gm-operations-goal-seek';
 import { applyNayakGoalSeek, applyNayakGoalSeekToRecords } from '@/lib/nayak-goal-seek';
+import { applySeniorUsdHalfPackage, applySeniorUsdHalfPackageToRecords } from '@/lib/senior-usd-half-package';
 import { resolvePayrollRunUsdNgnRate } from '@/lib/payroll-run-fx';
 import { resolvePayCurrency } from '@/lib/payroll-currency';
 import { payrollPeriodLabel } from '@/lib/payroll-period-store';
@@ -804,16 +805,20 @@ export const buildPayrollCalculationFromSnapshot = async (period: string, snapsh
   await ensureSalaryScheduleOverrideLoaded(normalizePayrollPeriod(period) || period);
   const payrollFx = await resolvePayrollRunUsdNgnRate(period).catch(() => null);
   const goalSeekFx = Number(payrollFx?.rate) > 0 ? Number(payrollFx?.rate) : GM_OPERATIONS_FALLBACK_FX;
-  const records = applyNayakGoalSeekToRecords(
-    applySalaryScheduleEmployerCost(
-      applySalaryScheduleCompanionPay(
-        reapplyPayrollValidationPolicy(
-          enrichCalculationRecordsWithReadiness(snapshot.records),
-          toleranceMode,
+  const records = applySeniorUsdHalfPackageToRecords(
+    applyNayakGoalSeekToRecords(
+      applySalaryScheduleEmployerCost(
+        applySalaryScheduleCompanionPay(
+          reapplyPayrollValidationPolicy(
+            enrichCalculationRecordsWithReadiness(snapshot.records),
+            toleranceMode,
+          ),
+          period,
         ),
         period,
       ),
       period,
+      goalSeekFx,
     ),
     period,
     goalSeekFx,
@@ -989,7 +994,11 @@ const computePayrollForPeriod = async (requestedPeriod: string): Promise<Payroll
     .filter((employee) => !employeeStartsAfterPayrollPeriod(employee, requestedPeriod))
     .map((employee) => applyNayakGoalSeek(
       applyGmOperationsGoalSeek(
-        applySeptemberExcelNairaPackage(applyLockedPayrollPackage(employee, requestedPeriod), requestedPeriod),
+        applySeniorUsdHalfPackage(
+          applySeptemberExcelNairaPackage(applyLockedPayrollPackage(employee, requestedPeriod), requestedPeriod),
+          requestedPeriod,
+          goalSeekFx,
+        ),
         requestedPeriod,
         goalSeekFx,
       ),
@@ -1325,9 +1334,10 @@ const computePayrollForPeriod = async (requestedPeriod: string): Promise<Payroll
     });
   });
 
-  const records = applyNayakGoalSeekToRecords(
-    applyGmOperationsGoalSeekToRecords(
-      applySalaryScheduleEmployerCost(
+  const records = applySeniorUsdHalfPackageToRecords(
+    applyNayakGoalSeekToRecords(
+      applyGmOperationsGoalSeekToRecords(
+        applySalaryScheduleEmployerCost(
         applyLockedPayrollPackageToRecords(
           await applyApprovedFinalSettlementsToRecords(
             applyDayrateScheduleOverrideToRecords(
@@ -1345,6 +1355,9 @@ const computePayrollForPeriod = async (requestedPeriod: string): Promise<Payroll
       ),
       requestedPeriod,
       goalSeekFx,
+    ),
+    requestedPeriod,
+    goalSeekFx,
     ),
     requestedPeriod,
     goalSeekFx,

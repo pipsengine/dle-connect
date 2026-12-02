@@ -543,9 +543,12 @@ export default function PaymentApprovalDetailClient({ returnTo = '' }: { returnT
 
       <header className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
         <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#008FD5]">{request.paymentType}</p>
-        <h1 className="mt-1 text-2xl font-semibold text-slate-900">{request.requestNumber}</h1>
-        <p className="mt-1 text-sm text-slate-500">{request.title}</p>
+        <h1 className="mt-1 text-2xl font-semibold text-slate-900">{request.title || request.requestNumber}</h1>
+        {request.description && request.description !== request.title ? (
+          <p className="mt-1 text-sm text-slate-500">{request.description}</p>
+        ) : null}
         <div className="mt-4 flex flex-wrap gap-3 text-xs text-slate-600">
+          <span className="rounded-lg bg-slate-50 px-2.5 py-1.5">Request #: <strong>{request.requestNumber}</strong></span>
           <span className="rounded-lg bg-slate-50 px-2.5 py-1.5">Stage: <strong>{request.currentStage || '—'}</strong></span>
           <span className="rounded-lg bg-slate-50 px-2.5 py-1.5">Approver: <strong>{request.currentApproverName || '—'}</strong></span>
           <span className="rounded-lg bg-slate-50 px-2.5 py-1.5">Submitted: <strong>{fmtDate(request.submittedAt || request.createdAt)}</strong></span>
@@ -562,7 +565,9 @@ export default function PaymentApprovalDetailClient({ returnTo = '' }: { returnT
               ['Gross amount', fmtMoney(request.grossAmount, request.currencyCode)],
               ['VAT', fmtMoney(request.vatAmount, request.currencyCode)],
               ['WHT', fmtMoney(request.whtAmount, request.currencyCode)],
-              ['Retention', fmtMoney(request.retentionAmount, request.currencyCode)],
+              ...(Number(request.retentionAmount || 0) > 0
+                ? [['Retention', fmtMoney(request.retentionAmount, request.currencyCode)] as [string, string]]
+                : []),
               ['Net amount', fmtMoney(request.netAmount, request.currencyCode)],
               ['Payment site', request.paymentSiteName || request.paymentSiteCode || '—'],
               ['Department', request.department || '—'],

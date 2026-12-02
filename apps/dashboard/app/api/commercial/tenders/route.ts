@@ -301,10 +301,14 @@ export async function POST(request: NextRequest) {
       }
       case 'proposal-review': {
         if (!canActAsProposalReviewer(session)) return err(403, 'Only the Proposal reviewer can set the priority and approve this opportunity.');
+        const assessmentValues = body.bidNoBidAssessment?.values && typeof body.bidNoBidAssessment.values === 'object'
+          ? Object.fromEntries(Object.entries(body.bidNoBidAssessment.values).map(([key, value]) => [key, String(value ?? '')]))
+          : undefined;
         const saved = await recordProposalReview(id, {
           decision: String(body.decision || ''),
           comments: String(body.comments || ''),
           priority: String(body.priority || ''),
+          bidNoBidAssessment: assessmentValues ? { values: assessmentValues } : undefined,
         }, actor);
         try {
           if (saved && /^(approve|forward)$/i.test(String(body.decision || ''))) {
@@ -331,6 +335,9 @@ export async function POST(request: NextRequest) {
             employeeCode: String(item?.employeeCode || item?.employeeId || ''),
           }))
           : undefined;
+        const assessmentValues = body.bidNoBidAssessment?.values && typeof body.bidNoBidAssessment.values === 'object'
+          ? Object.fromEntries(Object.entries(body.bidNoBidAssessment.values).map(([key, value]) => [key, String(value ?? '')]))
+          : undefined;
         const result = await recordGmCommercialDecision(id, {
           decision: String(body.decision || ''),
           comments: String(body.comments || ''),
@@ -338,6 +345,7 @@ export async function POST(request: NextRequest) {
           employeeCode: String(body.employeeCode || ''),
           officers,
           internalDeadline: String(body.internalDeadline || ''),
+          bidNoBidAssessment: assessmentValues ? { values: assessmentValues } : undefined,
         }, actor);
         const saved = result.opportunity;
         try {

@@ -15,6 +15,8 @@ export async function registerNodeInstrumentation() {
   ensureTenderDeadlineSchedulerStarted();
   const { ensureFrontDeskDeadlineSchedulerStarted } = await import('@/lib/corporate-office/front-desk-deadline-scheduler');
   ensureFrontDeskDeadlineSchedulerStarted();
+  const { ensureManHourDailySchedulerStarted } = await import('@/lib/project-man-hours/scheduler');
+  ensureManHourDailySchedulerStarted();
   void import('@/lib/payroll-approval-notification-service')
     .then(({ repairPayrollApprovalNotificationPrivacy }) => repairPayrollApprovalNotificationPrivacy())
     .then((result) => {

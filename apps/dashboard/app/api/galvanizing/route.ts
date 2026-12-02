@@ -15,6 +15,7 @@ import {
   advanceGalvanizingStage,
   approveGalvanizingJob,
   approveGalvanizingReceiptQc,
+  approveGalvanizingWorkOrder,
   closeGalvanizingNcr,
   createGalvanizingBatch,
   createGalvanizingDispatch,
@@ -30,9 +31,12 @@ import {
   updateGalvanizingDispatch,
   deleteGalvanizingMaterial,
   deleteGalvanizingRelease,
+  deleteGalvanizingWorkOrder,
   revokeGalvanizingReleaseSign,
+  revokeGalvanizingWorkOrder,
   saveGalvanizingMaterial,
   saveGalvanizingRelease,
+  saveGalvanizingWorkOrder,
   signGalvanizingRelease,
 } from '@/lib/galvanizing/store';
 
@@ -142,6 +146,22 @@ export async function POST(request: Request) {
     if (action === 'delete-material') {
       if (!canGalvanizingIntake(actor) && !canGalvanizingRelease(actor)) return denied();
       return respond(await deleteGalvanizingMaterial(actor, input));
+    }
+    if (action === 'save-work-order') {
+      if (!canGalvanizingIntake(actor) && !canGalvanizingRelease(actor)) return denied();
+      return respond(await saveGalvanizingWorkOrder(actor, input));
+    }
+    if (action === 'approve-work-order') {
+      if (!canGalvanizingRelease(actor)) return denied();
+      return respond(await approveGalvanizingWorkOrder(actor, input));
+    }
+    if (action === 'revoke-work-order') {
+      if (!canGalvanizingRelease(actor)) return denied();
+      return respond(await revokeGalvanizingWorkOrder(actor, input));
+    }
+    if (action === 'delete-work-order') {
+      if (!canGalvanizingIntake(actor) && !canGalvanizingRelease(actor)) return denied();
+      return respond(await deleteGalvanizingWorkOrder(actor, input));
     }
     return NextResponse.json({ status: 'error', error: 'Unknown galvanizing action.' }, { status: 400 });
   } catch (error) {

@@ -112,19 +112,19 @@ const submissionRecipients = async (item: Correspondence) => {
 const submissionEmail = (item: Correspondence, recipient: SubmissionRecipient, href: string) => buildDleEmail({
   logoUrl: resolveEmailLogoUrl(),
   recipientName: recipient.name || 'Colleague',
-  subject: [item.type, 'New correspondence submitted', item.referenceNo, item.dueDate ? `Due ${formatEmailDate(item.dueDate)}` : ''].filter(Boolean).join(' — '),
+  subject: [item.type, 'Correspondence approved', item.referenceNo, item.dueDate ? `Due ${formatEmailDate(item.dueDate)}` : ''].filter(Boolean).join(' — '),
   module: 'Corporate Office',
-  headline: 'New correspondence submitted',
-  intro: 'A correspondence has been logged and you are one of the recipients. Please review it and take the action required.',
+  headline: 'Correspondence approved and assigned to you',
+  intro: 'This correspondence has been reviewed and approved. You are one of the people it was assigned to. Please take the action required.',
   tone: 'info',
-  statusBadge: 'Submitted',
+  statusBadge: 'Approved',
   preheader: `${item.referenceNo} has been submitted for your action.`,
   details: [
     { label: 'Reference', value: item.referenceNo },
     { label: 'Type', value: item.type || '—' },
     { label: 'Subject', value: item.subject || item.description || '—' },
     { label: 'From', value: item.senderCompany || '—' },
-    { label: 'Lead department', value: item.department || '—' },
+    { label: 'Departments', value: (item.routes || []).map((route) => route.department).filter(Boolean).join(', ') || item.department || '—' },
     { label: 'Priority', value: item.priority || 'Medium' },
     { label: 'Response due date', value: item.dueDate ? formatEmailDate(item.dueDate) : '—' },
     { label: 'Your role', value: recipient.role },
@@ -138,7 +138,7 @@ export const notifyCorrespondenceSubmitted = async (session: SessionPayload, ite
   const href = `${resolveWorkflowLinkOrigin()}/corporate-office?item=${encodeURIComponent(item.id)}`;
   const deliveries: Array<{ code: string; name: string; role: string; email: string; sent: boolean; reason?: string }> = [];
   for (const recipient of recipients) {
-    const noticeKey = `fd:${item.id}:submitted:${item.dueDate || 'none'}:${recipient.code}`.slice(0, 200);
+    const noticeKey = `fd:${item.id}:approved:${item.dueDate || 'none'}:${recipient.code}`.slice(0, 200);
     const claimed = await claimFrontDeskNotice(noticeKey, item.id);
     if (!claimed) {
       deliveries.push({ code: recipient.code, name: recipient.name, role: recipient.role, email: '', sent: false, reason: 'Already sent.' });
@@ -160,7 +160,7 @@ export const notifyCorrespondenceSubmitted = async (session: SessionPayload, ite
         recipientEmployeeCode: recipient.code,
         kind: 'Workflow',
         module: 'Corporate Office',
-        title: [item.type, 'New correspondence submitted'].filter(Boolean).join(' — '),
+        title: [item.type, 'Correspondence approved'].filter(Boolean).join(' — '),
         body: `${item.referenceNo} — ${recipient.role}.`,
         severity: 'info',
         href: `/corporate-office?item=${encodeURIComponent(item.id)}`,
@@ -182,6 +182,56 @@ export const notifyCorrespondenceSubmitted = async (session: SessionPayload, ite
     }
   }
   return deliveries;
+};
+
+export const notifyCorrespondenceReview = async (session: SessionPayload, item: Correspondence, submittedBy: string) => {
+  const href = `${resolveWorkflowLinkOrigin()}/corporate-office?item=${encodeURIComponent(item.id)}`;
+  const reviewer = await readEmployeeFromDbByCode('P0060').catch(() => null);
+  const mailbox = await resolveEmployeeMailbox(reviewer);
+  const noticeKey = `fd:${item.id}:review:P0060`.slice(0, 200);
+  const claimed = await claimFrontDeskNotice(noticeKey, item.id);
+  if (!claimed) return { sent: false, reason: 'Already sent.', to: mailbox };
+  const email = buildDleEmail({
+    logoUrl: resolveEmailLogoUrl(),
+    recipientName: reviewer?.fullName || 'Colleague',
+    subject: [item.type, 'Correspondence submitted for review', item.referenceNo, item.dueDate ? `Due ${formatEmailDate(item.dueDate)}` : ''].filter(Boolean).join(' — '),
+    module: 'Corporate Office',
+    headline: 'Correspondence awaiting your review',
+    intro: `${submittedBy} submitted a correspondence. Assign the addressees and departments, then approve it so the selected people are notified.`,
+    tone: 'warning',
+    statusBadge: 'Pending review',
+    preheader: `${item.referenceNo} is waiting for your review.`,
+    details: [
+      { label: 'Reference', value: item.referenceNo },
+      { label: 'Type', value: item.type || '—' },
+      { label: 'Subject', value: item.subject || item.description || '—' },
+      { label: 'From', value: item.senderCompany || '—' },
+      { label: 'Submitted by', value: submittedBy },
+      { label: 'Priority', value: item.priority || 'Medium' },
+      { label: 'Response due date', value: item.dueDate ? formatEmailDate(item.dueDate) : '—' },
+      { label: 'Your role', value: 'Review, assign addressees and departments, then approve' },
+    ],
+    actions: [{ href, label: 'Review correspondence', tone: 'primary' }],
+    footerNote: 'This notice is sent to the Corporate Office reviewer. Addressees and departments are notified after approval.',
+  });
+  const sent = mailbox
+    ? await sendTransactionalEmail({ to: mailbox, subject: email.subject, text: email.text, html: email.html })
+    : { sent: false, reason: 'No mailbox for P0060.' };
+  if (!sent.sent) {
+    await releaseFrontDeskNotice(noticeKey);
+    return { sent: false, reason: sent.reason, to: mailbox };
+  }
+  await createEnterpriseNotification(session, {
+    recipientEmployeeCode: 'P0060',
+    kind: 'Workflow',
+    module: 'Corporate Office',
+    title: [item.type, 'Correspondence submitted for review'].filter(Boolean).join(' — '),
+    body: `${item.referenceNo} — submitted by ${submittedBy}.`,
+    severity: 'warning',
+    href: `/corporate-office?item=${encodeURIComponent(item.id)}`,
+    metadata: { dedupeKey: noticeKey, correspondenceId: item.id },
+  }).catch(() => undefined);
+  return { sent: true, to: mailbox, name: reviewer?.fullName || 'P0060' };
 };
 
 export const notifyCorrespondenceRoutes = async (session: SessionPayload, item: Correspondence) => {

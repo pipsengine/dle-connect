@@ -35,24 +35,7 @@ export type FinanceApprovalCentreSnapshot = {
   queueRows: Array<Record<string, string>>;
 };
 
-export type FinanceCommandCentreSnapshot = {
-  generatedAt: string;
-  source: string;
-  lastRefreshAt: string | null;
-  integrationStatus: string;
-  filters: {
-    company: string;
-    businessUnit: string;
-    period: string;
-    currency: string;
-    basis: 'Actual' | 'Budget' | 'Forecast';
-  };
-  kpis: Array<{ id: string; label: string; value: number; unit: 'currency' | 'count'; deltaPct?: number }>;
-  pendingApprovals: number;
-  overdueApprovals: number;
-  exceptions: number;
-  badges: FinanceBadgeSnapshot;
-};
+export type { FinanceCommandCentreSnapshot } from '@/lib/finance-intelligence/command-centre';
 
 const nowIso = () => new Date().toISOString();
 
@@ -147,57 +130,6 @@ export const buildFinanceBadges = async (input?: {
   };
 };
 
-export const buildFinanceCommandCentre = async (): Promise<FinanceCommandCentreSnapshot> => {
-  const pool = await ensureFinanceDb().catch(() => null);
-  const badges = await buildFinanceBadges();
-  let lastRefreshAt: string | null = null;
-  let integrationStatus = 'Awaiting Sage X3 connection';
-
-  if (pool) {
-    try {
-      const result = await pool.request().query(`
-SELECT TOP 1 [Status], [LastRefreshAt]
-FROM [finance].[IntegrationStatus]
-ORDER BY [UpdatedAt] DESC
-`);
-      const row = result.recordset?.[0];
-      if (row) {
-        integrationStatus = String(row.Status || integrationStatus);
-        lastRefreshAt = row.LastRefreshAt ? new Date(row.LastRefreshAt).toISOString() : null;
-      }
-    } catch {
-      // schema may be empty on first boot
-    }
-  }
-
-  return {
-    generatedAt: nowIso(),
-    source: pool ? 'DLE Enterprise · finance schema' : 'Local finance workspace (DB offline)',
-    lastRefreshAt,
-    integrationStatus,
-    filters: {
-      company: 'Dorman Long Engineering',
-      businessUnit: 'All',
-      period: new Date().toLocaleString('en-GB', { month: 'long', year: 'numeric' }),
-      currency: 'NGN',
-      basis: 'Actual',
-    },
-    kpis: [
-      { id: 'revenue', label: 'Revenue', value: 0, unit: 'currency' },
-      { id: 'opex', label: 'Operating Expenses', value: 0, unit: 'currency' },
-      { id: 'ebitda', label: 'EBITDA', value: 0, unit: 'currency' },
-      { id: 'net-profit', label: 'Net Profit', value: 0, unit: 'currency' },
-      { id: 'cash', label: 'Cash and Bank Balance', value: 0, unit: 'currency' },
-      { id: 'ar', label: 'Accounts Receivable', value: 0, unit: 'currency' },
-      { id: 'ap', label: 'Accounts Payable', value: 0, unit: 'currency' },
-      { id: 'pending-payments', label: 'Pending Payments', value: badges.paymentApprovals, unit: 'count' },
-    ],
-    pendingApprovals: badges.paymentApprovals,
-    overdueApprovals: badges.overdueApprovals,
-    exceptions: badges.exceptions,
-    badges,
-  };
-};
 
 export type FinanceApprovalRequestRow = {
   RequestId?: string;
@@ -242,7 +174,7 @@ export const listFinanceApprovalRequests = async (input?: { status?: string; min
     }
     // Live payment workflow table (legacy finance.ApprovalRequests is unused).
     const result = await request.query(`
-SELECT TOP 500
+SELECT
   [RequestId],
   [RequestNumber],
   [PaymentType],

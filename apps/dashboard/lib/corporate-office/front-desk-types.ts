@@ -28,8 +28,8 @@ export const SENDER_CATEGORIES = [
   'Others',
 ] as const;
 
-export const WORKFLOW_STATUSES = ['New', 'Assigned', 'In Progress', 'Closed', 'Archived'] as const;
-export const DISPLAY_STATUSES = ['New', 'Assigned', 'In Progress', 'Overdue', 'Closed'] as const;
+export const WORKFLOW_STATUSES = ['New', 'Pending Review', 'Assigned', 'In Progress', 'Closed', 'Archived'] as const;
+export const DISPLAY_STATUSES = ['New', 'Pending Review', 'Assigned', 'In Progress', 'Overdue', 'Closed'] as const;
 export const DIRECTIONS = ['Incoming', 'Outgoing'] as const;
 export const PRIORITIES = ['High', 'Medium', 'Low'] as const;
 export const ROUTE_STATUSES = ['Pending', 'Acknowledged', 'In Progress', 'Completed', 'Waived'] as const;

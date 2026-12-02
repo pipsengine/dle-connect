@@ -452,7 +452,7 @@ export default function Entry({ setPage }) {
             focusHours(next[0], next[1], next[2]);
           };
           const punch = (liveAttendance.byCode || {})[attendanceKey(line.employeeCode)] || null;
-          return <React.Fragment key={line.employeeCode}><tr><td><b>{line.employeeName}</b><small className="block">{line.employeeCode}{line.exceptional ? ' · exception' : ''}</small>{shift === 'Day' && !onApprovedLeave(line) && <label className="alsoNight"><input type="checkbox" checked={Boolean(line.nightWork)} onChange={() => toggleNightWork(line.employeeCode)} /> Also night</label>}</td><td><Badge tone={line.attendanceStatus ? 'green' : line.operationalStatus === 'Approved Leave' ? 'blue' : 'amber'}>{line.attendanceStatus || line.operationalStatus || 'Missing Evidence'}</Badge></td><PunchFacts row={punch} />{columns.map((column, columnIndex) => {
+          return <React.Fragment key={line.employeeCode}><tr><td><b>{line.employeeName}</b><small className="block">{line.employeeCode}{line.exceptional ? ' · exception' : ''}</small>{shift === 'Day' && !onApprovedLeave(line) && <label className="alsoNight"><input type="checkbox" checked={Boolean(line.nightWork)} onChange={() => toggleNightWork(line.employeeCode)} /> Also night</label>}</td><td><Badge tone={line.attendanceStatus ? 'green' : line.operationalStatus === 'Approved Leave' ? 'blue' : 'amber'}>{line.attendanceStatus || line.operationalStatus || 'Missing Evidence'}</Badge></td><PunchFacts row={punch} offshore={line.operationalStatus === 'Mobilized Offshore'} />{columns.map((column, columnIndex) => {
             const allocation = line.allocations.find((item) => item.projectCode === column.code);
             const capped = cappedAllocations.find((item) => item.projectCode === column.code);
             const regularValue = Number(capped?.regularHours || 0);
@@ -505,19 +505,19 @@ export default function Entry({ setPage }) {
   </>;
 }
 
-function PunchFacts({ row }) {
+function PunchFacts({ row, offshore = false }) {
   if (!row) {
     return <>
       <td className="punchFact"><b>-- to --</b><small className="block">No punch</small></td>
       <td className="punchFact">--</td>
-      <td className="punchFact punchStatus"><Badge tone="amber">No punch</Badge><Badge tone="red">Absent</Badge></td>
+      <td className="punchFact punchStatus">{offshore ? <><Badge tone="blue">Offshore</Badge><Badge tone="green">Present</Badge></> : <><Badge tone="amber">No punch</Badge><Badge tone="red">Absent</Badge></>}</td>
       <td className="punchFact"><b>0h 00m</b><small className="block">No punch</small></td>
     </>;
   }
   return <>
     <td className="punchFact"><b>{row.clockInTime || '--'} <span>to</span> {row.clockOutTime || '--'}</b><small className="block">Last action: {row.lastActionAt || 'No punch'}</small></td>
     <td className="punchFact"><b>{row.scheduledStart} to {row.scheduledEnd}</b><small className="block">{row.shift}</small></td>
-    <td className="punchFact punchStatus"><Badge tone={punchTone(row.clockingMode)}>{row.clockingMode}</Badge><Badge tone={punchTone(row.attendanceStatus)}>{row.attendanceStatus}</Badge></td>
+    <td className="punchFact punchStatus">{offshore ? <><Badge tone="blue">Offshore</Badge><Badge tone="green">Present</Badge></> : <><Badge tone={punchTone(row.clockingMode)}>{row.clockingMode}</Badge><Badge tone={punchTone(row.attendanceStatus)}>{row.attendanceStatus}</Badge></>}</td>
     <td className="punchFact"><b>{formatWorked(row)}</b><small className="block">{row.clockOutTime ? 'Clock-in to clock-out' : 'Awaiting clock-out'}</small></td>
   </>;
 }

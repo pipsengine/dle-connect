@@ -21,7 +21,12 @@ import {
   stageMatchesActor,
   tenderApprovalBucket,
 } from '@/lib/commercial/tender-workflow';
-import { bidNoBidAssessmentComplete } from '@/lib/commercial/bid-no-bid-assessment';
+import {
+  emptyBidNoBidValues,
+  gmBidNoBidAssessmentComplete,
+  prefillBidNoBidValues,
+  validateBidNoBidAssessment,
+} from '@/lib/commercial/bid-no-bid-assessment';
 import type { TenderApproval, TenderOpportunity } from '@/lib/commercial/tender-types';
 import { BidNoBidAssessmentForm } from './BidNoBidAssessmentForm';
 import { formatWhen, tenderGet, tenderPost } from './tender-api';
@@ -67,6 +72,8 @@ export function ApprovalBoard() {
   const [reviewPriority, setReviewPriority] = useState('Medium');
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState<'decision' | 'return' | ''>('');
+  const [assessmentValues, setAssessmentValues] = useState<Record<string, string>>(emptyBidNoBidValues());
+  const [assessmentErrors, setAssessmentErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
     tenderGet<DirectoryEmployee[]>('directory').then(setDirectory).catch(() => setDirectory([]));
@@ -177,8 +184,31 @@ export function ApprovalBoard() {
     setInternal((storedInternal || (external ? internalDeadlineFromExternal(external) : '')).slice(0, 10));
     setReviewPriority(opportunity.priority || 'Medium');
     setConfirming('');
-    setDetailTab(awaitsGmCommercial(opportunity) ? 'assessment' : 'details');
+    const savedAssessment = opportunity.bidNoBidAssessment?.values || {};
+    setAssessmentValues(prefillBidNoBidValues({
+      title: opportunity.title,
+      description: opportunity.description,
+      clientName: opportunity.clientName,
+      submissionDeadline: opportunity.submissionDeadline,
+      closingDate: opportunity.closingDate,
+      commercialKind: opportunity.commercialKind || opportunity.opportunityType,
+      enquiryRef: opportunity.enquiryRef,
+      category: opportunity.category,
+      estimatedValue: opportunity.estimatedValue,
+    }, savedAssessment, (opportunity.closingDate || (opportunity.submissionDeadline ? internalDeadlineFromExternal(opportunity.submissionDeadline) : '')).slice(0, 10)));
+    setAssessmentErrors({});
+    setDetailTab(awaitsProposalReview(opportunity) || awaitsGmCommercial(opportunity) ? 'assessment' : 'details');
   }, [opportunity?.id, opportunity?.updatedAt]);
+
+  const updateAssessmentField = (fieldId: string, value: string) => {
+    setAssessmentValues((current) => ({ ...current, [fieldId]: value }));
+    setAssessmentErrors((current) => {
+      if (!current[fieldId]) return current;
+      const next = { ...current };
+      delete next[fieldId];
+      return next;
+    });
+  };
 
   const run = async (decision: string) => {
     if (!opportunity) return;
@@ -186,15 +216,32 @@ export function ApprovalBoard() {
     record.setError('');
     try {
       if (proposalTurn) {
+        if (decision !== 'Return') {
+          const nextErrors = validateBidNoBidAssessment(assessmentValues, 'submit', 'preparer');
+          setAssessmentErrors(nextErrors);
+          if (Object.keys(nextErrors).length) {
+            setDetailTab('assessment');
+            setConfirming('');
+            throw new Error('Correct the Proposal assessment entries before sending to GM Commercial.');
+          }
+        }
         await tenderPost({
           action: 'proposal-review',
           id: opportunity.id,
           decision: decision === 'Return' ? 'Return' : 'Approve',
           comments,
           priority: reviewPriority,
+          bidNoBidAssessment: { values: assessmentValues },
         });
-        record.setNotice(decision === 'Return' ? 'Returned for correction.' : 'Priority set. Sent to GM Commercial.');
+        record.setNotice(decision === 'Return' ? 'Returned for correction.' : 'Assessment saved. Priority set. Sent to GM Commercial.');
       } else if (gmTurn && decision !== 'Return') {
+        const nextErrors = validateBidNoBidAssessment(assessmentValues, 'submit', 'gm');
+        setAssessmentErrors(nextErrors);
+        if (Object.keys(nextErrors).length) {
+          setDetailTab('assessment');
+          setConfirming('');
+          throw new Error('Complete the GM Commercial assessment fields (9, 11, 12, 15, 16, 17, 18) before deciding BID / NO BID.');
+        }
         await tenderPost({
           action: 'gm-decision',
           id: opportunity.id,
@@ -204,6 +251,7 @@ export function ApprovalBoard() {
           officerName: officers.map((item) => item.fullName).filter(Boolean).join('; '),
           employeeCode: officers[0]?.employeeId || '',
           internalDeadline: internal,
+          bidNoBidAssessment: { values: assessmentValues },
         });
         const kind = commercialKindOf(opportunity);
         const stopped = choice === 'No Bid' || kind === 'EOI';
@@ -380,9 +428,21 @@ export function ApprovalBoard() {
                     <div>
                       <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#2563eb]">Your action required</div>
                       <h3 className="text-[16px] font-black text-slate-950">Proposal Review</h3>
-                      <p className="mt-1 text-[12px] text-slate-600">Set the priority, add review notes, then send to GM Commercial or return for correction.</p>
+                      <p className="mt-1 text-[12px] text-slate-600">Complete the BID / NO BID assessment first, set priority, then send to GM Commercial or return for correction.</p>
                     </div>
                     <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${priorityTone[reviewPriority] || 'bg-slate-100 text-slate-600'}`}>Priority · {reviewPriority}</span>
+                  </div>
+                  <div className="mb-4 rounded-xl border border-blue-100 bg-white/80 p-3">
+                    <div className="mb-2 text-[12px] font-bold text-slate-800">Proposal assessment (complete before GM Commercial)</div>
+                    <p className="mb-3 text-[11px] text-slate-500">Indicators 9, 11, 12, 15, 16, 17 and 18 stay with GM Commercial. Your section is not compulsory, but fill what you can before sending.</p>
+                    <BidNoBidAssessmentForm
+                      values={assessmentValues}
+                      errors={assessmentErrors}
+                      audience="preparer"
+                      showRestricted={false}
+                      lockFromOpportunity
+                      onChange={updateAssessmentField}
+                    />
                   </div>
                   <div className="grid gap-3 md:grid-cols-[200px_minmax(0,1fr)]">
                     <label className="block text-[12px] font-semibold text-slate-600">
@@ -418,14 +478,21 @@ export function ApprovalBoard() {
                   <div className="mb-3">
                     <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-orange-700">Your action required</div>
                     <h3 className="text-[16px] font-black text-slate-950">GM Commercial Approval</h3>
-                    <p className="mt-1 text-[12px] text-slate-600">Review the BID / NO BID assessment below, decide BID or NO BID, assign employee(s), then approve.</p>
-                    {opportunity.bidNoBidAssessment ? (
-                      <button type="button" onClick={() => setDetailTab('assessment')} className="mt-2 text-[12px] font-bold text-[#2563eb]">
-                        {bidNoBidAssessmentComplete(opportunity.bidNoBidAssessment) ? 'Open completed assessment' : 'Open assessment'}
-                      </button>
-                    ) : (
-                      <p className="mt-2 text-[12px] font-semibold text-amber-700">No BID / NO BID assessment was submitted with this opportunity.</p>
-                    )}
+                    <p className="mt-1 text-[12px] text-slate-600">Proposal has completed their assessment. Complete indicators 9, 11, 12, 15, 16, 17 and 18, then decide BID or NO BID, assign employee(s), and approve.</p>
+                    <button type="button" onClick={() => setDetailTab('assessment')} className="mt-2 text-[12px] font-bold text-[#2563eb]">
+                      {gmBidNoBidAssessmentComplete({ values: assessmentValues }) ? 'Open full assessment (GM section complete)' : 'Open full assessment'}
+                    </button>
+                  </div>
+                  <div className="mb-4 rounded-xl border border-orange-100 bg-white/80 p-3">
+                    <div className="mb-2 text-[12px] font-bold text-slate-800">GM assessment fields (required before decision)</div>
+                    <BidNoBidAssessmentForm
+                      values={assessmentValues}
+                      errors={assessmentErrors}
+                      audience="gm"
+                      showRestricted
+                      lockFromOpportunity={false}
+                      onChange={updateAssessmentField}
+                    />
                   </div>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <DecisionCard
@@ -485,7 +552,7 @@ export function ApprovalBoard() {
                   <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-orange-100 pt-3">
                     <button
                       type="button"
-                      disabled={busy || !choice || !officers.length || (choice === 'No Bid' && !comments.trim())}
+                      disabled={busy || !choice || !officers.length || (choice === 'No Bid' && !comments.trim()) || !gmBidNoBidAssessmentComplete({ values: assessmentValues })}
                       onClick={() => setConfirming('decision')}
                       className="h-10 rounded-xl bg-[#2563eb] px-4 text-[13px] font-bold text-white disabled:opacity-40"
                     >
@@ -611,7 +678,19 @@ export function ApprovalBoard() {
                 </article>
               ) : null}
 
-              {detailTab === 'assessment' ? <Assessment opportunity={opportunity} approvals={approvals} decided={decided} showRestricted={gm || md} /> : null}
+              {detailTab === 'assessment' ? (
+                <Assessment
+                  opportunity={opportunity}
+                  approvals={approvals}
+                  decided={decided}
+                  showRestricted={gm || md}
+                  proposalTurn={proposalTurn}
+                  gmTurn={gmTurn}
+                  values={assessmentValues}
+                  errors={assessmentErrors}
+                  onChange={updateAssessmentField}
+                />
+              ) : null}
               {detailTab === 'comments' ? (
                 <article className="rounded-2xl border border-slate-200 bg-white p-4">
                   {approvals.filter((item) => item.comments).length === 0 ? <p className="text-sm text-slate-500">No comments yet.</p> : approvals.filter((item) => item.comments).map((item) => (
@@ -683,29 +762,56 @@ function Assessment({
   approvals,
   decided,
   showRestricted,
+  proposalTurn,
+  gmTurn,
+  values,
+  errors,
+  onChange,
 }: {
   opportunity: TenderOpportunity;
   approvals: TenderApproval[];
   decided: string;
   showRestricted: boolean;
+  proposalTurn: boolean;
+  gmTurn: boolean;
+  values: Record<string, string>;
+  errors: Record<string, string>;
+  onChange: (fieldId: string, value: string) => void;
 }) {
   const decision = approvals.find((item) => (item.stage === 'GM Commercial Approval' || item.stage === 'MD Final Approval' || item.stage === 'MD Bid / No Bid') && ['BID', 'NO BID'].includes(item.decision.toUpperCase()));
   const assessment = opportunity.bidNoBidAssessment;
+  const editableAudience = proposalTurn ? 'preparer' as const : gmTurn ? 'gm' as const : undefined;
   return (
     <div className="space-y-3">
       <article className="rounded-2xl border border-slate-200 bg-white p-4 text-[13px] text-slate-700">
         <p className="font-semibold text-slate-900">Official decision</p>
-        <p className="mt-1">{decided ? `The recorded decision is ${decided}.` : 'No bid decision has been confirmed yet. GM Commercial reviews the scorecard below, then decides BID or NO BID in the action panel.'}</p>
+        <p className="mt-1">{decided
+          ? `The recorded decision is ${decided}.`
+          : proposalTurn
+            ? 'Proposal completes the assessment first, then sends to GM Commercial.'
+            : 'No bid decision yet. After Proposal assessment, GM Commercial completes indicators 9, 11, 12, 15, 16, 17 and 18, then decides BID or NO BID.'}</p>
         {decision ? <p className="mt-2">{decision.actor} · {formatWhen(decision.createdAt)}{decision.comments ? ` · ${decision.comments}` : ''}</p> : null}
         {assessment?.completedAt ? (
-          <p className="mt-2 text-[12px] text-slate-500">Assessment submitted {formatWhen(assessment.completedAt)}{assessment.completedBy ? ` by ${assessment.completedBy}` : ''}.</p>
+          <p className="mt-2 text-[12px] text-slate-500">Proposal assessment saved {formatWhen(assessment.completedAt)}{assessment.completedBy ? ` by ${assessment.completedBy}` : ''}.</p>
+        ) : null}
+        {assessment?.gmCompletedAt ? (
+          <p className="mt-1 text-[12px] text-slate-500">GM assessment completed {formatWhen(assessment.gmCompletedAt)}{assessment.gmCompletedBy ? ` by ${assessment.gmCompletedBy}` : ''}.</p>
         ) : null}
       </article>
-      {assessment?.values ? (
-        <BidNoBidAssessmentForm values={assessment.values} readOnly showRestricted={showRestricted} lockFromOpportunity={false} />
+      {Object.keys(values).length ? (
+        <BidNoBidAssessmentForm
+          values={values}
+          errors={errors}
+          audience="all"
+          editableAudience={editableAudience}
+          readOnly={!editableAudience}
+          showRestricted={showRestricted}
+          lockFromOpportunity={proposalTurn}
+          onChange={onChange}
+        />
       ) : (
         <article className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-[13px] text-amber-900">
-          No BID / NO BID assessment was saved with this opportunity.
+          No BID / NO BID assessment values yet. Proposal will complete their section on Approvals.
         </article>
       )}
     </div>

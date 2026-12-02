@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ScrollTable } from '@/components/ui/responsive';
 import {
   AlertTriangle,
@@ -38,6 +38,10 @@ import type {
   FinanceApprovalCentreSnapshot,
   FinanceCommandCentreSnapshot,
 } from '@/lib/finance-intelligence/store';
+import type { ExecutiveOverviewSnapshot } from '@/lib/finance-intelligence/executive-overview';
+import ExecutiveOverviewClient from './ExecutiveOverviewClient';
+import ReportingDashboardClient from './ReportingDashboardClient';
+import type { ReportingDashboardSnapshot } from '@/lib/finance-intelligence/reporting-dashboard';
 import type { PaymentRequestsWorkspace, CashAdvanceControlsWorkspace, TreasuryWorkspace, FinancePostingWorkspace, EmployeePaymentDashboard } from '@/lib/finance-intelligence/payment-requests-service';
 import type { ApprovalMatrixWorkspace } from '@/lib/finance-intelligence/approval-matrix-service';
 import type { ApprovalDelegationWorkspace } from '@/lib/finance-intelligence/approval-delegation-types';
@@ -56,6 +60,9 @@ import EmployeePaymentsDashboardClient from './EmployeePaymentsDashboardClient';
 type Props = {
   page: FinancePageMeta;
   commandCentre?: FinanceCommandCentreSnapshot | null;
+  executiveOverview?: ExecutiveOverviewSnapshot | null;
+  reportingDashboard?: ReportingDashboardSnapshot | null;
+  reportingTab?: string;
   approvalCentre?: FinanceApprovalCentreSnapshot | null;
   employeePaymentDashboard?: EmployeePaymentDashboard | null;
   employeeName?: string;
@@ -174,48 +181,6 @@ function FilterBar({ period, currency, basis }: { period: string; currency: stri
 
 function CommandCentreView({ snapshot }: { snapshot: FinanceCommandCentreSnapshot | null }) {
   return <CfoDashboardClient snapshot={snapshot} />;
-}
-
-function CategoryCards({
-  title,
-  description,
-  cards,
-}: {
-  title: string;
-  description: string;
-  cards: Array<{ title: string; href: string; items: string[]; status?: string }>;
-}) {
-  return (
-    <div className="space-y-4">
-      <header className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
-        <h1 className="text-2xl font-semibold text-slate-900">{title}</h1>
-        <p className="mt-1 text-sm text-slate-500">{description}</p>
-      </header>
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        {cards.map((card) => (
-          <Link
-            key={card.href}
-            href={card.href}
-            className="group rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm transition hover:border-[#008FD5]/40 hover:shadow-md"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <h2 className="text-sm font-semibold text-slate-900 group-hover:text-[#008FD5]">{card.title}</h2>
-              <ArrowRight className="h-4 w-4 text-slate-300 group-hover:text-[#008FD5]" />
-            </div>
-            <p className="mt-2 text-xs text-slate-500">{card.items.length} available reports</p>
-            <p className="mt-1 text-[11px] text-slate-400">Last generated: — · Status: {card.status || 'Ready'} · Pending sign-off: 0</p>
-            <ul className="mt-3 space-y-1">
-              {card.items.slice(0, 5).map((item) => (
-                <li key={item} className="truncate text-xs text-slate-600">• {item}</li>
-              ))}
-              {card.items.length > 5 ? <li className="text-xs text-slate-400">+ {card.items.length - 5} more</li> : null}
-            </ul>
-            <span className="mt-3 inline-flex text-xs font-semibold text-[#008FD5]">Open section</span>
-          </Link>
-        ))}
-      </div>
-    </div>
-  );
 }
 
 function AnalysisHub() {
@@ -834,6 +799,9 @@ function GenericWorkspace({ page }: { page: FinancePageMeta }) {
 export default function FinanceWorkspaceClient({
   page,
   commandCentre,
+  executiveOverview,
+  reportingDashboard,
+  reportingTab = 'Overview',
   approvalCentre,
   employeePaymentDashboard,
   employeeName,
@@ -850,43 +818,18 @@ export default function FinanceWorkspaceClient({
   financePostingWorkspace,
   childLinks,
 }: Props) {
-  const reportingCards = useMemo(
-    () => [
-      {
-        title: 'Financial Statements',
-        href: '/finance/reporting/statements',
-        items: ['Statement of Financial Position', 'Profit or Loss', 'Cash Flows', 'Changes in Equity', 'Trial Balance', 'General Ledger'],
-      },
-      {
-        title: 'Management Reporting',
-        href: '/finance/reporting/management',
-        items: ['Revenue', 'Expenses', 'EBITDA', 'Working Capital', 'Departmental Performance', 'Project Profitability'],
-      },
-      {
-        title: 'Exposure Reporting',
-        href: '/finance/reporting/exposure',
-        items: ['Receivables', 'Payables', 'Customer Concentration', 'Supplier Concentration', 'Foreign Exchange', 'Tax Exposure'],
-      },
-      {
-        title: 'Reporting Packs',
-        href: '/finance/reporting/packs',
-        items: ['Monthly Management Accounts', 'Executive Pack', 'Board Pack', 'Project Pack'],
-      },
-    ],
-    [],
-  );
-
+  const reportingSection = ['/finance/reporting/statements', '/finance/reporting/management', '/finance/reporting/exposure', '/finance/reporting/packs'].includes(page.href);
+  const width = page.kind === 'command-centre'
+    ? 'max-w-[1600px]'
+    : page.href === '/finance/overview/executive' || page.kind === 'reporting-hub' || reportingSection
+      ? 'max-w-none'
+      : 'max-w-[1400px]';
   return (
-    <div className={`mx-auto ${page.kind === 'command-centre' ? 'max-w-[1600px]' : 'max-w-[1400px]'}`}>
-      {page.kind === 'command-centre' ? null : <FinanceBreadcrumbs items={page.breadcrumbs} />}
+    <div className={`mx-auto ${width}`}>
+      {page.kind === 'command-centre' || page.href === '/finance/overview/executive' || page.kind === 'reporting-hub' || reportingSection ? null : <FinanceBreadcrumbs items={page.breadcrumbs} />}
       {page.kind === 'command-centre' ? <CommandCentreView snapshot={commandCentre || null} /> : null}
-      {page.kind === 'reporting-hub' ? (
-        <CategoryCards
-          title="Reporting Dashboard"
-          description="Open a reporting category to access statements, management packs, exposure analysis and assembled packs."
-          cards={reportingCards}
-        />
-      ) : null}
+      {page.href === '/finance/overview/executive' ? <ExecutiveOverviewClient initial={executiveOverview || null} /> : null}
+      {page.kind === 'reporting-hub' || reportingSection ? <ReportingDashboardClient initial={reportingDashboard || null} initialTab={reportingTab} /> : null}
       {page.kind === 'analysis-hub' ? <AnalysisHub /> : null}
       {page.kind === 'analysis-workspace' ? <AnalysisWorkspace page={page} /> : null}
       {page.kind === 'ai-copilot' ? <AiCopilotView page={page} /> : null}
@@ -914,8 +857,8 @@ export default function FinanceWorkspaceClient({
       {page.kind === 'approval-limits' && approvalMatrix ? <ApprovalLimitsClient initialWorkspace={approvalMatrix} /> : null}
       {page.kind === 'delegation-rules' && approvalDelegations ? <DelegationRulesClient initialWorkspace={approvalDelegations} /> : null}
       {page.kind === 'approval-detail' ? <PaymentApprovalDetailClient returnTo={paymentReturnTo} /> : null}
-      {page.kind === 'section-dashboard' ? <SectionDashboard page={page} childLinks={childLinks} /> : null}
-      {!['command-centre', 'reporting-hub', 'analysis-hub', 'analysis-workspace', 'ai-copilot', 'approvals-dashboard', 'payment-requests', 'cash-advance-controls', 'treasury-ops', 'finance-posting', 'approval-matrix', 'approval-limits', 'delegation-rules', 'approval-queue', 'approval-detail', 'section-dashboard'].includes(page.kind)
+      {page.kind === 'section-dashboard' && !reportingSection ? <SectionDashboard page={page} childLinks={childLinks} /> : null}
+      {page.href !== '/finance/overview/executive' && !['command-centre', 'reporting-hub', 'analysis-hub', 'analysis-workspace', 'ai-copilot', 'approvals-dashboard', 'payment-requests', 'cash-advance-controls', 'treasury-ops', 'finance-posting', 'approval-matrix', 'approval-limits', 'delegation-rules', 'approval-queue', 'approval-detail', 'section-dashboard'].includes(page.kind)
         ? <GenericWorkspace page={page} />
         : null}
     </div>

@@ -327,6 +327,7 @@ CREATE TABLE [galvanizing].[MaterialRegister] (
   [Product] NVARCHAR(MAX) NOT NULL CONSTRAINT [DF_GalvMat_Product] DEFAULT N'',
   [DriverName] NVARCHAR(120) NOT NULL CONSTRAINT [DF_GalvMat_Driver] DEFAULT N'',
   [ClientSignatoryName] NVARCHAR(120) NOT NULL CONSTRAINT [DF_GalvMat_Signatory] DEFAULT N'',
+  [VerifierName] NVARCHAR(120) NOT NULL CONSTRAINT [DF_GalvMat_Verifier] DEFAULT N'',
   [CreatedAt] DATETIME2 NOT NULL CONSTRAINT [DF_GalvMat_Created] DEFAULT SYSUTCDATETIME(),
   [UpdatedAt] DATETIME2 NOT NULL CONSTRAINT [DF_GalvMat_Updated] DEFAULT SYSUTCDATETIME()
 );
@@ -339,4 +340,49 @@ AND OBJECT_ID(N'[galvanizing].[MaterialRegister]', N'U') IS NOT NULL
 AND COL_LENGTH(N'galvanizing.JobReleases', N'MaterialRegisterId') IS NOT NULL
 AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_GalvRel_Material')
   EXEC(N'ALTER TABLE [galvanizing].[JobReleases] ADD CONSTRAINT [FK_GalvRel_Material] FOREIGN KEY ([MaterialRegisterId]) REFERENCES [galvanizing].[MaterialRegister]([Id]);');
+
+IF COL_LENGTH(N'galvanizing.MaterialRegister', N'VerifierName') IS NULL
+  ALTER TABLE [galvanizing].[MaterialRegister] ADD [VerifierName] NVARCHAR(120) NOT NULL CONSTRAINT [DF_GalvMat_Verifier_Alt] DEFAULT N'';
+
+IF OBJECT_ID(N'[galvanizing].[WorkOrders]', N'U') IS NULL
+CREATE TABLE [galvanizing].[WorkOrders] (
+  [Id] INT IDENTITY(1,1) NOT NULL CONSTRAINT [PK_GalvWorkOrder] PRIMARY KEY,
+  [WorkOrderDate] NVARCHAR(20) NOT NULL,
+  [PreparedBy] NVARCHAR(120) NOT NULL CONSTRAINT [DF_GalvWO_Prepared] DEFAULT N'',
+  [PreparedByDesignation] NVARCHAR(120) NOT NULL CONSTRAINT [DF_GalvWO_PreparedRole] DEFAULT N'',
+  [PreparedByDate] NVARCHAR(20) NOT NULL CONSTRAINT [DF_GalvWO_PreparedDate] DEFAULT N'',
+  [ApprovedBy] NVARCHAR(120) NOT NULL CONSTRAINT [DF_GalvWO_Approved] DEFAULT N'',
+  [ApprovedByDesignation] NVARCHAR(120) NOT NULL CONSTRAINT [DF_GalvWO_ApprovedRole] DEFAULT N'',
+  [ApprovedByDate] NVARCHAR(20) NOT NULL CONSTRAINT [DF_GalvWO_ApprovedDate] DEFAULT N'',
+  [CreatedAt] DATETIME2 NOT NULL CONSTRAINT [DF_GalvWO_Created] DEFAULT SYSUTCDATETIME(),
+  [UpdatedAt] DATETIME2 NOT NULL CONSTRAINT [DF_GalvWO_Updated] DEFAULT SYSUTCDATETIME()
+);
+
+IF OBJECT_ID(N'[galvanizing].[WorkOrderLines]', N'U') IS NULL
+CREATE TABLE [galvanizing].[WorkOrderLines] (
+  [Id] INT IDENTITY(1,1) NOT NULL CONSTRAINT [PK_GalvWorkOrderLine] PRIMARY KEY,
+  [WorkOrderId] INT NOT NULL,
+  [LineNo] INT NOT NULL,
+  [MaterialRegisterId] INT NULL,
+  [PoNumber] NVARCHAR(80) NOT NULL CONSTRAINT [DF_GalvWOL_Po] DEFAULT N'',
+  [JobNumber] NVARCHAR(80) NOT NULL,
+  [ClientName] NVARCHAR(200) NOT NULL,
+  [JobDescription] NVARCHAR(MAX) NOT NULL,
+  [Quantity] NVARCHAR(80) NOT NULL,
+  [AmountNaira] NVARCHAR(40) NOT NULL CONSTRAINT [DF_GalvWOL_Naira] DEFAULT N'',
+  [AmountUsd] NVARCHAR(40) NOT NULL CONSTRAINT [DF_GalvWOL_Usd] DEFAULT N'',
+  [StartDate] NVARCHAR(20) NOT NULL CONSTRAINT [DF_GalvWOL_Start] DEFAULT N'',
+  [FinishDate] NVARCHAR(20) NOT NULL CONSTRAINT [DF_GalvWOL_Finish] DEFAULT N'',
+  [Remark] NVARCHAR(500) NOT NULL CONSTRAINT [DF_GalvWOL_Remark] DEFAULT N''
+);
+
+IF OBJECT_ID(N'[galvanizing].[WorkOrders]', N'U') IS NOT NULL
+AND OBJECT_ID(N'[galvanizing].[WorkOrderLines]', N'U') IS NOT NULL
+AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_GalvWOL_Order')
+  EXEC(N'ALTER TABLE [galvanizing].[WorkOrderLines] ADD CONSTRAINT [FK_GalvWOL_Order] FOREIGN KEY ([WorkOrderId]) REFERENCES [galvanizing].[WorkOrders]([Id]);');
+
+IF OBJECT_ID(N'[galvanizing].[WorkOrderLines]', N'U') IS NOT NULL
+AND OBJECT_ID(N'[galvanizing].[MaterialRegister]', N'U') IS NOT NULL
+AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_GalvWOL_Material')
+  EXEC(N'ALTER TABLE [galvanizing].[WorkOrderLines] ADD CONSTRAINT [FK_GalvWOL_Material] FOREIGN KEY ([MaterialRegisterId]) REFERENCES [galvanizing].[MaterialRegister]([Id]);');
 `;

@@ -94,7 +94,12 @@ export default function PaymentRequestDetailPanel({
       <div className="flex items-start justify-between gap-3">
         <div>
           <h3 className="text-base font-semibold text-slate-900">{request.title || request.requestNumber}</h3>
-          <p className="mt-1 text-sm text-slate-500">{request.purpose || request.description || 'No purpose captured.'}</p>
+          <p className="mt-1 text-sm text-slate-500">
+            {(request.description && request.description !== request.title
+              ? request.description
+              : request.purpose)
+              || 'No request detail captured.'}
+          </p>
         </div>
         <button
           type="button"

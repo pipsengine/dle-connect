@@ -1292,7 +1292,7 @@ export default function PayrollApprovalWorkspace({
                                 {item.sectionLabel} · {recordCurrency(record)}
                               </div>
                             </td>
-                            <td><DualMoney amount={record.grossPay} companion={record.companionNgnPay?.grossPay} allowed={canViewMoney} currency={recordCurrency(record)} fxRate={cbnRate} fxSource={cbnSource} shareLabel={record.companionNgnPay?.shareLabel} equivalentNgn={record.lockedNgnGross} equivalentLabel={record.lockedNgnGross ? 'December 2025' : ''} /></td>
+                            <td><DualMoney amount={record.grossPay} companion={record.companionNgnPay?.grossPay} allowed={canViewMoney} currency={recordCurrency(record)} fxRate={cbnRate} fxSource={cbnSource} shareLabel={record.companionNgnPay?.shareLabel} equivalentNgn={record.lockedNgnGross} equivalentLabel={record.lockedNgnGross ? 'CBN highest' : ''} /></td>
                             <td><DualMoney amount={record.totalDeductions} companion={record.companionNgnPay?.totalDeductions} allowed={canViewMoney} currency={recordCurrency(record)} fxRate={cbnRate} fxSource={cbnSource} /></td>
                             <td><DualMoney amount={record.netPay} companion={record.companionNgnPay?.netPay} allowed={canViewMoney} currency={recordCurrency(record)} fxRate={cbnRate} fxSource={cbnSource} /></td>
                             <td><DualMoney amount={record.employerCost} companion={record.companionNgnPay?.employerCost} allowed={canViewMoney} currency={recordCurrency(record)} fxRate={cbnRate} fxSource={cbnSource} /></td>
@@ -1319,7 +1319,7 @@ export default function PayrollApprovalWorkspace({
                           {record.payrollGroup || '—'} · {recordCurrency(record)}
                         </div>
                       </td>
-                      <td><DualMoney amount={record.grossPay} companion={record.companionNgnPay?.grossPay} allowed={canViewMoney} currency={recordCurrency(record)} fxRate={cbnRate} fxSource={cbnSource} shareLabel={record.companionNgnPay?.shareLabel} equivalentNgn={record.lockedNgnGross} equivalentLabel={record.lockedNgnGross ? 'December 2025' : ''} /></td>
+                      <td><DualMoney amount={record.grossPay} companion={record.companionNgnPay?.grossPay} allowed={canViewMoney} currency={recordCurrency(record)} fxRate={cbnRate} fxSource={cbnSource} shareLabel={record.companionNgnPay?.shareLabel} equivalentNgn={record.lockedNgnGross} equivalentLabel={record.lockedNgnGross ? 'CBN highest' : ''} /></td>
                       <td><DualMoney amount={record.totalDeductions} companion={record.companionNgnPay?.totalDeductions} allowed={canViewMoney} currency={recordCurrency(record)} fxRate={cbnRate} fxSource={cbnSource} /></td>
                       <td><DualMoney amount={record.netPay} companion={record.companionNgnPay?.netPay} allowed={canViewMoney} currency={recordCurrency(record)} fxRate={cbnRate} fxSource={cbnSource} /></td>
                       <td><DualMoney amount={record.employerCost} companion={record.companionNgnPay?.employerCost} allowed={canViewMoney} currency={recordCurrency(record)} fxRate={cbnRate} fxSource={cbnSource} /></td>

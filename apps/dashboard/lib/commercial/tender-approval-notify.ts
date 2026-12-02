@@ -15,6 +15,7 @@ import {
 import type { TenderOpportunity } from '@/lib/commercial/tender-types';
 
 const NAMED_COPY_EMAIL = 'tap@dormanlongeng.com';
+const CHAIRMAN_DISPLAY_NAME = 'Timi Austen-Peters';
 const COMMERCIAL_TEAM_ROLES = [
   'Proposal',
   'Sales',
@@ -33,6 +34,22 @@ type NotifyPerson = { code: string; name: string; email: string };
 const firstName = (fullName: string) => {
   const cleaned = String(fullName || '').replace(/^(mr|mrs|miss|ms|dr)\.?\s+/i, '').trim();
   return cleaned.split(/\s+/)[0] || 'Colleague';
+};
+
+/** Chairman (TAP) must always be addressed formally as Sir — never by first name. Solely this mailbox / named chairman copy. */
+export const isChairmanCommercialRecipient = (person: { name?: string; email?: string; code?: string } | null | undefined) => {
+  const email = String(person?.email || '').trim().toLowerCase();
+  if (email === NAMED_COPY_EMAIL) return true;
+  const name = String(person?.name || '').trim().toLowerCase();
+  // Do not treat other Austen-Peters outcome recipients (e.g. Miss Oluwatamilayo) as the Chairman.
+  if (/^(miss|mrs|ms)\b/.test(name) || /oluwatamilayo/.test(name)) return false;
+  if (name === 'timi austen-peters' || (/\btimi\b/.test(name) && /austen-?peters/.test(name))) return true;
+  return false;
+};
+
+export const commercialEmailSalutationName = (person: { name?: string; email?: string; code?: string }) => {
+  if (isChairmanCommercialRecipient(person)) return 'Sir';
+  return firstName(person.name || '') || 'Colleague';
 };
 
 const opportunityDetails = (opportunity: TenderOpportunity) => [
@@ -77,7 +94,7 @@ const deliverCommercialNotice = async (input: {
     if (!input.match(employee)) continue;
     add(employee.employeeCode || employee.employeeId, employee.fullName, mailboxOf(employee.email, employee.officialEmail));
   }
-  if (input.includeChairman) add('', 'Timi Austen-Peters', NAMED_COPY_EMAIL);
+  if (input.includeChairman) add('', CHAIRMAN_DISPLAY_NAME, NAMED_COPY_EMAIL);
   if (!(directory.employees || []).length) {
     await createEnterpriseNotification(input.session, {
       title: input.title,
@@ -116,7 +133,7 @@ const deliverCommercialNotice = async (input: {
       }
       if (email) {
         const branded = buildDleEmail({
-          recipientName: firstName(person.name) || 'Colleague',
+          recipientName: commercialEmailSalutationName(person),
           subject: input.title,
           module: 'Commercial',
           headline: input.headline,
@@ -159,8 +176,8 @@ export const notifyCommercialCreated = async (session: SessionPayload, opportuni
     actor,
     title: `Proposal review · ${opportunity.referenceNo}`,
     headline: 'Proposal review required',
-    intro: 'A new commercial opportunity was submitted and is waiting for Proposal to set the priority, review and approve.',
-    body: `${opportunity.title} (${commercialKindOf(opportunity)}) for ${opportunity.clientName || 'the client'} was submitted and is waiting for Proposal to set the priority, review and approve.`,
+    intro: 'A new commercial opportunity was submitted. Proposal must complete the BID / NO BID assessment, set priority, then send it to GM Commercial.',
+    body: `${opportunity.title} (${commercialKindOf(opportunity)}) for ${opportunity.clientName || 'the client'} was submitted and is waiting for Proposal to complete the assessment, set the priority, review and approve.`,
     href: `/commercial/tenders/approvals?id=${opportunity.id}`,
     severity: 'info',
     statusBadge: 'Awaiting Proposal Review',

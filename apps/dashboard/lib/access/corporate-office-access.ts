@@ -1,6 +1,10 @@
 import { hasAnyPermission, hasUnrestrictedAccess } from '@/lib/auth/permission-match';
 
 export const CORPORATE_OFFICE_PARTICIPANT_PERMISSION = 'corporate.front-desk.participant';
+export const CORRESPONDENCE_REVIEWER_CODE = 'P0060';
+
+export const isCorrespondenceReviewer = (employeeCode?: string) =>
+  (employeeCode || '').trim().toUpperCase() === CORRESPONDENCE_REVIEWER_CODE;
 import {
   CORPORATE_OFFICE_MODULE_CARDS,
   CORPORATE_OFFICE_NAV_SECTIONS,

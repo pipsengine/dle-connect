@@ -32,10 +32,12 @@ import {
   type AssignedOfficer,
 } from '@/lib/commercial/tender-workflow';
 import {
-  bidNoBidAssessmentComplete,
+  emptyBidNoBidValues,
   parseBidNoBidAssessment,
+  pickBidNoBidValues,
   serializeBidNoBidAssessment,
   validateBidNoBidAssessment,
+  type BidNoBidAudience,
 } from '@/lib/commercial/bid-no-bid-assessment';
 import type {
   TenderApproval,
@@ -306,12 +308,7 @@ const validate = (input: TenderOpportunityInput, mode: 'draft' | 'submit') => {
       if (!clean(input.category, 80)) throw new Error('Sector is required.');
       if (!externalDeadlineOf(input)) throw new Error('External deadline is required.');
       if (!clean(input.description)) throw new Error('Description is required.');
-      const assessment = parseBidNoBidAssessment(input.bidNoBidAssessment);
-      if (!assessment || !bidNoBidAssessmentComplete(assessment)) {
-        const errors = validateBidNoBidAssessment(assessment?.values || {}, 'submit');
-        const first = Object.values(errors)[0];
-        throw new Error(first ? `Complete the BID / NO BID assessment before submitting (${first}).` : 'Complete the BID / NO BID assessment before submitting for review.');
-      }
+      // BID / NO BID assessment is completed by Proposal (Nkechi), then GM Commercial — not required at capture submit.
     }
     return;
   }
@@ -323,26 +320,48 @@ const validate = (input: TenderOpportunityInput, mode: 'draft' | 'submit') => {
   }
 };
 
+const mergeBidNoBidAssessmentValues = async (
+  id: string,
+  incoming: Record<string, string> | null | undefined,
+  audience: BidNoBidAudience,
+) => {
+  const current = await getOpportunity(id);
+  const existing = current?.bidNoBidAssessment?.values || emptyBidNoBidValues();
+  const patch = pickBidNoBidValues(incoming || {}, audience === 'all' ? 'all' : audience);
+  return { ...existing, ...patch };
+};
+
 const persistBidNoBidAssessment = async (
   pool: sql.ConnectionPool,
   id: string,
   input: TenderOpportunityInput,
   actor: string,
   mode: 'draft' | 'submit',
+  audience: BidNoBidAudience = 'preparer',
 ) => {
-  if (!commercialKindInput(input)) return;
+  if (!commercialKindInput(input) && audience !== 'gm') return;
   if (input.bidNoBidAssessment === undefined) return;
   const assessment = parseBidNoBidAssessment(input.bidNoBidAssessment);
-  const payload = assessment
-    ? {
-        values: assessment.values,
-        completedAt: mode === 'submit' ? (assessment.completedAt || new Date().toISOString()) : assessment.completedAt,
-        completedBy: mode === 'submit' ? (assessment.completedBy || clean(actor, 120)) : assessment.completedBy,
-      }
-    : null;
+  const current = await getOpportunity(id);
+  const mergedValues = await mergeBidNoBidAssessmentValues(id, assessment?.values, audience);
+  const payload = {
+    values: mergedValues,
+    completedAt: mode === 'submit' && audience !== 'gm'
+      ? (assessment?.completedAt || current?.bidNoBidAssessment?.completedAt || new Date().toISOString())
+      : (assessment?.completedAt || current?.bidNoBidAssessment?.completedAt),
+    completedBy: mode === 'submit' && audience !== 'gm'
+      ? (assessment?.completedBy || current?.bidNoBidAssessment?.completedBy || clean(actor, 120))
+      : (assessment?.completedBy || current?.bidNoBidAssessment?.completedBy),
+    gmCompletedAt: audience === 'gm'
+      ? new Date().toISOString()
+      : current?.bidNoBidAssessment?.gmCompletedAt,
+    gmCompletedBy: audience === 'gm'
+      ? clean(actor, 120)
+      : current?.bidNoBidAssessment?.gmCompletedBy,
+  };
   const json = serializeBidNoBidAssessment(payload);
-  const internal = clean(assessment?.values?.internalDeadline, 40).slice(0, 10);
-  const contractValue = num(assessment?.values?.contractValue);
+  const internal = clean(mergedValues.internalDeadline, 40).slice(0, 10);
+  const contractValue = num(mergedValues.contractValue);
   await pool
     .request()
     .input('Id', sql.NVarChar(40), id)
@@ -1655,7 +1674,12 @@ const PRIORITIES = new Set(['High', 'Medium', 'Low']);
 /** Proposal reviewer (Nkechi) sets priority, reviews, and forwards to GM Commercial. */
 export const recordProposalReview = async (
   id: string,
-  input: { decision: string; comments?: string; priority?: string },
+  input: {
+    decision: string;
+    comments?: string;
+    priority?: string;
+    bidNoBidAssessment?: { values?: Record<string, string> } | null;
+  },
   actor: string,
 ) => {
   const current = await getOpportunity(id);
@@ -1688,6 +1712,27 @@ export const recordProposalReview = async (
   }
   const priority = clean(input.priority, 20) || current.priority || 'Medium';
   if (!PRIORITIES.has(priority)) throw new Error('Set the priority to High, Medium, or Low.');
+  const assessmentValues = {
+    ...(current.bidNoBidAssessment?.values || emptyBidNoBidValues()),
+    ...(input.bidNoBidAssessment?.values || {}),
+  };
+  const assessmentErrors = validateBidNoBidAssessment(assessmentValues, 'submit', 'preparer');
+  if (Object.keys(assessmentErrors).length) {
+    const first = Object.values(assessmentErrors)[0];
+    throw new Error(`Complete the Proposal BID / NO BID assessment before sending to GM Commercial (${first}).`);
+  }
+  await persistBidNoBidAssessment(
+    pool,
+    id,
+    {
+      ...current,
+      commercialKind: commercialKindOf(current) || current.commercialKind,
+      bidNoBidAssessment: { values: assessmentValues },
+    },
+    actor,
+    'submit',
+    'preparer',
+  );
   const updated = await pool.request()
     .input('Id', sql.NVarChar(40), id)
     .input('Priority', sql.NVarChar(20), priority)
@@ -1704,7 +1749,7 @@ export const recordProposalReview = async (
     `);
   if (!updated.rowsAffected[0]) throw new Error('This opportunity can no longer be approved by Proposal.');
   await insertWorkflowApproval(pool, id, PROPOSAL_REVIEW_STAGE, 'APPROVE', actor, comments || `Priority ${priority}`);
-  await audit(pool, id, actor, 'PROPOSAL_APPROVED', `Priority ${priority}. Sent to GM Commercial. ${comments}`);
+  await audit(pool, id, actor, 'PROPOSAL_APPROVED', `Priority ${priority}. Assessment completed by Proposal. Sent to GM Commercial. ${comments}`);
   return getOpportunity(id);
 };
 
@@ -1737,6 +1782,7 @@ export const recordGmCommercialDecision = async (
     employeeCode?: string;
     officers?: Array<{ fullName?: string; name?: string; employeeCode?: string; employeeId?: string }>;
     internalDeadline?: string;
+    bidNoBidAssessment?: { values?: Record<string, string> } | null;
   },
   actor: string,
 ) => {
@@ -1755,6 +1801,15 @@ export const recordGmCommercialDecision = async (
   if (noBid && !comments) throw new Error('A reason is required to record NO BID.');
   const officers = normalizeOfficerInput(input);
   if (!officers.length) throw new Error('Assign at least one employee who will handle this opportunity.');
+  const gmValues = {
+    ...(current.bidNoBidAssessment?.values || emptyBidNoBidValues()),
+    ...(input.bidNoBidAssessment?.values || {}),
+  };
+  const gmErrors = validateBidNoBidAssessment(gmValues, 'submit', 'gm');
+  if (Object.keys(gmErrors).length) {
+    const first = Object.values(gmErrors)[0];
+    throw new Error(`Complete the GM Commercial assessment fields before deciding BID / NO BID (${first}).`);
+  }
   const kind = commercialKindOf(current);
   const external = externalDeadlineOf(current);
   const proposed = clean(input.internalDeadline, 40);
@@ -1763,6 +1818,15 @@ export const recordGmCommercialDecision = async (
   if (bid && proposed && defaultInternal && proposed !== defaultInternal && !comments) {
     throw new Error('A reason is required to override the internal deadline.');
   }
+  const poolForAssessment = await ensureTenderDb();
+  await persistBidNoBidAssessment(
+    poolForAssessment,
+    id,
+    { ...current, commercialKind: kind || current.commercialKind, bidNoBidAssessment: { values: gmValues } },
+    actor,
+    'submit',
+    'gm',
+  );
   await assignTenderOfficer(id, {
     officers,
     internalDeadline: internal,

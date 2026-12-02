@@ -701,7 +701,7 @@ const listRows = async (input?: {
       return [];
     }
     const result = await request.query(`
-SELECT TOP 500 *
+SELECT *
 FROM [finance].[PaymentRequests]
 WHERE ${where}
 ORDER BY COALESCE([SubmittedAt], [CreatedAt]) DESC

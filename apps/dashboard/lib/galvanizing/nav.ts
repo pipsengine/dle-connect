@@ -31,6 +31,7 @@ export const GALVANIZING_NAV: GalvanizingNavItem[] = [
       { id: 'materials', label: 'Material register', href: '/operations-center/galvanizing/jobs/materials' },
       { id: 'articles', label: 'Articles', href: '/operations-center/galvanizing/jobs/articles' },
       { id: 'release', label: 'Job release', href: '/operations-center/galvanizing/jobs/release' },
+      { id: 'work-orders', label: 'Work order approval', href: '/operations-center/galvanizing/jobs/work-orders' },
     ],
   },
   { id: 'production', label: 'Production', href: '/operations-center/galvanizing/production', icon: Factory },

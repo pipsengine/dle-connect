@@ -1,7 +1,11 @@
 import { notFound, redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
 import { FINANCE_PAGES, resolveFinancePage } from '@/lib/finance-intelligence/nav';
-import { buildFinanceCommandCentre } from '@/lib/finance-intelligence/store';
+import { buildFinanceCommandCentre } from '@/lib/finance-intelligence/command-centre-service';
+import { buildFinanceExecutiveOverview } from '@/lib/finance-intelligence/executive-overview-service';
+import { defaultExecutiveFilters } from '@/lib/finance-intelligence/executive-overview';
+import { buildFinanceReportingDashboard } from '@/lib/finance-intelligence/reporting-dashboard-service';
+import { reportingInitialTab } from '@/lib/finance-intelligence/reporting-tabs';
 import {
   buildCashAdvanceControlsWorkspace,
   buildEmployeePaymentDashboard,
@@ -105,6 +109,12 @@ export default async function FinanceCatchAllPage({ params, searchParams }: Prop
 
   const commandCentre = page.kind === 'command-centre' && viewAllPayments
     ? await buildFinanceCommandCentre().catch(() => null)
+    : null;
+  const executiveOverview = pathname === '/finance/overview/executive' && viewAllPayments
+    ? await buildFinanceExecutiveOverview(defaultExecutiveFilters()).catch(() => null)
+    : null;
+  const reportingDashboard = page.kind === 'reporting-hub' && viewAllPayments
+    ? await buildFinanceReportingDashboard().catch(() => null)
     : null;
   const approvalCentre = null;
   const employeePaymentDashboard = page.kind === 'approvals-dashboard'
@@ -219,6 +229,9 @@ export default async function FinanceCatchAllPage({ params, searchParams }: Prop
     <FinanceWorkspaceClient
       page={pageForClient}
       commandCentre={commandCentre}
+      executiveOverview={executiveOverview}
+      reportingDashboard={reportingDashboard}
+      reportingTab={reportingInitialTab(pathname, String(Array.isArray(query.tab) ? query.tab[0] : query.tab || ''))}
       approvalCentre={approvalCentre}
       employeePaymentDashboard={employeePaymentDashboard}
       employeeName={actor.actorName}

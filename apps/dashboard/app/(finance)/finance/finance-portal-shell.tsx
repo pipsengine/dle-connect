@@ -31,6 +31,7 @@ import {
   type FinanceBadgeTone,
 } from '@/lib/finance-intelligence/nav';
 import type { FinanceBadgeSnapshot } from '@/lib/finance-intelligence/store';
+import { FinancePeriodProvider, useFinancePeriod } from './finance-period-context';
 
 type Props = {
   children: ReactNode;
@@ -77,7 +78,15 @@ const resolveBadge = (
   return item;
 };
 
-export function FinancePortalShell({ children, badges, employee }: Props) {
+export function FinancePortalShell(props: Props) {
+  return (
+    <FinancePeriodProvider>
+      <FinancePortalFrame {...props} />
+    </FinancePeriodProvider>
+  );
+}
+
+function FinancePortalFrame({ children, badges, employee }: Props) {
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -382,32 +391,10 @@ export function FinancePortalShell({ children, badges, employee }: Props) {
             </p>
             <h1 className="truncate text-[13px] font-bold text-slate-900">{FINANCE_MODULE.name}</h1>
           </div>
-          <div className="hidden min-w-0 flex-1 items-center gap-1.5 overflow-x-auto dle-scroll-x xl:flex 2xl:overflow-visible">
-            {[
-              { label: 'Company', value: 'Dorman Long Nigeria Ltd' },
-              { label: 'FY', value: 'FY 2026' },
-              { label: 'Period', value: 'Jul 2026' },
-              { label: 'Currency', value: 'NGN' },
-            ].map((item) => (
-              <label key={item.label} className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-[#F8FAFC] px-2 text-[11px] text-slate-600">
-                <span className="hidden text-slate-400 2xl:inline">{item.label}</span>
-                <select defaultValue={item.value} className="max-w-[120px] truncate bg-transparent font-semibold text-slate-800 outline-none 2xl:max-w-[140px]">
-                  <option>{item.value}</option>
-                </select>
-                <ChevronDown className="h-3 w-3 shrink-0 text-slate-400" />
-              </label>
-            ))}
-          </div>
+          <FinancePeriodControls />
           <div className="ml-auto flex min-w-0 shrink-0 items-center gap-1 sm:gap-1.5">
             <EnterpriseHomeButton />
-            <button
-              type="button"
-              onClick={() => router.refresh()}
-              className="hidden h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 xl:inline-flex"
-              title="Refresh"
-            >
-              <RefreshCcw className="h-4 w-4" />
-            </button>
+            <HeaderRefreshButton />
             <NotificationCenter scope="notifications" />
             <EnterpriseUserProfile
               context="enterprise"
@@ -435,6 +422,61 @@ export function FinancePortalShell({ children, badges, employee }: Props) {
         </footer>
       </div>
     </div>
+  );
+}
+
+function FinancePeriodControls() {
+  const { filters, setFilters, years, months } = useFinancePeriod();
+  return (
+    <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto dle-scroll-x 2xl:overflow-visible">
+      <label className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-[#F8FAFC] px-2 text-[11px] text-slate-600">
+        <span className="hidden text-slate-400 2xl:inline">Company</span>
+        <select aria-label="Company" value={filters.company} onChange={(event) => setFilters({ company: event.target.value })} className="max-w-[150px] truncate bg-transparent font-semibold text-slate-800 outline-none">
+          <option>Dorman Long Nigeria Ltd</option>
+        </select>
+        <ChevronDown className="h-3 w-3 shrink-0 text-slate-400" />
+      </label>
+      <label className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-[#F8FAFC] px-2 text-[11px] text-slate-600">
+        <span className="hidden text-slate-400 2xl:inline">FY</span>
+        <select aria-label="Financial year" value={filters.year} onChange={(event) => setFilters({ year: event.target.value })} className="max-w-[88px] bg-transparent font-semibold text-slate-800 outline-none">
+          {years.map((year) => <option key={year} value={year}>{`FY ${year}`}</option>)}
+        </select>
+        <ChevronDown className="h-3 w-3 shrink-0 text-slate-400" />
+      </label>
+      <label className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-[#F8FAFC] px-2 text-[11px] text-slate-600">
+        <span className="hidden text-slate-400 2xl:inline">Period</span>
+        <select aria-label="Period" value={filters.period} onChange={(event) => setFilters({ period: event.target.value })} className="max-w-[110px] bg-transparent font-semibold text-slate-800 outline-none">
+          {months.map((month) => <option key={month} value={month}>{`${month.slice(0, 3)} ${filters.year}`}</option>)}
+        </select>
+        <ChevronDown className="h-3 w-3 shrink-0 text-slate-400" />
+      </label>
+      <label className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-[#F8FAFC] px-2 text-[11px] text-slate-600">
+        <span className="hidden text-slate-400 2xl:inline">Currency</span>
+        <select aria-label="Currency" value={filters.currency} onChange={(event) => setFilters({ currency: event.target.value })} className="max-w-[72px] bg-transparent font-semibold text-slate-800 outline-none">
+          <option>NGN</option>
+        </select>
+        <ChevronDown className="h-3 w-3 shrink-0 text-slate-400" />
+      </label>
+    </div>
+  );
+}
+
+function HeaderRefreshButton() {
+  const router = useRouter();
+  const { requestRefresh } = useFinancePeriod();
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        requestRefresh();
+        router.refresh();
+      }}
+      className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+      title="Refresh live finance data"
+      aria-label="Refresh live finance data"
+    >
+      <RefreshCcw className="h-4 w-4" />
+    </button>
   );
 }
 

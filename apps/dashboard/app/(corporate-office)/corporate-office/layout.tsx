@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { hasFullCorporateOfficeAccess } from '@/lib/access/corporate-office-access';
+import { hasFullCorporateOfficeAccess, isCorrespondenceReviewer } from '@/lib/access/corporate-office-access';
 import { effectivePermissionsForUser } from '@/lib/auth/access-control-store';
 import { isSuperActor } from '@/lib/auth/role-delegation';
 import { AUTH_COOKIE, verifySessionToken } from '@/lib/auth/session';
@@ -22,6 +22,7 @@ export default async function CorporateOfficeLayout({ children }: { children: Re
     : await effectivePermissionsForUser(session.sub, session.roles).catch(() => session.permissions || []);
   const globalAdmin = Boolean(session.isGlobalAdmin) || isSuperActor(session);
   const allowed = hasFullCorporateOfficeAccess(permissions, globalAdmin)
+    || isCorrespondenceReviewer(session.employeeCode)
     || await employeeHasCorrespondenceAccess(session.employeeCode || '');
   if (!allowed) redirect('/access-denied');
   return <CorporateOfficePortalShell>{children}</CorporateOfficePortalShell>;

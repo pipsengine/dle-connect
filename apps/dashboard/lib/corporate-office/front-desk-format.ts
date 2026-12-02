@@ -44,8 +44,9 @@ export function describeDue(item: Correspondence, today = todayISO()) {
 export function displayStatus(
   item: Pick<Correspondence, 'status' | 'workflowStatus' | 'dueDate' | 'assignedEmployeeCode'>,
   today = todayISO(),
-): 'New' | 'Assigned' | 'In Progress' | 'Overdue' | 'Closed' {
+): 'New' | 'Pending Review' | 'Assigned' | 'In Progress' | 'Overdue' | 'Closed' {
   if (item.status === 'Closed' || item.workflowStatus === 'Closed' || item.workflowStatus === 'Archived') return 'Closed';
+  if (item.workflowStatus === 'Pending Review') return 'Pending Review';
   if (item.dueDate && item.dueDate < today) return 'Overdue';
   if (item.workflowStatus === 'In Progress') return 'In Progress';
   if (item.workflowStatus === 'Assigned' || item.assignedEmployeeCode) return 'Assigned';

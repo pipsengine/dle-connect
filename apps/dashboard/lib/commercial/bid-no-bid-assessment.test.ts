@@ -2,41 +2,31 @@ import assert from 'node:assert/strict';
 import {
   bidNoBidAssessmentComplete,
   emptyBidNoBidValues,
+  gmBidNoBidAssessmentComplete,
+  indicatorsForAudience,
   parseBidNoBidAssessment,
+  pickBidNoBidValues,
   prefillBidNoBidValues,
   validateBidNoBidAssessment,
 } from './bid-no-bid-assessment';
 
-const filled = () => {
-  const values = emptyBidNoBidValues();
-  values.proposalTitle = 'Mast poles';
-  values.workScope = 'Fabrication and delivery';
-  values.tenderStage = 'Commercial';
-  values.client = 'Alnelly';
-  values.externalDeadline = '2024-12-01';
-  values.internalDeadline = '2024-11-30';
-  values.opportunityType = 'RFQ';
-  values.experience = 'Similar mast contracts';
-  values.reputationRisk = 'Low exposure';
-  values.competitors = 'Local fabricators';
-  values.winProbability = '55';
-  values.strategic = 'Yes — directly strategic';
-  values.strategicReason = 'Infrastructure footprint';
-  values.capitalAvailability = 'Within facility';
-  values.workload = 'Capacity available';
-  values.equipment = 'None required';
-  values.labour = 'Stable';
-  values.proposalWorkload = 'Manageable';
-  values.ownVsSubcontract = 'Mostly own work';
-  values.subcontractorAssessment = 'N/A';
-  values.contractTerms = 'Standard';
-  values.market = 'Stable steel prices';
-  return values;
-};
+assert.equal(indicatorsForAudience('gm').map((item) => item.number).join(','), '9,11,12,15,16,17,18');
+assert.equal(indicatorsForAudience('preparer').some((item) => item.number === 9), false);
 
-assert.equal(Object.keys(validateBidNoBidAssessment(emptyBidNoBidValues(), 'submit')).length > 0, true);
-assert.equal(Object.keys(validateBidNoBidAssessment(filled(), 'submit')).length, 0);
-assert.equal(bidNoBidAssessmentComplete({ values: filled() }), true);
+const preparer = emptyBidNoBidValues();
+assert.equal(Object.keys(validateBidNoBidAssessment(preparer, 'submit', 'preparer')).length, 0);
+assert.equal(bidNoBidAssessmentComplete({ values: preparer }), true);
+assert.equal(gmBidNoBidAssessmentComplete({ values: preparer }), false);
+
+const gm = emptyBidNoBidValues();
+gm.capitalAvailability = 'Within facility';
+gm.equipment = 'None';
+gm.labour = 'Stable';
+gm.subcontractorAssessment = 'N/A';
+gm.contractTerms = 'Standard';
+gm.market = 'Stable';
+assert.equal(Object.keys(validateBidNoBidAssessment(gm, 'submit', 'gm')).length, 0);
+assert.equal(gmBidNoBidAssessmentComplete({ values: gm }), true);
 
 const prefilled = prefillBidNoBidValues({
   title: 'Title A',
@@ -50,11 +40,9 @@ const prefilled = prefillBidNoBidValues({
 }, null, '2026-10-20');
 assert.equal(prefilled.proposalTitle, 'Title A');
 assert.equal(prefilled.opportunityType, 'ITT');
-assert.equal(prefilled.internalDeadline, '2026-10-20');
-assert.equal(prefilled.contractValue, '1000');
+assert.equal(pickBidNoBidValues(prefilled, 'gm').capitalAvailability, '');
 
-const parsed = parseBidNoBidAssessment(JSON.stringify({ values: filled(), completedBy: 'Ada' }));
-assert.equal(parsed?.completedBy, 'Ada');
-assert.equal(parsed?.values.client, 'Alnelly');
+const parsed = parseBidNoBidAssessment(JSON.stringify({ values: gm, gmCompletedBy: 'Chinwe' }));
+assert.equal(parsed?.gmCompletedBy, 'Chinwe');
 
 console.log('bid-no-bid-assessment.test.ts passed');

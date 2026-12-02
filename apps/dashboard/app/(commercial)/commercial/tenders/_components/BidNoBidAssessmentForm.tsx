@@ -1,8 +1,9 @@
 'use client';
 
 import {
-  BID_NO_BID_INDICATORS,
   BID_NO_BID_SECTIONS,
+  indicatorsForAudience,
+  type BidNoBidAudience,
   type BidNoBidField,
 } from '@/lib/commercial/bid-no-bid-assessment';
 
@@ -69,6 +70,8 @@ export function BidNoBidAssessmentForm({
   readOnly = false,
   showRestricted = true,
   lockFromOpportunity = true,
+  audience = 'all',
+  editableAudience,
   onChange,
 }: {
   values: Record<string, string>;
@@ -76,40 +79,51 @@ export function BidNoBidAssessmentForm({
   readOnly?: boolean;
   showRestricted?: boolean;
   lockFromOpportunity?: boolean;
+  audience?: BidNoBidAudience;
+  /** When set with audience=all, only this audience's fields are editable. */
+  editableAudience?: 'preparer' | 'gm';
   onChange?: (fieldId: string, value: string) => void;
 }) {
   return (
     <div className="space-y-4">
       {BID_NO_BID_SECTIONS.map((section, sectionIndex) => {
-        const indicators = BID_NO_BID_INDICATORS.filter((item) => item.section === sectionIndex);
+        const indicators = indicatorsForAudience(audience).filter((item) => item.section === sectionIndex);
         if (!indicators.length) return null;
         return (
           <section key={section} className="rounded-xl border border-slate-200 bg-white p-4">
             <h3 className="text-[13px] font-black text-slate-900">{section}</h3>
             <div className="mt-3 space-y-4">
-              {indicators.map((indicator) => (
-                <div key={indicator.number} className="rounded-lg border border-slate-100 bg-slate-50/60 p-3">
-                  <div className="mb-2 text-[12px] font-bold text-slate-800">
-                    <span className="mr-2 inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#2563eb] text-[11px] text-white">{indicator.number}</span>
-                    {indicator.title}
+              {indicators.map((indicator) => {
+                const fieldReadOnly = readOnly || (editableAudience ? indicator.audience !== editableAudience : false);
+                return (
+                  <div key={indicator.number} className="rounded-lg border border-slate-100 bg-slate-50/60 p-3">
+                    <div className="mb-2 flex flex-wrap items-center gap-2 text-[12px] font-bold text-slate-800">
+                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#2563eb] text-[11px] text-white">{indicator.number}</span>
+                      <span>{indicator.title}</span>
+                      {indicator.audience === 'gm' ? (
+                        <span className="rounded-md bg-orange-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-orange-700">GM Commercial</span>
+                      ) : (
+                        <span className="rounded-md bg-violet-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-violet-700">Proposal</span>
+                      )}
+                    </div>
+                    <div className="grid gap-3 md:grid-cols-2">
+                      {indicator.fields.map((field) => (
+                        <div key={field.id} className={field.type === 'textarea' ? 'md:col-span-2' : undefined}>
+                          <FieldControl
+                            field={field}
+                            value={values[field.id] || ''}
+                            error={errors[field.id]}
+                            readOnly={fieldReadOnly}
+                            locked={lockFromOpportunity && Boolean(field.fromOpportunity) && !fieldReadOnly}
+                            showRestricted={showRestricted}
+                            onChange={(next) => onChange?.(field.id, next)}
+                          />
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                  <div className="grid gap-3 md:grid-cols-2">
-                    {indicator.fields.map((field) => (
-                      <div key={field.id} className={field.type === 'textarea' ? 'md:col-span-2' : undefined}>
-                        <FieldControl
-                          field={field}
-                          value={values[field.id] || ''}
-                          error={errors[field.id]}
-                          readOnly={readOnly}
-                          locked={lockFromOpportunity && Boolean(field.fromOpportunity) && !readOnly}
-                          showRestricted={showRestricted}
-                          onChange={(next) => onChange?.(field.id, next)}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </section>
         );

@@ -192,6 +192,35 @@ export type NoWaybillMemo = {
   product: string;
   driverName: string;
   clientSignatoryName: string;
+  verifierName: string;
+};
+
+export type GalvanizingWorkOrderLine = {
+  materialId: number;
+  poNumber: string;
+  jobNumber: string;
+  client: string;
+  jobDescription: string;
+  quantity: string;
+  amountNaira: string;
+  amountUsd: string;
+  startDate: string;
+  finishDate: string;
+  remark: string;
+};
+
+export type GalvanizingWorkOrder = {
+  id: number;
+  workOrderDate: string;
+  lines: GalvanizingWorkOrderLine[];
+  preparedBy: string;
+  preparedByDesignation: string;
+  preparedByDate: string;
+  approvedBy: string;
+  approvedByDesignation: string;
+  approvedByDate: string;
+  createdAt: string;
+  updatedAt: string;
 };
 
 export type GalvanizingMaterial = {
@@ -223,6 +252,7 @@ export type GalvanizingSnapshot = {
   dispatches: GalvanizingDispatch[];
   releases: GalvanizingRelease[];
   materials: GalvanizingMaterial[];
+  workOrders: GalvanizingWorkOrder[];
   audit: GalvanizingAudit[];
   dashboard: {
     jobs: number;

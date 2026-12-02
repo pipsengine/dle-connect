@@ -4,6 +4,7 @@ import { invalidatePayrollEmployeeCache } from '@/lib/payroll-employee-source';
 import { buildPayrollCalculationFromSnapshot, calculatePayrollForPeriod } from '@/lib/payroll-calculation-service';
 import { GM_OPERATIONS_FALLBACK_FX } from '@/lib/gm-operations-goal-seek';
 import { applyNayakGoalSeekToRecords } from '@/lib/nayak-goal-seek';
+import { applySeniorUsdHalfPackageToRecords } from '@/lib/senior-usd-half-package';
 import { resolvePayrollRunUsdNgnRate } from '@/lib/payroll-run-fx';
 import { writePayrollEmployeeOption } from '@/lib/payroll-employee-options-store';
 import { getActivePayrollPeriod, closePayrollPeriodRecord } from '@/lib/payroll-period-store';
@@ -156,7 +157,11 @@ const loadReviewRecordsForPeriod = async (period: string) => {
     const payrollFx = await resolvePayrollRunUsdNgnRate(period).catch(() => null);
     const quotedRate = Number(payrollFx?.rate);
     const goalSeekFx = quotedRate > 0 ? quotedRate : GM_OPERATIONS_FALLBACK_FX;
-    return applyNayakGoalSeekToRecords(snapshot.records, period, goalSeekFx);
+    return applySeniorUsdHalfPackageToRecords(
+      applyNayakGoalSeekToRecords(snapshot.records, period, goalSeekFx),
+      period,
+      goalSeekFx,
+    );
   }
   return [];
 };
