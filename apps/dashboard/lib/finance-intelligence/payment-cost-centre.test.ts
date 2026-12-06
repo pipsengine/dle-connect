@@ -2,7 +2,7 @@
  * Run: npx tsx --tsconfig apps/dashboard/tsconfig.json apps/dashboard/lib/finance-intelligence/payment-cost-centre.test.ts
  */
 import assert from 'node:assert/strict';
-import { samePaymentPrincipal } from './payment-cost-centre';
+import { isDlpcAgegePayment, samePaymentPrincipal } from './payment-cost-centre';
 
 assert.equal(
   samePaymentPrincipal(
@@ -48,5 +48,10 @@ assert.equal(
   true,
   'the same manager with no staff code still matches by name',
 );
+
+assert.equal(isDlpcAgegePayment({ location: 'AGEGE', paymentSiteCode: 'DLPC' }), true);
+assert.equal(isDlpcAgegePayment({ location: 'AGEGE', companyCode: 'DLPCG' }), true);
+assert.equal(isDlpcAgegePayment({ location: 'IDI_ORO', paymentSiteCode: 'DLPC' }), false);
+assert.equal(isDlpcAgegePayment({ location: 'AGEGE', paymentSiteCode: 'DLE' }), false);
 
 console.log('payment-cost-centre.test.ts passed');

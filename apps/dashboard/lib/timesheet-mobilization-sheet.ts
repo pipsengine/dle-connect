@@ -52,6 +52,10 @@ export const isMobilizedOffshoreEmployee = (
   return Boolean(code && mobilizedCodes.has(code));
 };
 
+/** Everyone booked on an offshore sheet is mobilized offshore. Approved leave stays leave. */
+export const statusOnOffshoreSheet = (current?: string | null) =>
+  text(current) === 'Approved Leave' ? 'Approved Leave' : 'Mobilized Offshore';
+
 /**
  * Offshore location shows the host supervisor's mobilized crew only.
  * Another supervisor on the home roster does not pull that crew onto this sheet.

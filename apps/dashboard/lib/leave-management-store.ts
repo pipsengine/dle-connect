@@ -614,6 +614,45 @@ const entitlementFor = (employee: DleEmployeeDirectoryRow, leaveType = 'Annual L
   return 0;
 };
 
+/** Permanent-only leave types that contract/daily-rate/C-code style staff must not receive. */
+export const PERMANENT_ONLY_LEAVE_TYPES = new Set(['Sick Leave', 'Compassionate Leave', 'Exam Leave']);
+
+/**
+ * Whether this employee may be granted / book this leave type under Connect policy.
+ * Contract / daily-rate / lumpsum / NYSC / IT (14-day group) get Annual Leave (+ Maternity when eligible).
+ * Sick / Exam / Compassionate are Permanent only.
+ */
+export const isLeaveTypeEligibleForEmployee = (
+  employee: Pick<DleEmployeeDirectoryRow, 'employeeId' | 'employeeCode' | 'employmentType' | 'employeeCategory' | 'staffCategory' | 'payrollGroup' | 'salaryGrade' | 'jobGrade' | 'status' | 'gender'>,
+  leaveTypeInput: string,
+) => {
+  const leaveType = String(leaveTypeInput || '').trim();
+  if (!leaveType) return false;
+  if (/casual leave|unpaid leave/i.test(leaveType)) return false;
+  if (/annual leave|carry forward/i.test(leaveType)) return true;
+  if (/maternity/i.test(leaveType)) return isMaternityEligibleEmployee(employee);
+  if (/paternity/i.test(leaveType)) return isConfirmedPermanent(employee) && String(employee.gender || '').trim().toLowerCase().startsWith('m');
+  if (PERMANENT_ONLY_LEAVE_TYPES.has(leaveType) || /sick|compassion|exam/i.test(leaveType)) {
+    // 14-day paid-leave staff (contract/daily/lumpsum/NYSC/IT) never get these — even if Sage left balances.
+    if (isFourteenDayPaidLeaveEmployee(employee)) return false;
+    return isPermanentEmployee(employee) || isConfirmedPermanent(employee);
+  }
+  // Unknown types: allow only for permanent staff.
+  if (isFourteenDayPaidLeaveEmployee(employee)) return false;
+  return true;
+};
+
+export const leaveTypeIneligibilityMessage = (leaveType: string) => {
+  const type = String(leaveType || 'This leave type').trim() || 'This leave type';
+  if (/sick|compassion|exam/i.test(type)) {
+    return `${type} is available only to permanent employees. Contract, daily-rate, lumpsum, NYSC and IT staff receive Annual Leave only.`;
+  }
+  if (/maternity/i.test(type)) {
+    return 'Maternity Leave is available only to eligible permanent or lumpsum female employees.';
+  }
+  return `${type} is not available for this employee category.`;
+};
+
 const isJuniorPermanentEmployee = (employee: Pick<DleEmployeeDirectoryRow, 'employmentType' | 'employeeCategory' | 'staffCategory' | 'payrollGroup' | 'salaryGrade' | 'jobGrade' | 'jobTitle' | 'designation'>) => {
   const text = [
     employee.employmentType,
@@ -1145,12 +1184,14 @@ const syncLeaveBalances = async (pool: sql.ConnectionPool, employees: DleEmploye
   const carryForwardExpired = today > carryForwardExpiry;
 
   const existingRows = await pool.request().query(`
-SELECT [EmployeeId],[LeaveType],[CurrentBalance],[CarryForwardBalance],[ForfeitedBalance],[ManualAnnualEntitlement]
+SELECT [EmployeeId],[LeaveType],[CurrentBalance],[AccruedBalance],[PendingBalance],[CarryForwardBalance],[ForfeitedBalance],[ManualAnnualEntitlement]
 FROM [hris].[LeaveBalances];`);
-  const existing = new Map<string, { current: number; carry: number; forfeited: number; manual: number | null }>();
-  for (const row of existingRows.recordset as Array<{ EmployeeId: string; LeaveType: string; CurrentBalance: number; CarryForwardBalance: number; ForfeitedBalance: number; ManualAnnualEntitlement: number | null }>) {
+  const existing = new Map<string, { current: number; accrued: number; pending: number; carry: number; forfeited: number; manual: number | null }>();
+  for (const row of existingRows.recordset as Array<{ EmployeeId: string; LeaveType: string; CurrentBalance: number; AccruedBalance: number; PendingBalance: number; CarryForwardBalance: number; ForfeitedBalance: number; ManualAnnualEntitlement: number | null }>) {
     existing.set(`${row.EmployeeId}::${row.LeaveType}`, {
       current: Number(row.CurrentBalance || 0),
+      accrued: Number(row.AccruedBalance || 0),
+      pending: Number(row.PendingBalance || 0),
       carry: Number(row.CarryForwardBalance || 0),
       forfeited: Number(row.ForfeitedBalance || 0),
       manual: row.ManualAnnualEntitlement == null ? null : Number(row.ManualAnnualEntitlement),
@@ -1297,6 +1338,55 @@ WHEN NOT MATCHED THEN INSERT
   ([EmployeeId],[LeaveType],[FullName],[Department],[CurrentBalance],[AccruedBalance],[UsedBalance],[PendingBalance],[ForfeitedBalance],[CarryForwardBalance],[LiabilityValue],[StatusName],[ExceptionsJson],[SourceSystem])
 VALUES
   (@EmployeeId,@LeaveType,@FullName,@Department,@CurrentBalance,@AccruedBalance,@UsedBalance,@PendingBalance,@ForfeitedBalance,@CarryForwardBalance,@LiabilityValue,@StatusName,@ExceptionsJson,@SourceSystem);`);
+  }
+
+  // Zero Sage leftover Sick/Exam/Compassionate (and other ineligible) grants for 14-day staff.
+  // Keep UsedBalance for history; clear bookable entitlement/current/pending/carry.
+  for (const employee of employees.filter((row) => activeStatus(row.status) && isFourteenDayPaidLeaveEmployee(row))) {
+    const matchKeys = [...new Set(
+      [employee.employeeId, employee.employeeCode, employee.sourceEmployeeId]
+        .map((value) => String(value || '').trim())
+        .filter(Boolean),
+    )];
+    if (!matchKeys.length) continue;
+    for (const leaveType of PERMANENT_ONLY_LEAVE_TYPES) {
+      const hasPositive = matchKeys.some((id) => {
+        const row = existing.get(`${id}::${leaveType}`);
+        if (!row) return false;
+        return row.current > 0 || row.accrued > 0 || row.pending > 0 || row.carry > 0;
+      });
+      if (!hasPositive) continue;
+      const keyParams = matchKeys.map((_, index) => `@empKey${index}`).join(', ');
+      const request = pool.request()
+        .input('LeaveType', sql.NVarChar(120), leaveType)
+        .input('FullName', sql.NVarChar(220), employee.fullName)
+        .input('Department', sql.NVarChar(180), employee.department || 'Unassigned')
+        .input('ExceptionsJson', sql.NVarChar(sql.MAX), JSON.stringify([
+          'Cleared: not eligible for this leave type (contract/daily-rate/lumpsum/NYSC/IT — Annual Leave only)',
+        ]));
+      matchKeys.forEach((key, index) => request.input(`empKey${index}`, sql.NVarChar(80), key));
+      await request.query(`
+UPDATE [hris].[LeaveBalances]
+SET [FullName]=@FullName,
+    [Department]=@Department,
+    [CurrentBalance]=0,
+    [AccruedBalance]=0,
+    [PendingBalance]=0,
+    [CarryForwardBalance]=0,
+    [LiabilityValue]=0,
+    [StatusName]=N'Blocked',
+    [ExceptionsJson]=@ExceptionsJson,
+    [SourceSystem]=N'DLE_Enterprise',
+    [UpdatedAt]=SYSUTCDATETIME()
+WHERE [LeaveType]=@LeaveType
+  AND [EmployeeId] IN (${keyParams})
+  AND (
+    ISNULL([CurrentBalance],0) > 0
+    OR ISNULL([AccruedBalance],0) > 0
+    OR ISNULL([PendingBalance],0) > 0
+    OR ISNULL([CarryForwardBalance],0) > 0
+  );`);
+    }
   }
 };
 
@@ -1862,8 +1952,20 @@ export function validateLeaveAction(actionId: LeaveActionId, roleInput: string |
     const availableBalance = Number.isFinite(Number(body.availableBalance))
       ? Number(body.availableBalance)
       : Math.max(0, storedCurrent - pendingReserved);
-    if (leaveType === 'Maternity Leave' && !isMaternityEligibleEmployee({ employeeId: employeeKey, employeeCode: employeeKey, employmentType: employeeCategory, employeeCategory, staffCategory: employeeCategory, payrollGroup: '', salaryGrade: '', jobGrade: '', status: body.employmentStatus || '', gender: body.gender || '' } as DleEmployeeDirectoryRow)) {
-      return { ok: false, status: 409, message: 'Maternity Leave is available only to eligible permanent or lumpsum female employees.' };
+    const eligibilityEmployee = {
+      employeeId: employeeKey,
+      employeeCode: employeeKey,
+      employmentType: employeeCategory,
+      employeeCategory,
+      staffCategory: employeeCategory,
+      payrollGroup: String(body.payrollGroup || ''),
+      salaryGrade: String(body.salaryGrade || ''),
+      jobGrade: String(body.jobGrade || ''),
+      status: body.employmentStatus || '',
+      gender: body.gender || '',
+    } as DleEmployeeDirectoryRow;
+    if (!isLeaveTypeEligibleForEmployee(eligibilityEmployee, leaveType)) {
+      return { ok: false, status: 409, message: leaveTypeIneligibilityMessage(leaveType) };
     }
     if (leaveType === 'Annual Leave' && !fourteenDayPaidLeaveRequest && !confirmed) return { ok: false, status: 409, message: 'Annual Leave is available only after confirmation of appointment.' };
     if (leaveType === 'Annual Leave' && fourteenDayPaidLeaveRequest && requestedDays > dormantLongPolicy.annualContractDays) return { ok: false, status: 409, message: `Contract/Lumpsum/NYSC/IT paid Annual Leave cannot exceed ${dormantLongPolicy.annualContractDays} working days annually.` };

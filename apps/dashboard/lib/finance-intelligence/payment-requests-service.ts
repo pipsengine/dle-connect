@@ -57,7 +57,7 @@ import {
   isTravellingExpenseNature,
   type SupplierInvoiceCategory,
 } from '@/lib/finance-intelligence/payment-invoice-category';
-import { applyCostCentreManagerStage, isCostCentreManagerStage, samePaymentPrincipal } from '@/lib/finance-intelligence/payment-cost-centre';
+import { applyCostCentreManagerStage, isCostCentreManagerStage, isDlpcAgegePayment, samePaymentPrincipal } from '@/lib/finance-intelligence/payment-cost-centre';
 import { isCorporateOrPlaceholderProjectCode } from '@/lib/finance-intelligence/payment-request-departments';
 
 /** Supplier invoice (PO) or expense (no PO) — both pay a vendor/supplier. */
@@ -389,6 +389,9 @@ const resolveInitialStage = async (
     supervisorName?: string;
     expenseNature?: string;
     costCentre?: string;
+    location?: string;
+    paymentSiteCode?: string;
+    companyCode?: string;
   },
 ) => {
   const withCostCentre = (stages: string[]) => applyCostCentreManagerStage(stages, {
@@ -398,6 +401,9 @@ const resolveInitialStage = async (
     projectCode: context?.projectCode,
     supervisorName: context?.supervisorName,
     paymentType,
+    location: context?.location,
+    paymentSiteCode: context?.paymentSiteCode,
+    companyCode: context?.companyCode,
   });
   try {
     const matched = await resolveApprovalChain({
@@ -926,7 +932,19 @@ const assignCurrentApprover = async (input: {
   costCentre?: string;
   supervisorName?: string;
   paymentType?: string;
+  location?: string;
+  paymentSiteCode?: string;
+  companyCode?: string;
 }) => {
+  let location = input.location;
+  let paymentSiteCode = input.paymentSiteCode;
+  let companyCode = input.companyCode;
+  if (input.requestId && (!location || !paymentSiteCode)) {
+    const existing = await getPaymentRequestById(input.requestId);
+    location = location || existing?.location;
+    paymentSiteCode = paymentSiteCode || existing?.paymentSiteCode;
+    companyCode = companyCode || existing?.companyCode;
+  }
   const approver = await resolvePaymentStageApprover({
     stage: input.stage,
     requesterCode: input.requesterCode,
@@ -935,6 +953,9 @@ const assignCurrentApprover = async (input: {
     costCentre: input.costCentre,
     supervisorName: input.supervisorName,
     paymentType: input.paymentType,
+    location,
+    paymentSiteCode,
+    companyCode,
   });
   if (!approver.code && isReportingManagerStage(input.stage)) {
     await assertReportingManagerRoutable({
@@ -1245,6 +1266,9 @@ const ensureApprovalStages = async (row: PaymentRequestRow): Promise<string[]> =
           projectCode: row.projectCode,
           supervisorName: row.supervisorName,
           paymentType: row.paymentType,
+          location: row.location,
+          paymentSiteCode: row.paymentSiteCode,
+          companyCode: row.companyCode,
         }).catch(() => nextStages);
       }
       nextStages = await applyGmApprovesOnceBeforeCfo({
@@ -1516,6 +1540,9 @@ const resolveRowStagePrincipal = (row: PaymentRequestRow, stage: string) => reso
   costCentre: row.costCentre,
   supervisorName: row.supervisorName,
   paymentType: row.paymentType,
+  location: row.location,
+  paymentSiteCode: row.paymentSiteCode,
+  companyCode: row.companyCode,
   principalOnly: true,
 });
 
@@ -1526,6 +1553,43 @@ const resolveRowStagePrincipal = (row: PaymentRequestRow, stage: string) => reso
 export const repairDuplicateCostCentreApproval = async (row: PaymentRequestRow): Promise<PaymentRequestRow> => {
   if (!['Pending Approval', 'Submitted', 'Finance Review'].includes(row.status)) return row;
   if (!isCostCentreManagerStage(row.currentStage)) return row;
+
+  if (isDlpcAgegePayment(row)) {
+    if (!paymentEmployeeCodesMatch(row.currentApproverCode, 'P0442')) {
+      const approver = await assignCurrentApprover({
+        requestId: row.requestId,
+        stage: row.currentStage,
+        requesterCode: row.requesterCode,
+        projectCode: row.projectCode,
+        department: row.department,
+        costCentre: row.costCentre,
+        supervisorName: row.supervisorName,
+        paymentType: row.paymentType,
+        location: row.location,
+        paymentSiteCode: row.paymentSiteCode,
+        companyCode: row.companyCode,
+      });
+      if (approver.code && !paymentEmployeeCodesMatch(approver.code, row.currentApproverCode)) {
+        await logAction({
+          requestId: row.requestId,
+          actionType: 'repair-stages',
+          stage: row.currentStage,
+          actorName: 'System',
+          actorCode: 'system',
+          comment: `Re-routed Cost Centre Manager from ${row.currentApproverName || row.currentApproverCode || 'unassigned'} to ${approver.name} (${approver.code}), head of DLPC Agege.`,
+        });
+        const refreshed = (await getPaymentRequestById(row.requestId)) || row;
+        await notifyPaymentApprovalRequired({
+          request: refreshed,
+          stage: row.currentStage,
+          actorName: 'System',
+          baseUrl: resolveWorkflowLinkOrigin(),
+        }).catch((error) => console.error('[payment-requests] DLPC Agege cost-centre reroute notification failed', error));
+        return refreshed;
+      }
+    }
+    return row;
+  }
 
   const stages = await ensureApprovalStages(row);
   let currentPrincipal: Awaited<ReturnType<typeof resolvePaymentStageApprover>> | null = null;
@@ -1904,6 +1968,9 @@ export const repairMisroutedProjectPathWithoutProject = async (row: PaymentReque
       projectCode: row.projectCode,
       supervisorName: row.supervisorName,
       paymentType: row.paymentType,
+      location: row.location,
+      paymentSiteCode: row.paymentSiteCode,
+      companyCode: row.companyCode,
     }).catch(() => nextStages);
   }
   nextStages = await applyGmApprovesOnceBeforeCfo({
@@ -3130,6 +3197,9 @@ export const createPaymentRequest = async (input: CreatePaymentRequestInput) => 
       supervisorName: compact(input.supervisorName),
       expenseNature: input.paymentType === 'Expense Payment' ? compact(input.expenseNature) : undefined,
       costCentre: compact(input.costCentre),
+      location: compact(input.location),
+      paymentSiteCode: compact(input.paymentSiteCode),
+      companyCode: compact(input.companyCode),
     })
     : {
       stage: 'Draft',
@@ -3507,6 +3577,9 @@ export const updateReturnedPaymentRequest = async (input: UpdateReturnedPaymentR
         ? expenseNature
         : undefined,
       costCentre: compact(input.costCentre) || existing.costCentre,
+      location: compact(input.location) || existing.location,
+      paymentSiteCode: compact(input.paymentSiteCode) || existing.paymentSiteCode,
+      companyCode: compact(input.companyCode) || existing.companyCode,
     })
     : wasDraft
       ? {

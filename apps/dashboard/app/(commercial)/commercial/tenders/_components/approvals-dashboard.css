@@ -60,6 +60,8 @@
 .ta-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
 .ta-kpi { display: flex; align-items: center; gap: 12px; background: white; border: 1px solid var(--line); border-radius: 12px; padding: 14px; box-shadow: 0 2px 5px #142b5010; min-width: 0; width: 100%; text-align: left; cursor: pointer; transition: transform .12s ease, box-shadow .12s ease; }
 .ta-kpi:hover { transform: translateY(-1px); box-shadow: 0 4px 12px #142b5018; }
+.ta-kpi-active { outline: 2px solid var(--blue); outline-offset: 1px; }
+.ta-linkish { border: 0; background: none; color: var(--blue); padding: 0; font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; }
 .ta-kpi strong { display: block; font-size: 26px; line-height: 1.1; }
 .ta-kpi small { display: block; margin-top: 2px; font-size: 12px; font-weight: 600; color: #334155; }
 .ta-kpi em { display: block; font-style: normal; font-size: 11px; color: var(--muted); margin-top: 2px; }

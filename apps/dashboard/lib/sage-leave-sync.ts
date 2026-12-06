@@ -9,6 +9,7 @@ import {
   type LeaveBalanceDetail,
   normalizeLeaveTypeName,
 } from '@/lib/hris-leave-read';
+import { isLeaveTypeEligibleForEmployee } from '@/lib/leave-management-store';
 
 export type { EmployeeLeaveSummary, LeaveBalanceDetail };
 export { normalizeLeaveTypeName };
@@ -29,6 +30,12 @@ type DleEmployeeLink = {
   fullName: string;
   department: string;
   sageEmployeeId: number;
+  employmentType?: string;
+  employeeCategory?: string;
+  staffCategory?: string;
+  payrollGroup?: string;
+  status?: string;
+  gender?: string;
 };
 
 type SageBalanceRow = {
@@ -436,6 +443,12 @@ WITH ranked AS (
     e.employee_id,
     e.employee_code,
     e.full_name,
+    e.employment_status,
+    e.gender,
+    ISNULL(e.employment_type, N'') AS employment_type,
+    ISNULL(emp.employee_category, N'') AS employee_category,
+    ISNULL(emp.staff_category, N'') AS staff_category,
+    ISNULL(payroll.payroll_group, N'') AS payroll_group,
     ISNULL(j.department, N'Unassigned') AS department,
     TRY_CONVERT(int, src.source_employee_id) AS sage_employee_id,
     ROW_NUMBER() OVER (
@@ -444,18 +457,45 @@ WITH ranked AS (
     ) AS rn
   FROM [hris].[Employees] e
   LEFT JOIN [hris].[EmployeeJobInfo] j ON j.employee_id = e.employee_id
+  LEFT JOIN [hris].[EmployeeEmploymentInfo] emp ON emp.employee_id = e.employee_id
+  LEFT JOIN [hris].[EmployeePayrollSetup] payroll ON payroll.employee_id = e.employee_id
   JOIN [hris].[EmployeeSourceRecords] src
     ON src.employee_id = e.employee_id
    AND src.source_system = N'Sage 300 People Payroll'
   WHERE TRY_CONVERT(int, src.source_employee_id) IS NOT NULL
     ${filter}
 )
-SELECT employee_code AS employeeCode, employee_id AS employeeDbId, full_name AS fullName, department, sage_employee_id AS sageEmployeeId
+SELECT
+  employee_code AS employeeCode,
+  employee_id AS employeeDbId,
+  full_name AS fullName,
+  department,
+  sage_employee_id AS sageEmployeeId,
+  employment_type AS employmentType,
+  employee_category AS employeeCategory,
+  staff_category AS staffCategory,
+  payroll_group AS payrollGroup,
+  employment_status AS status,
+  gender
 FROM ranked
 WHERE rn = 1
 ORDER BY employee_code;`);
   return result.recordset as DleEmployeeLink[];
 };
+
+const sageEmployeeEligibleForLeaveType = (employee: DleEmployeeLink, leaveType: string) =>
+  isLeaveTypeEligibleForEmployee({
+    employeeId: employee.employeeCode,
+    employeeCode: employee.employeeCode,
+    employmentType: employee.employmentType || '',
+    employeeCategory: employee.employeeCategory || '',
+    staffCategory: employee.staffCategory || '',
+    payrollGroup: employee.payrollGroup || '',
+    salaryGrade: '',
+    jobGrade: '',
+    status: employee.status || '',
+    gender: employee.gender || '',
+  }, leaveType);
 
 const upsertBalance = async (
   pool: sql.ConnectionPool,
@@ -478,6 +518,9 @@ const upsertBalance = async (
     return { action: 'skip-hris' as const, leaveType, planned, existing };
   }
   if (!existing && isRestrictedGrantLeaveType(leaveType)) {
+    return { action: 'skip-policy' as const, leaveType, planned, existing };
+  }
+  if (!sageEmployeeEligibleForLeaveType(employee, leaveType)) {
     return { action: 'skip-policy' as const, leaveType, planned, existing };
   }
 
@@ -689,7 +732,10 @@ export async function syncSageLeaveToHris(options: SageLeaveSyncOptions = {}): P
         });
         continue;
       }
-      if (!existing && (group.carryoverOnly || isRestrictedGrantLeaveType(group.leaveType))) {
+      if (
+        !sageEmployeeEligibleForLeaveType(group.employee, group.leaveType)
+        || (!existing && (group.carryoverOnly || isRestrictedGrantLeaveType(group.leaveType)))
+      ) {
         result.skippedPolicy += 1;
         pushSample(result.samples.skipPolicy, { employeeCode: group.employee.employeeCode, leaveType: group.leaveType });
         continue;

@@ -12,6 +12,7 @@ import { resolveLineManagerForEmployee, resolveLineManagerOrThrow } from '@/lib/
 import { paymentEmployeeCodesMatch } from '@/lib/finance-intelligence/payment-access';
 import { resolvePaymentDepartmentHat } from '@/lib/finance-intelligence/payment-department-hats';
 import { directoryPersonNamesMatch } from '@/lib/finance-intelligence/payment-person-match';
+import { DLPC_AGEGE_COST_CENTRE_MANAGER_CODE, isDlpcAgegePayment } from '@/lib/finance-intelligence/payment-cost-centre';
 import { readDirectoryEmployees } from '@/lib/payroll-employee-source';
 import { resolveWorkflowLinkOrigin } from '@/lib/public-app-url';
 import { readProjects } from '@/lib/timesheet-entry-store';
@@ -189,6 +190,9 @@ export const resolvePaymentStageApprover = async (input: {
   costCentre?: string | null;
   supervisorName?: string | null;
   paymentType?: string | null;
+  location?: string | null;
+  paymentSiteCode?: string | null;
+  companyCode?: string | null;
   /** When true, return the directory principal and skip active delegation. */
   principalOnly?: boolean;
 }): Promise<ResolvedPaymentApprover & { delegatedFrom?: { code: string; name: string; delegationId: string } }> => {
@@ -206,11 +210,21 @@ export const resolvePaymentStageApprover = async (input: {
   const stageKey = stage.toLowerCase();
 
   if (/cost\s*centre\s*manager/.test(stageKey)) {
-    const { resolveDepartmentLineManager } = await import('@/lib/department-reporting-manager-sync');
-    const manager = await resolveDepartmentLineManager(input.costCentre || input.department || '');
-    matched = manager?.employee || null;
-    if (!matched && manager?.name) {
-      return { code: manager.code, name: manager.name, employee: null, roles };
+    if (isDlpcAgegePayment(input)) {
+      matched = employees.find((employee) => {
+        if (/inactive|terminated|resigned|retired|deceased|suspend/i.test(compact(employee.status))) return false;
+        return employeeCodeOf(employee).toUpperCase() === DLPC_AGEGE_COST_CENTRE_MANAGER_CODE;
+      }) || null;
+      if (!matched) {
+        return { code: DLPC_AGEGE_COST_CENTRE_MANAGER_CODE, name: 'Mrs TEMITOPE ABIODUN ODULATE', employee: null, roles };
+      }
+    } else {
+      const { resolveDepartmentLineManager } = await import('@/lib/department-reporting-manager-sync');
+      const manager = await resolveDepartmentLineManager(input.costCentre || input.department || '');
+      matched = manager?.employee || null;
+      if (!matched && manager?.name) {
+        return { code: manager.code, name: manager.name, employee: null, roles };
+      }
     }
   } else if (/reporting manager|line manager|supervisor|lead/.test(stageKey)) {
     const hat = resolvePaymentDepartmentHat({

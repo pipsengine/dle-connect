@@ -8,7 +8,9 @@ import { fileURLToPath } from 'node:url';
 import { inflateRawSync } from 'node:zlib';
 import {
   arrearsIncludingUnexplainedGross,
+  appendWorkLocationTableColumn,
   buildDleDataRow,
+  dayrateWorkLocationLabel,
   DLE_TOTAL_EARNINGS_FORMULA,
   insertDlePublicHolidaySheetColumns,
   insertDlePublicHolidayTableColumns,
@@ -31,6 +33,13 @@ assert.match(header, /r="R1"[^>]*>[\s\S]*<v>832<\/v>/);
 assert.match(header, /r="S1"[^>]*>[\s\S]*PH Amt/);
 assert.match(header, /r="T1"[^>]*>[\s\S]*<v>834<\/v>/);
 assert.match(header, /r="AD1"[^>]*>[\s\S]*<v>3<\/v>/);
+assert.match(header, /r="AE1"[^>]*>[\s\S]*Work Location/);
+assert.equal(dayrateWorkLocationLabel('Offshore'), 'Offshore');
+assert.equal(dayrateWorkLocationLabel('OFFSHORE · DL2601'), 'Offshore');
+assert.equal(dayrateWorkLocationLabel('Welding'), 'Onshore');
+assert.equal(dayrateWorkLocationLabel('Welding', true), 'Offshore');
+assert.equal(dayrateWorkLocationLabel('AGEGE'), 'Onshore');
+assert.equal(dayrateWorkLocationLabel(''), 'Onshore');
 
 const table = insertDlePublicHolidayTableColumns(`
 <table><tableColumns count="28">
@@ -58,6 +67,7 @@ const row = buildDleDataRow(5, {
   lastName: 'AWOYEMI',
   jobTitle: 'RIGGER',
   location: 'AGEGE',
+  workLocation: 'Onshore',
   dailyRate: 10250,
   age: '',
   gender: '',
@@ -96,6 +106,10 @@ assert.equal(cellValue('AA5'), 464703.13);
 assert.match(row, /<f>[^<]*\[PH Amt\][^<]*<\/f>/);
 assert.equal(cellValue('AC5'), 464703.13);
 assert.equal(cellValue('AD5'), 441467.97);
+assert.match(row, /r="AE5"[^>]*>[\s\S]*Onshore/);
+const withLocation = appendWorkLocationTableColumn(table);
+assert.match(withLocation, /tableColumns count="31"/);
+assert.match(withLocation, /name="Work Location"/);
 
 const oyewole = arrearsIncludingUnexplainedGross(false, 0, 42150, 46000);
 assert.equal(oyewole.arrears, 3850, 'gross above the hour columns is shown in arrears');

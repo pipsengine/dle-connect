@@ -4,7 +4,13 @@ import { getDleEnterpriseDbPool } from '@/lib/dle-enterprise-db';
 import { readEmployeeAttendanceMonthSummary } from '@/lib/biometric-live-attendance-store';
 import { listEnterpriseNotifications } from '@/lib/enterprise-notifications-store';
 import { normalizeEssNotificationHref } from '@/lib/ess-notification-routing';
-import type { LeaveApplicationRecord, LeaveBalanceRecord, LeaveStatus, WorkflowStage } from '@/lib/leave-management-store';
+import {
+  isLeaveTypeEligibleForEmployee,
+  type LeaveApplicationRecord,
+  type LeaveBalanceRecord,
+  type LeaveStatus,
+  type WorkflowStage,
+} from '@/lib/leave-management-store';
 import type { SessionPayload } from '@/lib/auth/session';
 import { resolveActivePayrollPeriod } from '@/lib/payroll-period-store';
 import type { EmployeeLeaveSummary } from '@/lib/hris-leave-read';
@@ -352,9 +358,11 @@ export async function buildEssDashboardContext(input: {
     listEnterpriseNotifications(session, 'all').catch(() => ({ notifications: [] as Awaited<ReturnType<typeof listEnterpriseNotifications>>['notifications'] })),
   ]);
 
-  const leaveBalances = balanceDetailsToRecords(employee, leaveSummary.balanceDetails);
-  const annualDetail = leaveSummary.balanceDetails.find((item) => item.leaveType.toLowerCase().includes('annual'));
-  const carryForwardDetail = leaveSummary.balanceDetails.find((item) => item.leaveType.toLowerCase().includes('carry'));
+  const eligibleBalanceDetails = leaveSummary.balanceDetails.filter((detail) =>
+    isLeaveTypeEligibleForEmployee(employee, detail.leaveType));
+  const leaveBalances = balanceDetailsToRecords(employee, eligibleBalanceDetails);
+  const annualDetail = eligibleBalanceDetails.find((item) => item.leaveType.toLowerCase().includes('annual'));
+  const carryForwardDetail = eligibleBalanceDetails.find((item) => item.leaveType.toLowerCase().includes('carry'));
   const annualBalance = leaveBalances.find((item) => item.leaveType.toLowerCase().includes('annual'));
   const carryForwardBalance = leaveBalances.find((item) => item.leaveType.toLowerCase().includes('carry'));
   const sickBalance = leaveBalances.find((item) => item.leaveType.toLowerCase().includes('sick'));
@@ -451,8 +459,8 @@ export async function buildEssDashboardContext(input: {
     ...notificationsFromDb,
   ];
 
-  const policyCards = leaveSummary.balanceDetails.length
-    ? leaveSummary.balanceDetails.map((detail) => ({
+  const policyCards = eligibleBalanceDetails.length
+    ? eligibleBalanceDetails.map((detail) => ({
         id: detail.leaveType.toLowerCase().replace(/\s+/g, '-'),
         type: detail.leaveType,
         entitlement: detail.entitlement,
@@ -467,10 +475,18 @@ export async function buildEssDashboardContext(input: {
       }))
     : [
         { id: 'annual-leave', type: 'Annual Leave', entitlement, basis: 'Working days', used, pending, balance, expiryDate: '', eligibilityStatus: annualBalance?.status || 'From HRIS', allowanceStatus: 'From leave policy', policyNote: 'From DLE_Enterprise HRIS leave records.' },
-        { id: 'sick-leave', type: 'Sick Leave', entitlement: sickBalance?.accruedBalance ?? 0, basis: 'Working days', used: sickBalance?.usedBalance ?? 0, pending: sickBalance?.pendingBalance ?? 0, balance: sickBalance?.currentBalance ?? 0, expiryDate: '', eligibilityStatus: sickBalance?.status || 'From HRIS', allowanceStatus: 'No leave allowance', policyNote: 'Medical certificate may be required.' },
-        { id: 'compassionate-leave', type: 'Compassionate Leave', entitlement: compassionateBalance?.accruedBalance ?? 0, basis: 'Working days', used: compassionateBalance?.usedBalance ?? 0, pending: compassionateBalance?.pendingBalance ?? 0, balance: compassionateBalance?.currentBalance ?? 0, expiryDate: '', eligibilityStatus: compassionateBalance?.status || 'From HRIS', allowanceStatus: 'No leave allowance', policyNote: 'Supporting document required where applicable.' },
-        { id: 'exam-leave', type: 'Exam Leave', entitlement: examBalance?.accruedBalance ?? 0, basis: 'Working days', used: examBalance?.usedBalance ?? 0, pending: examBalance?.pendingBalance ?? 0, balance: examBalance?.currentBalance ?? 0, expiryDate: '', eligibilityStatus: examBalance?.status || 'From HRIS', allowanceStatus: 'No leave allowance', policyNote: 'Exam timetable or institution evidence required.' },
-        { id: 'carry-forward-leave', type: 'Carry Forward Leave', entitlement: carryForward, basis: 'Working days', used: carryForwardBalance?.usedBalance ?? 0, pending: carryForwardBalance?.pendingBalance ?? 0, balance: carryForward, expiryDate: `${new Date().getFullYear()}-03-31`, eligibilityStatus: carryForward ? 'Available until 31 March' : 'No carry-forward balance', allowanceStatus: 'Does not trigger leave allowance', policyNote: 'From DLE_Enterprise HRIS leave records.' },
+        ...(isLeaveTypeEligibleForEmployee(employee, 'Sick Leave')
+          ? [{ id: 'sick-leave', type: 'Sick Leave', entitlement: sickBalance?.accruedBalance ?? 0, basis: 'Working days', used: sickBalance?.usedBalance ?? 0, pending: sickBalance?.pendingBalance ?? 0, balance: sickBalance?.currentBalance ?? 0, expiryDate: '', eligibilityStatus: sickBalance?.status || 'From HRIS', allowanceStatus: 'No leave allowance', policyNote: 'Medical certificate may be required.' }]
+          : []),
+        ...(isLeaveTypeEligibleForEmployee(employee, 'Compassionate Leave')
+          ? [{ id: 'compassionate-leave', type: 'Compassionate Leave', entitlement: compassionateBalance?.accruedBalance ?? 0, basis: 'Working days', used: compassionateBalance?.usedBalance ?? 0, pending: compassionateBalance?.pendingBalance ?? 0, balance: compassionateBalance?.currentBalance ?? 0, expiryDate: '', eligibilityStatus: compassionateBalance?.status || 'From HRIS', allowanceStatus: 'No leave allowance', policyNote: 'Supporting document required where applicable.' }]
+          : []),
+        ...(isLeaveTypeEligibleForEmployee(employee, 'Exam Leave')
+          ? [{ id: 'exam-leave', type: 'Exam Leave', entitlement: examBalance?.accruedBalance ?? 0, basis: 'Working days', used: examBalance?.usedBalance ?? 0, pending: examBalance?.pendingBalance ?? 0, balance: examBalance?.currentBalance ?? 0, expiryDate: '', eligibilityStatus: examBalance?.status || 'From HRIS', allowanceStatus: 'No leave allowance', policyNote: 'Exam timetable or institution evidence required.' }]
+          : []),
+        ...(carryForward > 0
+          ? [{ id: 'carry-forward-leave', type: 'Carry Forward Leave', entitlement: carryForward, basis: 'Working days', used: carryForwardBalance?.usedBalance ?? 0, pending: carryForwardBalance?.pendingBalance ?? 0, balance: carryForward, expiryDate: `${new Date().getFullYear()}-03-31`, eligibilityStatus: 'Available until 31 March', allowanceStatus: 'Does not trigger leave allowance', policyNote: 'From DLE_Enterprise HRIS leave records.' }]
+          : []),
       ];
 
   const monthDays = workingDaysInMonthBefore(new Date().getDate());

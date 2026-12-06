@@ -136,6 +136,7 @@ export function ApprovalBoard() {
   const [confirming, setConfirming] = useState<'decision' | 'return' | ''>('');
   const [assessmentValues, setAssessmentValues] = useState<Record<string, string>>(emptyBidNoBidValues());
   const [assessmentErrors, setAssessmentErrors] = useState<Record<string, string>>({});
+  const [kpiFocus, setKpiFocus] = useState<'all' | 'itt' | 'rfq' | 'eoi' | 'overdue' | 'approved'>('all');
 
   useEffect(() => {
     tenderGet<DirectoryEmployee[]>('directory').then(setDirectory).catch(() => setDirectory([]));
@@ -179,11 +180,8 @@ export function ApprovalBoard() {
   const priorBounds = useMemo(() => (mode === 'All time' || customInvalid ? null : previousPeriodBounds(mode, month, from, to, now)), [customInvalid, from, mode, month, now, to]);
 
   const allTenders = useMemo(() => record.rows.filter((row) => tenderApprovalBucket(row) !== 'enquiry'), [record.rows]);
-  /** Full commercial register for KPI totals (includes Proposal Register / historical). */
-  const registerRows = useMemo(() => record.rows.filter((row) => !isEnquiryRecord(row)), [record.rows]);
-  /** Period filter applies to the received date, for the inbox and the KPI strip. */
+  /** Approval workload for the selected period (open + completed). Excludes enquiries and Proposal Register history. */
   const tenders = useMemo(() => allTenders.filter((row) => inPeriod(row, bounds)), [allTenders, bounds]);
-  const periodRegister = useMemo(() => registerRows.filter((row) => inPeriod(row, bounds)), [bounds, registerRows]);
   const pendingMine = useMemo(() => tenders.filter((row) => {
     const bucket = tenderApprovalBucket(row);
     if (proposal && bucket === 'proposal') return true;
@@ -215,26 +213,38 @@ export function ApprovalBoard() {
       if (showStageTabs && stageTab !== 'all' && tenderApprovalBucket(row) !== STAGE_BUCKET[stageTab]) return false;
       if (priority && row.priority !== priority) return false;
       if (sector && !(row.category || '').toLowerCase().includes(sector.trim().toLowerCase())) return false;
+      if (kpiFocus === 'itt' && commercialKindOf(row) !== 'ITT') return false;
+      if (kpiFocus === 'rfq' && commercialKindOf(row) !== 'RFQ') return false;
+      if (kpiFocus === 'eoi' && commercialKindOf(row) !== 'EOI') return false;
+      if (kpiFocus === 'overdue' && !overdueOpportunity(row, now)) return false;
+      if (kpiFocus === 'approved' && bidChoiceOf(row) !== 'Bid') return false;
       if (!text) return true;
       return `${row.referenceNo} ${row.title} ${row.clientName}`.toLowerCase().includes(text);
     });
-  }, [priority, queue, search, sector, showStageTabs, stageTab]);
+  }, [kpiFocus, now, priority, queue, search, sector, showStageTabs, stageTab]);
 
-  /** KPI strip mirrors the dashboard: full period register (incl. Proposal Register), no hardcoded figures. */
+  /** KPI strip = approval workload only (same population as All approvals + Completed for the period). */
   const kpiStats = useMemo(() => {
-    const stats = (rows: TenderOpportunity[]) => ({
-      total: rows.length,
-      approved: rows.filter((row) => bidChoiceOf(row) === 'Bid').length,
-      itt: rows.filter((row) => commercialKindOf(row) === 'ITT').length,
-      rfq: rows.filter((row) => commercialKindOf(row) === 'RFQ').length,
-      eoi: rows.filter((row) => commercialKindOf(row) === 'EOI').length,
-      overdue: rows.filter((row) => overdueOpportunity(row, now)).length,
-    });
-    return {
-      current: stats(periodRegister),
-      prior: priorBounds ? stats(registerRows.filter((row) => inPeriod(row, priorBounds))) : null,
+    const stats = (rows: TenderOpportunity[]) => {
+      const open = rows.filter((row) => {
+        const bucket = tenderApprovalBucket(row);
+        return bucket === 'proposal' || bucket === 'gm' || bucket === 'pending' || bucket === 'review';
+      });
+      return {
+        total: rows.length,
+        pending: open.length,
+        approved: rows.filter((row) => bidChoiceOf(row) === 'Bid').length,
+        itt: rows.filter((row) => commercialKindOf(row) === 'ITT').length,
+        rfq: rows.filter((row) => commercialKindOf(row) === 'RFQ').length,
+        eoi: rows.filter((row) => commercialKindOf(row) === 'EOI').length,
+        overdue: open.filter((row) => overdueOpportunity(row, now)).length,
+      };
     };
-  }, [now, periodRegister, priorBounds, registerRows]);
+    return {
+      current: stats(tenders),
+      prior: priorBounds ? stats(allTenders.filter((row) => inPeriod(row, priorBounds))) : null,
+    };
+  }, [allTenders, now, priorBounds, tenders]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, pageCount);
@@ -540,30 +550,26 @@ export function ApprovalBoard() {
   const { current: kc, prior: kp } = kpiStats;
   const periodNote = bounds ? bounds.label : 'All time';
   const openKpi = (label: string) => {
-    if (label === 'Total Opportunities') {
-      window.location.assign('/commercial/tenders/opportunities');
+    if (label === 'Total Approvals') {
+      setTab('all');
+      setKpiFocus('all');
+      setPage(1);
       return;
     }
-    if (label === 'ITT' || label === 'RFQ' || label === 'EOI') {
-      window.location.assign(`/commercial/tenders/opportunities?tab=${encodeURIComponent(label)}`);
-      return;
-    }
-    if (label === 'Overdue') {
-      window.location.assign('/commercial/tenders/opportunities?tab=Overdue');
-      return;
-    }
-    if (label === 'Approved to Bid') {
-      window.location.assign('/commercial/tenders/opportunities?tab=Approved%20to%20Bid');
-    }
+    if (label === 'ITT') { setTab('all'); setKpiFocus('itt'); setPage(1); return; }
+    if (label === 'RFQ') { setTab('all'); setKpiFocus('rfq'); setPage(1); return; }
+    if (label === 'EOI') { setTab('all'); setKpiFocus('eoi'); setPage(1); return; }
+    if (label === 'Overdue') { setTab('all'); setKpiFocus('overdue'); setPage(1); return; }
+    if (label === 'Approved to Bid') { setTab('completed'); setKpiFocus('approved'); setPage(1); }
   };
 
   const kpiCards = [
-    { label: 'Total Opportunities', value: kc.total, icon: <FileText size={20} />, note: delta(kc.total, kp?.total) },
-    { label: 'Approved to Bid', value: kc.approved, icon: <CheckCircle2 size={20} />, note: delta(kc.approved, kp?.approved) },
-    { label: 'ITT', value: kc.itt, icon: <ClipboardList size={20} />, note: { text: periodNote, tone: 'flat' } },
-    { label: 'RFQ', value: kc.rfq, icon: <ListChecks size={20} />, note: { text: periodNote, tone: 'flat' } },
-    { label: 'EOI', value: kc.eoi, icon: <FileText size={20} />, note: { text: periodNote, tone: 'flat' } },
-    { label: 'Overdue', value: kc.overdue, icon: <Clock size={20} />, note: { text: `${kc.total ? ((kc.overdue / kc.total) * 100).toFixed(1) : '0.0'}% of total`, tone: kc.overdue ? 'down' : 'flat' } },
+    { label: 'Total Approvals', value: kc.total, icon: <FileText size={20} />, note: delta(kc.total, kp?.total), focus: 'all' as const },
+    { label: 'Approved to Bid', value: kc.approved, icon: <CheckCircle2 size={20} />, note: delta(kc.approved, kp?.approved), focus: 'approved' as const },
+    { label: 'ITT', value: kc.itt, icon: <ClipboardList size={20} />, note: { text: periodNote, tone: 'flat' as const }, focus: 'itt' as const },
+    { label: 'RFQ', value: kc.rfq, icon: <ListChecks size={20} />, note: { text: periodNote, tone: 'flat' as const }, focus: 'rfq' as const },
+    { label: 'EOI', value: kc.eoi, icon: <FileText size={20} />, note: { text: periodNote, tone: 'flat' as const }, focus: 'eoi' as const },
+    { label: 'Overdue', value: kc.overdue, icon: <Clock size={20} />, note: { text: `${kc.pending ? ((kc.overdue / kc.pending) * 100).toFixed(1) : '0.0'}% of open`, tone: kc.overdue ? 'down' as const : 'flat' as const }, focus: 'overdue' as const },
   ];
 
   return (
@@ -605,13 +611,22 @@ export function ApprovalBoard() {
         </div>
       </header>
       <p className="ta-period">
-        Period under review: {customInvalid ? 'Choose a valid custom range (start on or before end) — showing all time.' : bounds ? `${bounds.label} · opportunities received in period` : 'All time'}
+        Period under review: {customInvalid ? 'Choose a valid custom range (start on or before end) — showing all time.' : bounds ? `${bounds.label} · approvals received in period` : 'All time'}
         {bounds ? ` (${formatDashDate(bounds.start.toISOString())} – ${formatDashDate(new Date(bounds.end.getTime() - 1).toISOString())})` : ''}
+        {' '}· KPI cards show the approval workload only ({kc.total} in scope · {kc.pending} open)
+        {kpiFocus !== 'all' ? <> · Card filter: <strong>{kpiFocus}</strong> <button type="button" className="ta-linkish" onClick={() => setKpiFocus('all')}>Clear</button></> : null}
       </p>
 
       <div className="ta-kpis">
         {kpiCards.map((card, index) => (
-          <button type="button" className={`ta-kpi k${index}`} key={card.label} onClick={() => openKpi(card.label)} title={`Open ${card.label} details`}>
+          <button
+            type="button"
+            className={`ta-kpi k${index}${kpiFocus === card.focus ? ' ta-kpi-active' : ''}`}
+            key={card.label}
+            onClick={() => openKpi(card.label)}
+            aria-pressed={kpiFocus === card.focus}
+            title={`Show ${card.label} in the approvals inbox`}
+          >
             <span className="ta-kicon">{card.icon}</span>
             <div>
               <strong>{card.value}</strong>

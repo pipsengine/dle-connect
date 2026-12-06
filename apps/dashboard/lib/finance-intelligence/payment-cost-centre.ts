@@ -8,6 +8,19 @@ const compact = (value: unknown) => String(value ?? '').trim();
 
 export const COST_CENTRE_MANAGER_STAGE = 'Cost Centre Manager';
 
+/** Head of DLPC Agege. Production job-title inference must not assign this seat. */
+export const DLPC_AGEGE_COST_CENTRE_MANAGER_CODE = 'P0442';
+
+export const isDlpcAgegePayment = (input?: {
+  location?: string | null;
+  paymentSiteCode?: string | null;
+  companyCode?: string | null;
+} | null) => {
+  const location = compact(input?.location).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const site = compact(input?.paymentSiteCode || input?.companyCode).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return location === 'AGEGE' && (site === 'DLPC' || site === 'DLPCG');
+};
+
 export const isCostCentreManagerStage = (stage?: string | null) =>
   /cost\s*centre\s*manager/i.test(compact(stage));
 
@@ -85,6 +98,9 @@ export const applyCostCentreManagerStage = async (
     projectCode?: string | null;
     supervisorName?: string | null;
     paymentType?: string | null;
+    location?: string | null;
+    paymentSiteCode?: string | null;
+    companyCode?: string | null;
   },
 ) => {
   const next = (stages || []).map((stage) => compact(stage)).filter(Boolean);
@@ -92,7 +108,26 @@ export const applyCostCentreManagerStage = async (
   if (!costCentre) {
     throw new Error('Cost Centre is required. Select a department as the cost centre.');
   }
-  const manager = await resolveDepartmentLineManager(costCentre);
+  const dlpcAgege = isDlpcAgegePayment(input);
+  const manager = dlpcAgege
+    ? await (async () => {
+      const { resolvePaymentStageApprover } = await import('@/lib/finance-intelligence/payment-approval-notify');
+      const head = await resolvePaymentStageApprover({
+        stage: COST_CENTRE_MANAGER_STAGE,
+        requesterCode: input.requesterCode,
+        department: input.department,
+        costCentre,
+        projectCode: input.projectCode,
+        supervisorName: input.supervisorName,
+        paymentType: input.paymentType,
+        location: input.location,
+        paymentSiteCode: input.paymentSiteCode,
+        companyCode: input.companyCode,
+        principalOnly: true,
+      });
+      return head?.code ? { code: head.code, name: head.name, employee: head.employee } : null;
+    })()
+    : await resolveDepartmentLineManager(costCentre);
   if (!manager?.code) {
     throw new Error(`No line manager could be resolved for cost centre "${costCentre}". Choose a department that has a manager in HRIS.`);
   }
@@ -100,7 +135,8 @@ export const applyCostCentreManagerStage = async (
   const reportingIndex = next.findIndex(isReportingOrLineManagerStage);
 
   // The GM seat is added once, last before CFO. Do not also insert Cost Centre Manager.
-  if (isGmEmployee(manager.employee)) {
+  // DLPC Agege keeps the seat: its head is GM Operations, and that is the cost centre approval.
+  if (!dlpcAgege && isGmEmployee(manager.employee)) {
     return dropCostCentreStage(next);
   }
 

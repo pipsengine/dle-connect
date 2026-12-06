@@ -7,6 +7,7 @@ import {
   mobilizationRosterSite,
   mobilizedEmployeeCodes,
   offshoreMobilizationsForSheet,
+  statusOnOffshoreSheet,
 } from './timesheet-mobilization-sheet.ts';
 
 assert.equal(mobilizationBelongsOnSheet('Mr OWOLOJA AKANDE', 'Mr OWOLOJA AKANDE', 'P0072'), true);
@@ -46,6 +47,10 @@ assert.equal(mobilizationRosterSite('IDI_ORO'), 'OFFSHORE', 'a yard site on a mo
 assert.equal(mobilizationRosterSite('IDI - IDI_ORO'), 'OFFSHORE');
 assert.equal(mobilizationRosterSite('OFFSHORE'), 'OFFSHORE');
 assert.equal(mobilizationRosterSite('BONGA'), 'BONGA');
+
+assert.equal(statusOnOffshoreSheet('Active on Crew'), 'Mobilized Offshore');
+assert.equal(statusOnOffshoreSheet('Mobilized Offshore'), 'Mobilized Offshore');
+assert.equal(statusOnOffshoreSheet('Approved Leave'), 'Approved Leave');
 
 const henryOnYardSite = [
   { employeeCode: 'C2725', employeeName: 'Henry Audu Amodu', site: 'IDI_ORO', supervisor: 'Mr KOLAWOLE OJO OLOKO' },

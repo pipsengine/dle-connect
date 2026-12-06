@@ -11,7 +11,12 @@ import { activeLoansVersion, readPayrollLoanApplications, readPayrollLoansConfig
 import { activeTaxVersion, calculatePayrollTax, payrollInputFromEmployee, readPayrollTaxConfig } from '@/lib/payroll-tax-engine';
 import { activePensionVersion, calculatePension, pensionInputFromEmployee, readPayrollPensionConfig } from '@/lib/payroll-pension-engine';
 import { hasLeaveAllowanceInYear } from '@/lib/payroll-leave-allowance-store';
-import { annualLeaveEntitlementForEmployee, dormantLongPolicy, isFourteenDayPaidLeaveEmployee } from '@/lib/leave-management-store';
+import {
+  annualLeaveEntitlementForEmployee,
+  dormantLongPolicy,
+  isFourteenDayPaidLeaveEmployee,
+  isLeaveTypeEligibleForEmployee,
+} from '@/lib/leave-management-store';
 import { listEssReleasedPayrollPeriods, latestEssReleasedPayrollPeriod } from '@/lib/ess-payroll-periods';
 import { isEnterprisePayrollPeriod } from '@/lib/payroll-enterprise-source';
 import { ensureSagePeriodEarningAdjustments } from '@/lib/payroll-period-earning-adjustments-store';
@@ -1050,7 +1055,11 @@ export async function GET(request: Request) {
       approvalStatus: item.approvalStatus,
     })),
     ];
-    const leavePolicyCards = adjustLeavePolicyCardsForEssPending(essContext.leave.policyCards, employeeRequests);
+    const leavePolicyCards = adjustLeavePolicyCardsForEssPending(
+      (essContext.leave.policyCards || []).filter((card) =>
+        isLeaveTypeEligibleForEmployee(employee, String(card.type || ''))),
+      employeeRequests,
+    );
     const confirmedPermanent = String(employee.status || '').toLowerCase().includes('confirmed');
     const fourteenDayPaidLeaveEmployee = isFourteenDayPaidLeaveEmployee(employee);
     const currentYearAllowanceAlreadyPaid = await hasLeaveAllowanceInYear(employee, leaveYear);

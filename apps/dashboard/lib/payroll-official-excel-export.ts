@@ -20,9 +20,9 @@ import {
   type BankScheduleStaffPack,
 } from '@/lib/payroll-bank-schedule-packs';
 import { buildPayrollAttendanceSheet, type PayrollAttendanceSheetRow } from '@/lib/timesheet-payroll-attendance-sheet';
-import { buildTimesheetHoursMapForPayrollPeriod, isTimesheetCountableForPayroll, readTimesheetData } from '@/lib/timesheet-entry-store';
+import { buildTimesheetHoursMapForPayrollPeriod, isTimesheetCountableForPayroll, loadOffshoreEmployeeCodesForPayrollPeriod, readTimesheetData } from '@/lib/timesheet-entry-store';
 import { getPayrollPublicHolidayDates } from '@/lib/nigeria-public-holidays';
-import { NIGHT_INCONVENIENCE_ALLOWANCE_AMOUNT } from '@/lib/timesheet-entry-shared';
+import { isOffshoreTimesheetContext, NIGHT_INCONVENIENCE_ALLOWANCE_AMOUNT } from '@/lib/timesheet-entry-shared';
 import { resolvePayrollCompany, type PayrollCompany } from '@/lib/payroll-schedule-scope';
 import { ngnSalaryScheduleCostSummary } from '@/lib/salary-schedule-overlay';
 import { isPensionEligibleStaff } from '@/lib/payroll-employee-classification';
@@ -167,6 +167,7 @@ type DirectoryEnrichment = Pick<
   | 'dateJoined'
   | 'jobTitle'
   | 'location'
+  | 'workCenter'
   | 'department'
   | 'businessUnit'
   | 'pensionProvider'
@@ -248,6 +249,7 @@ const enrich = (record: PayrollCalculationRecord, dir?: DirectoryEnrichment | nu
     _supervisorHa: compact(dir?.reportingManager || dir?.managerName),
     _jobTitle: compact(record.jobTitle || dir?.jobTitle),
     _location: compact(record.location || dir?.location),
+    _workLocation: isOffshoreTimesheetContext(dir?.workCenter, dir?.workCenter) ? 'Offshore' : 'Onshore',
   };
 };
 
@@ -1361,6 +1363,7 @@ const DAYRATE_DLE_COLUMNS = [
   'WHT',
   'Gross Amount',
   'Amount Payable',
+  'Work Location',
 ] as const;
 
 const DAYRATE_DLPC_COLUMNS = [
@@ -1390,6 +1393,7 @@ const DAYRATE_DLPC_COLUMNS = [
   'WHT',
   'Gross Amount',
   'Amount Payable',
+  'Work Location',
 ] as const;
 
 /** Hours shown beside Wkd Ovt Amt. Sheet hours win; if pay exists with no hours, derive the hours from that pay. */
@@ -1495,6 +1499,7 @@ const buildDayrateDetailSheet = (
         roundMoney(wht),
         roundMoney(totalEarnings),
         roundMoney(netPay),
+        record._workLocation || 'Onshore',
       ] as ExcelCell[];
     }
 
@@ -1525,6 +1530,7 @@ const buildDayrateDetailSheet = (
       roundMoney(wht),
       roundMoney(totalEarnings),
       roundMoney(netPay),
+      record._workLocation || 'Onshore',
     ] as ExcelCell[];
   });
 
@@ -1641,6 +1647,7 @@ const buildDayrateDetailSheet = (
         roundMoney(totals.wht),
         roundMoney(totals.totalEarnings),
         roundMoney(totals.netPay),
+        '',
       ];
       rows.push(row);
     } else {
@@ -1741,6 +1748,7 @@ const buildDayrateDetailSheet = (
         roundMoney(totals.wht),
         roundMoney(totals.totalEarnings),
         roundMoney(totals.netPay),
+        '',
       ];
       rows.push(row);
     }
@@ -1818,9 +1826,16 @@ export const buildOfficialDayrateScheduleWorksheets = async (
   const period = options?.period || '';
   const periodLabel = options?.periodLabel || period || 'Payroll Period';
   const dirMap = directoryByKeys(options?.directoryEmployees || []);
+  const offshoreCodes = period ? await loadOffshoreEmployeeCodesForPayrollPeriod(period) : new Set<string>();
   const dayrate = records
     .filter((record) => record.isDailyRate || upper(record.employmentType).includes('DAILY'))
-    .map((record) => enrich(record, dirMap.get(upper(record.employeeCode)) || dirMap.get(upper(record.employeeId))));
+    .map((record) => {
+      const enriched = enrich(record, dirMap.get(upper(record.employeeCode)) || dirMap.get(upper(record.employeeId)));
+      const bookedOffshore = [enriched.employeeCode, enriched.employeeId, record.employeeCode, record.employeeId]
+        .map((value) => upper(value))
+        .some((code) => code && offshoreCodes.has(code));
+      return bookedOffshore ? { ...enriched, _workLocation: 'Offshore' } : enriched;
+    });
   const attendance = period ? await loadDayrateAttendanceByEmpCode(period) : new Map<string, PayrollAttendanceSheetRow>();
 
   const company = options?.company || null;

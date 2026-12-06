@@ -821,6 +821,52 @@ export const calculateTimesheetPeriodForMonth = (year: number, month: number): T
   return calculateTimesheetPeriod(endDate);
 };
 
+/** Everyone on an offshore timesheet is Offshore for the payment schedule, including crew the sheet had left as Active on Crew. */
+export const loadOffshoreEmployeeCodesForPayrollPeriod = async (period: string): Promise<Set<string>> => {
+  const token = String(period || '').trim().replace(/^per-/i, '');
+  const match = /^(\d{4})-(\d{2})$/.exec(token);
+  if (!match) return new Set();
+  const bounds = calculateTimesheetPeriodForMonth(Number(match[1]), Number(match[2]));
+  try {
+    const pool = await getDleEnterpriseDbPool();
+    if (!pool) return new Set();
+    const result = await pool.request()
+      .input('StartDate', sql.NVarChar(10), bounds.startDate)
+      .input('EndDate', sql.NVarChar(10), bounds.endDate)
+      .query(`
+        SELECT DISTINCT l.EmployeeCode AS code,
+          t.LocationName AS sheet_location,
+          t.WorkCenterName AS sheet_centre,
+          l.LocationName AS line_location,
+          l.WorkCenterName AS line_centre,
+          l.OperationalStatus AS operational_status
+        FROM [tsmgmt].[Timesheets] t
+        INNER JOIN [tsmgmt].[TimesheetEntryLines] l ON l.TimesheetId = t.Id
+        WHERE CONVERT(varchar(10), t.WorkDate, 23) >= @StartDate
+          AND CONVERT(varchar(10), t.WorkDate, 23) <= @EndDate
+          AND (
+            t.LocationName LIKE N'%OFFSHORE%'
+            OR t.WorkCenterName LIKE N'%OFFSHORE%'
+            OR l.LocationName LIKE N'%OFFSHORE%'
+            OR l.WorkCenterName LIKE N'%OFFSHORE%'
+            OR l.OperationalStatus = N'Mobilized Offshore'
+          )
+      `);
+    const codes = new Set<string>();
+    for (const row of result.recordset || []) {
+      const offshore = String(row.operational_status || '') === 'Mobilized Offshore'
+        || isOffshoreTimesheetContext(row.sheet_location, row.sheet_centre)
+        || isOffshoreTimesheetContext(row.line_location, row.line_centre);
+      const code = String(row.code || '').trim().toUpperCase();
+      if (offshore && code) codes.add(code);
+    }
+    return codes;
+  } catch (error) {
+    console.warn('[Dayrate] Offshore work-location lookup skipped:', error instanceof Error ? error.message : error);
+    return new Set();
+  }
+};
+
 export const getTimesheetDate = () => TIMESHEET_DATE;
 
 const dbEnsureState: { promise: Promise<void> | null } = { promise: null };

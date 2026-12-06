@@ -12,8 +12,8 @@ import type { PayrollCalculationRecord } from '@/lib/payroll-calculation-service
 import { dayrateProfileTransportAmounts, sumTransportEarningLines } from '@/lib/payroll-earnings-engine';
 import { loadDayrateAttendanceByEmpCode } from '@/lib/payroll-official-excel-export';
 import type { PayrollCompany } from '@/lib/payroll-schedule-scope';
-import { NIGHT_INCONVENIENCE_ALLOWANCE_AMOUNT } from '@/lib/timesheet-entry-shared';
-import { buildTimesheetHoursMapForPayrollPeriod, lookupPayrollTimesheetHours, type PayrollTimesheetHoursEntry } from '@/lib/timesheet-entry-store';
+import { isOffshoreTimesheetContext, NIGHT_INCONVENIENCE_ALLOWANCE_AMOUNT } from '@/lib/timesheet-entry-shared';
+import { buildTimesheetHoursMapForPayrollPeriod, loadOffshoreEmployeeCodesForPayrollPeriod, lookupPayrollTimesheetHours, type PayrollTimesheetHoursEntry } from '@/lib/timesheet-entry-store';
 
 const roundMoney = (value: number) => Math.round((Number.isFinite(value) ? value : 0) * 100) / 100;
 const compact = (value: unknown) => String(value || '').trim();
@@ -234,7 +234,11 @@ const cellXmlFormula = (ref: string, formula: string, value?: number, style?: st
 };
 
 const MONEY_STYLE = '1';
-const DLE_LAST_COLUMN = 'AD';
+const DLE_LAST_COLUMN = 'AE';
+
+/** Offshore when the work centre or site is offshore, or the contractor was booked on an offshore timesheet. A trade such as Welding stays Onshore. */
+export const dayrateWorkLocationLabel = (workCenter: unknown, bookedOffshore = false) =>
+  (bookedOffshore || isOffshoreTimesheetContext(String(workCenter ?? ''), String(workCenter ?? '')) ? 'Offshore' : 'Onshore');
 
 /** Named columns, so PH Amt cannot fall outside a Wkd Earning:Arrears range. */
 export const DLE_TOTAL_EARNINGS_FORMULA = [
@@ -291,7 +295,7 @@ export const rebuildDleHeaderRow = (headerRowXml: string) => {
     'Total Weekday', 'Weekday OVT', 'Total Saturday', 'Total Sunday', 'Public Holiday', 'Night Worked',
     'Wkd Earning', 'Wkd Ovt Amt', 'Sat Ovt Amt', 'Sun Ovt Amt', 'PH Amt', 'Night Amt',
     'Meal Allowance', 'Transport', 'Site Allowance', 'TCM Meal', 'TCM TRANSPORT', 'Arrears',
-    'Total Earnings', 'WHT', 'Gross Amount', 'Amount Payable',
+    'Total Earnings', 'WHT', 'Gross Amount', 'Amount Payable', 'Work Location',
   ];
   if (moved.size === 0) {
     labels.forEach((label, index) => moved.set(index + 1, cellXml(`${columnLetters(index + 1)}1`, label)));
@@ -299,8 +303,9 @@ export const rebuildDleHeaderRow = (headerRowXml: string) => {
     moved.set(13, cellXml('M1', 'Public Holiday'));
     moved.set(19, cellXml('S1', 'PH Amt'));
   }
-  const inner = Array.from({ length: 30 }, (_, index) => moved.get(index + 1) || cellXml(`${columnLetters(index + 1)}1`, labels[index]));
-  return `<row r="1" spans="1:30" x14ac:dyDescent="0.3">${inner.join('')}</row>`;
+  moved.set(31, cellXml('AE1', 'Work Location'));
+  const inner = Array.from({ length: 31 }, (_, index) => moved.get(index + 1) || cellXml(`${columnLetters(index + 1)}1`, labels[index]));
+  return `<row r="1" spans="1:31" x14ac:dyDescent="0.3">${inner.join('')}</row>`;
 };
 
 const withPublicHolidayTotal = (tableXml: string) => tableXml.replace(
@@ -342,6 +347,32 @@ export const insertDlePublicHolidaySheetColumns = (sheetXml: string) => {
   ];
   const cols = next.map((width, index) => `<col min="${index + 1}" max="${index + 1}" width="${width}" customWidth="1"/>`).join('');
   return sheetXml.replace(match[0], `<cols>${cols}</cols>`);
+};
+
+/** Text column after Amount Payable, so pay formulas and the bank lookup stay on their current columns. */
+export const appendWorkLocationTableColumn = (tableXml: string) => {
+  if (/name="Work Location"/.test(tableXml)) return tableXml;
+  const count = Number((tableXml.match(/tableColumns count="(\d+)"/) || [])[1] || 0);
+  return tableXml
+    .replace(/tableColumns count="\d+"/, `tableColumns count="${count + 1}"`)
+    .replace(
+      /<\/tableColumns>/,
+      '<tableColumn id="42" xr3:uid="{C0FFEE00-0000-4000-8000-000000000042}" name="Work Location"/></tableColumns>',
+    );
+};
+
+const appendSheetColumn = (sheetXml: string, columnIndex: number, width = 16) => {
+  if (!/<cols>/.test(sheetXml) || new RegExp(`<col\\b[^>]*\\bmin="${columnIndex}"`).test(sheetXml)) return sheetXml;
+  return sheetXml.replace(/<\/cols>/, `<col min="${columnIndex}" max="${columnIndex}" width="${width}" customWidth="1"/></cols>`);
+};
+
+const appendHeaderLabel = (headerRowXml: string, column: string, label: string) => {
+  const cell = cellXml(`${column}1`, label);
+  if (!headerRowXml) return `<row r="1">${cell}</row>`;
+  if (new RegExp(`r="${column}1"`).test(headerRowXml)) {
+    return headerRowXml.replace(new RegExp(`<c\\b[^>]*\\br="${column}1"[^>]*(?:/>|>[\\s\\S]*?</c>)`), cell);
+  }
+  return headerRowXml.replace(/<\/row>\s*$/, `${cell}</row>`);
 };
 
 const extractSheetRow = (sheetXml: string, rowNumber: number) => {
@@ -386,7 +417,7 @@ const sumDetailRows = (rows: DetailRow[]) => ({
 });
 
 export const buildDleDataRow = (rowNum: number, row: DetailRow) =>
-  `<row r="${rowNum}" spans="1:30" x14ac:dyDescent="0.25">${
+  `<row r="${rowNum}" spans="1:31" x14ac:dyDescent="0.25">${
     [
       cellXml(`A${rowNum}`, row.code),
       cellXml(`B${rowNum}`, row.firstName),
@@ -418,6 +449,7 @@ export const buildDleDataRow = (rowNum: number, row: DetailRow) =>
       cellXmlFormula(`AB${rowNum}`, '0.05*Table4[[#This Row],[Total Earnings]]', row.wht, MONEY_STYLE),
       cellXmlFormula(`AC${rowNum}`, 'Table4[[#This Row],[Total Earnings]]', row.totalEarnings, MONEY_STYLE),
       cellXmlFormula(`AD${rowNum}`, 'Table4[[#This Row],[Gross Amount]]-Table4[[#This Row],[WHT]]', row.netPay, MONEY_STYLE),
+      cellXml(`AE${rowNum}`, row.workLocation || 'Onshore'),
     ].join('')
   }</row>`;
 
@@ -425,7 +457,7 @@ const buildDleTotalsRow = (rowNum: number, totals: ReturnType<typeof sumDetailRo
   const table = 'Table4';
   const f = (col: string, formula: string, value: number, style?: string) =>
     cellXmlFormula(`${col}${rowNum}`, formula, value, style);
-  return `<row r="${rowNum}" spans="1:30" x14ac:dyDescent="0.25">${
+  return `<row r="${rowNum}" spans="1:31" x14ac:dyDescent="0.25">${
     f('A', `SUBTOTAL(103,${table}[Contractor Code])`, totals.count)
     + f('I', `SUBTOTAL(109,${table}[Total Weekday])`, totals.weekDays)
     + f('J', `SUBTOTAL(109,${table}[Weekday OVT])`, totals.weekdayOvtHrs)
@@ -453,7 +485,7 @@ const buildDleTotalsRow = (rowNum: number, totals: ReturnType<typeof sumDetailRo
 };
 
 const buildDlpcDataRow = (rowNum: number, row: DetailRow) =>
-  `<row r="${rowNum}" spans="1:25" x14ac:dyDescent="0.25">${
+  `<row r="${rowNum}" spans="1:26" x14ac:dyDescent="0.25">${
     [
       cellXml(`A${rowNum}`, row.code),
       cellXml(`B${rowNum}`, row.firstName),
@@ -480,6 +512,7 @@ const buildDlpcDataRow = (rowNum: number, row: DetailRow) =>
       cellXml(`W${rowNum}`, row.wht || null, row.wht ? MONEY_STYLE : undefined),
       cellXml(`X${rowNum}`, row.totalEarnings || null, row.totalEarnings ? MONEY_STYLE : undefined),
       cellXml(`Y${rowNum}`, row.netPay || null, row.netPay ? MONEY_STYLE : undefined),
+      cellXml(`Z${rowNum}`, row.workLocation || 'Onshore'),
     ].join('')
   }</row>`;
 
@@ -487,7 +520,7 @@ const buildDlpcTotalsRow = (rowNum: number, totals: ReturnType<typeof sumDetailR
   const table = 'Table52';
   const f = (col: string, formula: string, value: number, style?: string) =>
     cellXmlFormula(`${col}${rowNum}`, formula, value, style);
-  return `<row r="${rowNum}" spans="1:25" x14ac:dyDescent="0.25">${
+  return `<row r="${rowNum}" spans="1:26" x14ac:dyDescent="0.25">${
     f('A', `SUBTOTAL(103,${table}[Contractor Code])`, totals.count)
     + f('E', `SUBTOTAL(109,${table}[Daily Rate])`, totals.dailyRate, MONEY_STYLE)
     + f('H', `SUBTOTAL(109,${table}[Total Weekday])`, totals.weekDays)
@@ -711,6 +744,7 @@ type DetailRow = {
   lastName: string;
   jobTitle: string;
   location: string;
+  workLocation: string;
   dailyRate: number;
   age: string | number;
   gender: string;
@@ -805,6 +839,7 @@ const detailRowFromEntry = (
   payrollHours: Map<string, PayrollTimesheetHoursEntry>,
   asOf: Date,
   period?: string,
+  offshoreCodes?: Set<string>,
 ): DetailRow => {
   const schedule = entry.scheduleRow;
   const record = entry.record;
@@ -927,6 +962,13 @@ const detailRowFromEntry = (
     lastName: names.lastName || att?.lastName || compact(schedule?.lastName) || '',
     jobTitle: compact(schedule?.jobTitle || record?.jobTitle || dir?.jobTitle || att?.jobTitle),
     location: compact(schedule?.location || record?.location || dir?.location || att?.location),
+    workLocation: dayrateWorkLocationLabel(dir?.workCenter, Boolean(
+      offshoreCodes?.has(code)
+      || offshoreCodes?.has(upper(record?.employeeCode))
+      || offshoreCodes?.has(upper(record?.employeeId))
+      || offshoreCodes?.has(upper(schedule?.employeeCode))
+      || offshoreCodes?.has(upper(dir?.employeeCode)),
+    )),
     dailyRate,
     age: ageFromDateOfBirth(dir?.dateOfBirth, asOf),
     gender: compact(dir?.gender).slice(0, 1).toUpperCase(),
@@ -970,10 +1012,11 @@ const buildDetailRows = async (
   }
   const attendance = period ? await loadDayrateAttendanceByEmpCode(period) : new Map();
   const payrollHours = period ? await buildTimesheetHoursMapForPayrollPeriod(period).catch(() => new Map<string, PayrollTimesheetHoursEntry>()) : new Map<string, PayrollTimesheetHoursEntry>();
+  const offshoreCodes = period ? await loadOffshoreEmployeeCodesForPayrollPeriod(period) : new Set<string>();
   const roster = buildDayrateExportRoster({ period, calculatedRecords: records, directoryEmployees, company });
   const asOf = periodAsOfDate(period);
-  const dle = roster.filter((entry) => entry.company === 'DLE').map((entry) => detailRowFromEntry(entry, dirMap, attendance, payrollHours, asOf, period));
-  const dlpc = roster.filter((entry) => entry.company === 'DLPC').map((entry) => detailRowFromEntry(entry, dirMap, attendance, payrollHours, asOf, period));
+  const dle = roster.filter((entry) => entry.company === 'DLE').map((entry) => detailRowFromEntry(entry, dirMap, attendance, payrollHours, asOf, period, offshoreCodes));
+  const dlpc = roster.filter((entry) => entry.company === 'DLPC').map((entry) => detailRowFromEntry(entry, dirMap, attendance, payrollHours, asOf, period, offshoreCodes));
   return { dle, dlpc };
 };
 
@@ -1013,13 +1056,13 @@ export const buildDayratePaymentScheduleXlsx = async (input: {
     )
     : null;
   if (dleFilled) {
-    entries.set('xl/worksheets/sheet2.xml', Buffer.from(insertDlePublicHolidaySheetColumns(dleFilled.sheetXml), 'utf8'));
+    entries.set('xl/worksheets/sheet2.xml', Buffer.from(appendSheetColumn(insertDlePublicHolidaySheetColumns(dleFilled.sheetXml), 31), 'utf8'));
     const table2 = entries.get('xl/tables/table2.xml')?.toString('utf8');
     if (table2) {
       entries.set(
         'xl/tables/table2.xml',
         Buffer.from(applyDayrateContractorHeadings(patchTableXml(
-          insertDlePublicHolidayTableColumns(table2),
+          appendWorkLocationTableColumn(insertDlePublicHolidayTableColumns(table2)),
           `A1:${DLE_LAST_COLUMN}${dleFilled.totalRowNum}`,
           `A1:${DLE_LAST_COLUMN}${Math.max(1, dleFilled.totalRowNum - 1)}`,
         )), 'utf8'),
@@ -1028,15 +1071,26 @@ export const buildDayratePaymentScheduleXlsx = async (input: {
   }
 
   const dlpcFilled = sheet3Template
-    ? fillDetailTableSheet(sheet3Template, dlpc, 'Y', buildDlpcDataRow, buildDlpcTotalsRow)
+    ? fillDetailTableSheet(
+      sheet3Template,
+      dlpc,
+      'Z',
+      buildDlpcDataRow,
+      buildDlpcTotalsRow,
+      appendHeaderLabel(extractSheetRow(sheet3Template, 1), 'Z', 'Work Location'),
+    )
     : null;
   if (dlpcFilled) {
-    entries.set('xl/worksheets/sheet3.xml', Buffer.from(dlpcFilled.sheetXml, 'utf8'));
+    entries.set('xl/worksheets/sheet3.xml', Buffer.from(appendSheetColumn(dlpcFilled.sheetXml, 26), 'utf8'));
     const table3 = entries.get('xl/tables/table3.xml')?.toString('utf8');
     if (table3) {
       entries.set(
         'xl/tables/table3.xml',
-        Buffer.from(applyDayrateContractorHeadings(patchTableXml(table3, `A1:Y${dlpcFilled.totalRowNum}`, `A1:Y${Math.max(1, dlpcFilled.totalRowNum - 1)}`)), 'utf8'),
+        Buffer.from(applyDayrateContractorHeadings(patchTableXml(
+          appendWorkLocationTableColumn(table3),
+          `A1:Z${dlpcFilled.totalRowNum}`,
+          `A1:Z${Math.max(1, dlpcFilled.totalRowNum - 1)}`,
+        )), 'utf8'),
       );
     }
   }

@@ -18,6 +18,8 @@ import {
   hrSetAnnualLeaveRemovesConfirmationLock,
   readHrSetAnnualLeaveKeys,
   isFourteenDayPaidLeaveEmployee,
+  isLeaveTypeEligibleForEmployee,
+  leaveTypeIneligibilityMessage,
   annualLeaveEntitlementForEmployee,
   auditLeaveAction,
   readLeaveApplicationsForReconciliation,
@@ -2329,6 +2331,10 @@ export const validateEssLeaveApplication = async (input: {
   });
   if (conflict) return { ok: false as const, status: 409, message: conflict.message };
 
+  if (!isLeaveTypeEligibleForEmployee(employee, leaveType)) {
+    return { ok: false as const, status: 409, message: leaveTypeIneligibilityMessage(leaveType) };
+  }
+
   const employeeBalance = await readEmployeeLeaveBalanceForValidation(employee, leaveType);
   const availableBalance = employeeBalance?.currentBalance
     ?? (leaveType === 'Annual Leave' ? annualLeaveEntitlementForEmployee(employee) : 0);
@@ -2350,6 +2356,13 @@ export const validateEssLeaveApplication = async (input: {
     employeeId: employee.employeeId,
     employeeCode: employee.employeeCode,
     employeeCategory: employee.employeeCategory || employee.employmentType,
+    employmentType: employee.employmentType,
+    staffCategory: employee.staffCategory,
+    payrollGroup: employee.payrollGroup,
+    salaryGrade: employee.salaryGrade,
+    jobGrade: employee.jobGrade,
+    employmentStatus: employee.status,
+    gender: employee.gender,
     leaveType,
     days: regularized.days,
     startDate,
