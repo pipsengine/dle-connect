@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -12,6 +12,7 @@ import {
   Unlock,
   UserRoundCheck,
 } from 'lucide-react';
+import { accountMatchesQuery } from '@/lib/it-support/account-recovery-search';
 import { ItSupportBreadcrumbs } from '../it-support-portal-shell';
 
 type RecoveryUser = {
@@ -20,8 +21,10 @@ type RecoveryUser = {
   employeeCode?: string;
   employeeId?: string;
   fullName: string;
+  surname?: string;
   email?: string;
   department?: string;
+  unit?: string;
   jobTitle?: string;
   status: string;
   roles: string[];
@@ -62,29 +65,30 @@ export default function AccountRecoveryClient() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [tone, setTone] = useState<'info' | 'success' | 'error'>('info');
+  const requestSeq = useRef(0);
 
-  const load = async (q = query, onlyIssues = issuesOnly) => {
+  const load = async () => {
+    const seq = ++requestSeq.current;
     setLoading(true);
-    setMessage('');
     try {
-      const params = new URLSearchParams();
-      if (q.trim()) params.set('q', q.trim());
-      params.set('issuesOnly', onlyIssues ? '1' : '0');
-      const response = await fetch(`/api/it-support/account-recovery?${params.toString()}`, { cache: 'no-store' });
+      const response = await fetch('/api/it-support/account-recovery?issuesOnly=0', { cache: 'no-store' });
       const json = await response.json();
+      if (seq !== requestSeq.current) return;
       if (!response.ok) throw new Error(json.error || 'Unable to load account recovery queue.');
       const nextUsers = (json.data?.users || []) as RecoveryUser[];
       setUsers(nextUsers);
       setSummary(json.data?.summary || null);
-      if (!selectedId && nextUsers[0]) setSelectedId(nextUsers[0].id);
-      if (selectedId && !nextUsers.some((user) => user.id === selectedId) && nextUsers[0]) {
-        setSelectedId(nextUsers[0].id);
-      }
+      setSelectedId((current) => (
+        current && nextUsers.some((user) => user.id === current)
+          ? current
+          : nextUsers.find((user) => user.issues.length)?.id || nextUsers[0]?.id || ''
+      ));
     } catch (error) {
+      if (seq !== requestSeq.current) return;
       setTone('error');
       setMessage(error instanceof Error ? error.message : 'Unable to load accounts.');
     } finally {
-      setLoading(false);
+      if (seq === requestSeq.current) setLoading(false);
     }
   };
 
@@ -93,9 +97,23 @@ export default function AccountRecoveryClient() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const visible = useMemo(() => {
+    const q = query.trim();
+    return users.filter((user) => {
+      if (!accountMatchesQuery(user, q)) return false;
+      if (!q && issuesOnly && user.issues.length === 0) return false;
+      return true;
+    });
+  }, [users, query, issuesOnly]);
+
+  useEffect(() => {
+    if (!visible.length) return;
+    if (!visible.some((user) => user.id === selectedId)) setSelectedId(visible[0].id);
+  }, [visible, selectedId]);
+
   const selected = useMemo(
-    () => users.find((user) => user.id === selectedId) || users[0] || null,
-    [users, selectedId],
+    () => visible.find((user) => user.id === selectedId) || null,
+    [visible, selectedId],
   );
 
   const recover = async (action: 'recover-account' | 'unlock' | 'activate' | 'reset-password' = 'recover-account') => {
@@ -119,7 +137,7 @@ export default function AccountRecoveryClient() {
       const successMessage = String(json.data?.message || 'Account recovered.');
       setTone(notification && notification.sent === false ? 'info' : 'success');
       setMessage(successMessage);
-      await load(query, issuesOnly);
+      await load();
       setSelectedId(selected.id);
     } catch (error) {
       setTone('error');
@@ -196,42 +214,35 @@ export default function AccountRecoveryClient() {
                   <input
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') void load(query, issuesOnly);
-                    }}
-                    placeholder="e.g. NYSC0032"
+                    placeholder="Name, staff code, or email"
                     className="ml-2 h-full w-full text-sm font-bold outline-none"
+                    autoComplete="off"
                   />
                 </span>
               </label>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => void load(query, issuesOnly)}
-                  className="inline-flex h-9 items-center rounded-lg bg-slate-950 px-3 text-xs font-black text-white"
-                >
-                  Search
-                </button>
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-600">
                   <input
                     type="checkbox"
                     checked={issuesOnly}
-                    onChange={(event) => {
-                      const next = event.target.checked;
-                      setIssuesOnly(next);
-                      void load(query, next);
-                    }}
+                    onChange={(event) => setIssuesOnly(event.target.checked)}
                   />
                   Show only accounts with issues
                 </label>
+                <span className="text-xs font-bold text-slate-500">
+                  {loading && users.length === 0 ? 'Loading…' : `${visible.length} shown`}
+                </span>
               </div>
+              {query.trim() ? (
+                <p className="text-[11px] font-semibold text-slate-500">Searching every account as you type, including accounts with no issues.</p>
+              ) : null}
             </div>
             <div className="max-h-[62vh] overflow-y-auto">
-              {loading ? (
+              {loading && users.length === 0 ? (
                 <p className="p-4 text-sm font-semibold text-slate-500">Loading accounts…</p>
-              ) : users.length === 0 ? (
+              ) : visible.length === 0 ? (
                 <p className="p-4 text-sm font-semibold text-slate-500">No matching accounts.</p>
-              ) : users.map((user) => (
+              ) : visible.map((user) => (
                 <button
                   key={user.id}
                   type="button"
@@ -253,7 +264,7 @@ export default function AccountRecoveryClient() {
 
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             {!selected ? (
-              <p className="text-sm font-semibold text-slate-500">Select an account to recover.</p>
+              <p className="text-sm font-semibold text-slate-500">{query.trim() ? 'No account matches this search.' : 'Select an account to recover.'}</p>
             ) : (
               <div className="space-y-5">
                 <div>

@@ -1300,7 +1300,8 @@ export const resolveTimesheetEntry = async (input: { periodId: string; workDate:
     const carriedOffshore = bookedOffshoreLinesForSheet(crew, location || 'OFFSHORE')
       .filter((row) => {
         const code = text(row.employeeCode).toUpperCase();
-        return Boolean(code) && !present.has(code) && !endedOffshoreCodes.has(code);
+        return Boolean(code) && !present.has(code) && !endedOffshoreCodes.has(code)
+          && (mobilizedCodes.has(code) || legacyOffshoreCodes.has(code));
       })
       .map((row) => ({
         employeeCode: text(row.employeeCode),
@@ -1337,30 +1338,24 @@ export const resolveTimesheetEntry = async (input: { periodId: string; workDate:
     }
     timesheet.lines = timesheet.lines.map((line) => {
       const code = text(line.employeeCode).toUpperCase();
-      const onOffshoreSheet = timesheetLocationsMatch(location || timesheet.location, 'OFFSHORE')
-        || timesheetLocationsMatch(line.location, 'OFFSHORE');
-      if (onOffshoreSheet) {
-        return {
-          ...line,
-          location: text(line.location) || 'OFFSHORE',
-          operationalStatus: statusOnOffshoreSheet(line.operationalStatus),
-        };
-      }
       const offshore = offshoreCrew.find((row) => text(row.employeeCode).toUpperCase() === code);
       if (offshore || legacyOffshoreCodes.has(code)) {
-        if (!offshore) return line;
         return {
           ...line,
-          location: text(offshore.site) || line.location,
+          location: text(offshore?.site) || text(line.location) || 'OFFSHORE',
           operationalStatus: statusOnOffshoreSheet(line.operationalStatus),
         };
       }
       const row = assignmentByCode.get(code);
-      if (!row) return line;
+      if (!row) return {
+        ...line,
+        operationalStatus: line.operationalStatus === 'Approved Leave' ? 'Approved Leave' : 'Active on Crew',
+      };
       return {
         ...line,
         location: text(row.LocationName) || line.location,
         workCenter: text(row.WorkCenterName) || line.workCenter,
+        operationalStatus: line.operationalStatus === 'Approved Leave' ? 'Approved Leave' : (text(row.OperationalStatus) || 'Active on Crew'),
       };
     });
     const removed = await confirmedRemovalEmployeeCodes(supervisor);
@@ -1376,7 +1371,7 @@ export const resolveTimesheetEntry = async (input: { periodId: string; workDate:
         employeeName: text(row.EmployeeName),
         location: text(row.LocationName),
         workCenter: text(row.WorkCenterName),
-        operationalStatus: onLeave ? 'Approved Leave' : (timesheetLocationsMatch(location || timesheet.location, 'OFFSHORE') ? 'Mobilized Offshore' : (text(row.OperationalStatus) || 'Active on Crew')),
+        operationalStatus: onLeave ? 'Approved Leave' : (text(row.OperationalStatus) || 'Active on Crew'),
         attendanceStatus: onLeave ? 'Approved Leave' : '',
         attendanceNote: '',
         exceptional: false,
@@ -1676,10 +1671,11 @@ export const saveTimesheetEntry = async (input: {
   if (!resolved.timesheet && !resolved.bookingAllowed) throw new Error(resolved.message);
   const liveAttendance = await readTimesheetLiveAttendanceSafe(input.workDate);
   const approvedLeaveCodes = new Set((resolved.approvedLeaveCodes || []).map((code) => text(code).toUpperCase()));
+  const activeMobilizedCodes = new Set((resolved.offshoreCrew || []).map((row) => text(row.employeeCode).toUpperCase()));
   const absentWithBookings = (input.lines || []).filter((line) => {
     const code = text(line.employeeCode).toUpperCase();
     const onLeave = approvedLeaveCodes.has(code) || text(line.operationalStatus) === 'Approved Leave' || text(line.attendanceStatus) === 'Approved Leave';
-    const offshore = text(line.operationalStatus) === 'Mobilized Offshore';
+    const offshore = activeMobilizedCodes.has(code);
     if (onLeave || offshore) return false;
     const punch = liveAttendance.byCode[code];
     const absent = !punch || text(punch.attendanceStatus).toLowerCase() === 'absent';
@@ -1764,10 +1760,10 @@ export const saveTimesheetEntry = async (input: {
       const weekendLeave = classification.dayKind !== 'Weekday' && ((resolved.approvedLeaveCodes || []).includes(code.toUpperCase()) || text(line.operationalStatus) === 'Approved Leave' || text(line.attendanceStatus) === 'Approved Leave');
       if (weekendLeave) continue;
       const nightOn = onLeave || weekendLeave || line.nightWork ? false : Boolean(line.nightSession);
-      const onOffshoreSheet = timesheetLocationsMatch(saveInput.location, 'OFFSHORE') || timesheetLocationsMatch(line.location, 'OFFSHORE');
+      const activelyMobilized = activeMobilizedCodes.has(code.toUpperCase());
       const operationalStatus = onLeave || weekendLeave
         ? 'Approved Leave'
-        : (onOffshoreSheet ? statusOnOffshoreSheet(line.operationalStatus) : text(line.operationalStatus));
+        : (activelyMobilized ? statusOnOffshoreSheet(line.operationalStatus) : (text(line.operationalStatus) === 'Mobilized Offshore' ? 'Active on Crew' : text(line.operationalStatus)));
       const lineId = newId('ln');
       await new sql.Request(transaction)
         .input('Id', sql.NVarChar(40), lineId)

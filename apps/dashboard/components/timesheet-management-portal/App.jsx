@@ -17,6 +17,7 @@ import CorrectionsAdjustments from './pages/CorrectionsAdjustments';
 import Configuration from './pages/Configuration';
 import LabourCost from './pages/LabourCost';
 import ProjectRegistry from './pages/ProjectRegistry';
+import TimesheetArrears from './pages/TimesheetArrears';
 
 const pages = {
   Dashboard,
@@ -30,6 +31,7 @@ const pages = {
   Approvals,
   'Corrections & Adjustments': CorrectionsAdjustments,
   Reports,
+  'Timesheet Arrears': TimesheetArrears,
   'Project Man-Hours & Labour Cost': LabourCost,
   'Project Registry': ProjectRegistry,
   Configuration,
@@ -47,6 +49,7 @@ const pageSlugs = {
   Approvals: 'approvals',
   'Corrections & Adjustments': 'corrections',
   Reports: 'reports',
+  'Timesheet Arrears': 'arrears',
   'Project Man-Hours & Labour Cost': 'labour',
   'Project Registry': 'projects',
   Configuration: 'configuration',

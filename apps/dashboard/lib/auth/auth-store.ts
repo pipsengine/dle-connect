@@ -511,7 +511,7 @@ export const readSecurityAudit = async () => {
   } satisfies SecurityAudit));
 };
 
-export const readLoginHistory = async () => {
+export const readLoginHistory = async (): Promise<LoginHistory[]> => {
   const pool = await authDb();
   if (!pool) return readJson<LoginHistory[]>(LOGIN_PATH, []);
   const result = await pool.request().query(`SELECT TOP (1000) [Id],[UserId],[Username],[At],[LogoutAt],[IpAddress],[Device],[Status],[Reason] FROM [security].[AuthLoginHistory] ORDER BY [At] DESC, [CreatedAt] DESC`);
@@ -551,6 +551,12 @@ export const syncUsersFromEmployeeDirectory = async () => {
   const next = [...employees, ...portalUsers];
   await writeUsersStore(next);
   return { users: next.filter((user) => !user.deleted), source };
+};
+
+/** Account directory for IT recovery. Skips permission expansion so lookup stays fast. */
+export const readAccountRecoveryDirectory = async () => {
+  const stored = await readUsersStoreRaw();
+  return stored.filter((user) => user && !user.deleted);
 };
 
 export const readUsers = async () => {
@@ -597,6 +603,8 @@ export const readUsersForAccessControl = async () => {
   const permissions = await effectivePermissionsForUsers(activeUsers.map((user) => ({ id: user.id, roles: user.roles })));
   return activeUsers.map((user, index) => {
     const locked = isProtectedGlobalSuperAdminIdentity(user) || Boolean(user.isGlobalAdmin);
+    const storedPermissions = Array.isArray(user.permissions) ? user.permissions.filter(Boolean) : [];
+    const merged = Array.from(new Set([...(permissions[index] || []), ...storedPermissions]));
     return {
       id: user.id,
       username: user.username,
@@ -606,7 +614,7 @@ export const readUsersForAccessControl = async () => {
       jobTitle: user.jobTitle,
       status: user.status,
       roles: locked ? protectedGlobalSuperAdminRoles() : user.roles,
-      permissions: locked ? ['*'] : permissions[index],
+      permissions: locked ? ['*'] : merged,
       isGlobalAdmin: locked,
       rolesLocked: locked,
     };

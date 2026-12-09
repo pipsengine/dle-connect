@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Clock3, LayoutDashboard, CalendarRange, Users, ScanLine, Moon, Ship, CheckSquare2, Wrench, BarChart3, Settings2, ClipboardCheck, Menu, Bell, Search, Home, ChevronLeft, ChevronRight, Briefcase, FolderKanban } from 'lucide-react';
+import { Clock3, LayoutDashboard, CalendarRange, Users, ScanLine, Moon, Ship, CheckSquare2, Wrench, BarChart3, Settings2, ClipboardCheck, Menu, Bell, Search, Home, ChevronLeft, ChevronRight, Briefcase, FolderKanban, ReceiptText } from 'lucide-react';
 import { usePortalData } from '../portal-data';
 
-const nav = [['Dashboard', LayoutDashboard], ['Timesheet Entry', Clock3], ['Timesheet Review', ClipboardCheck], ['Timesheet Periods', CalendarRange], ['Crew & Assignments', Users], ['Attendance Reconciliation', ScanLine], ['OVT & Night Work', Moon], ['Offshore & Mobilization', Ship], ['Approvals', CheckSquare2], ['Corrections & Adjustments', Wrench], ['Reports', BarChart3], ['Project Man-Hours & Labour Cost', Briefcase], ['Project Registry', FolderKanban], ['Configuration', Settings2]];
+const nav = [['Dashboard', LayoutDashboard], ['Timesheet Entry', Clock3], ['Timesheet Review', ClipboardCheck], ['Timesheet Periods', CalendarRange], ['Crew & Assignments', Users], ['Attendance Reconciliation', ScanLine], ['OVT & Night Work', Moon], ['Offshore & Mobilization', Ship], ['Approvals', CheckSquare2], ['Corrections & Adjustments', Wrench], ['Timesheet Arrears', ReceiptText], ['Reports', BarChart3], ['Project Man-Hours & Labour Cost', Briefcase], ['Project Registry', FolderKanban], ['Configuration', Settings2]];
 const SIDEBAR_KEY = 'dle-ts-sidebar';
 
 export default function Layout({ page, setPage, children }) {

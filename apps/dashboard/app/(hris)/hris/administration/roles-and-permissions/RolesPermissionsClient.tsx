@@ -383,11 +383,17 @@ export default function RolesPermissionsClient() {
     });
   };
 
-  const enableModuleOperations = (moduleName: string) => {
-    const modulePermissions = moduleOperationPermissions(catalog, actions, moduleName);
+  const enableModuleOperations = (moduleName: string, allFunctions = false) => {
+    const modulePermissions = allFunctions
+      ? catalog
+        .filter((node) => node.module === moduleName || (moduleName === 'Commercial' && (node.module === 'Page Access' || node.module === 'Button Access') && String(node.subModule || '').includes('Commercial')))
+        .flatMap((node) => actions.map((action) => permissionOf(node, action)))
+      : moduleOperationPermissions(catalog, actions, moduleName);
     setSelected((current) => new Set([...current, ...modulePermissions.filter((permission) => canGrantPermission(permission))]));
-    setModuleFilter(moduleName);
-    setNotice(`Enabled standard operations for ${moduleName}. Click Publish to apply.`);
+    setModuleFilter(moduleName === 'Commercial' ? 'Commercial' : moduleName);
+    setNotice(allFunctions
+      ? `Enabled all functions for ${moduleName}. Click Publish to apply.`
+      : `Enabled standard operations for ${moduleName}. Click Publish to apply.`);
   };
 
   const applyPlatformNoHrisPack = () => {
@@ -735,11 +741,11 @@ export default function RolesPermissionsClient() {
                 className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 px-3 text-xs font-black hover:bg-slate-50"
               ><Filter className="h-4 w-4" />{superActor ? 'Select all permissions' : 'Bulk select allowed'}</button>
               <button onClick={() => setSelected(new Set())} className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 px-3 text-xs font-black hover:bg-slate-50">Bulk remove all</button>
-              {['IT & Support', 'HRIS', 'Payroll', 'Administration'].map((moduleName) => (
+              {(['IT & Support', 'HRIS', 'Payroll', 'Administration', 'Commercial'] as const).map((moduleName) => (
                 <button
                   key={moduleName}
                   type="button"
-                  onClick={() => enableModuleOperations(moduleName)}
+                  onClick={() => enableModuleOperations(moduleName, moduleName === 'Commercial')}
                   disabled={!canWrite || subjectIsProtected || (Boolean(subjectType === 'role' && PLATFORM_ROLES_WITHOUT_HRIS.has(subjectId) && (moduleName === 'HRIS' || moduleName === 'Payroll')))}
                   className="inline-flex h-9 items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-black text-blue-800 hover:bg-blue-100 disabled:opacity-50"
                 >

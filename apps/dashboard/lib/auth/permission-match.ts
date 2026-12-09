@@ -190,6 +190,28 @@ const PERMISSION_ALIASES: Record<string, string[]> = {
   'corporate.front-desk.view': ['view_corporate_office', 'page.corporate-office.front-desk.view', 'corporate.view'],
   'page.corporate-office.view': ['view_corporate_office', 'corporate.view', 'corporate.front-desk.view'],
   'page.corporate-office.front-desk.view': ['view_corporate_office', 'corporate.front-desk.view'],
+  'view_sales_crm': [
+    'commercial.view',
+    'commercial.*',
+    'commercial.tenders.dashboard.view',
+    'commercial.tenders.opportunities.view',
+    'page.commercial.tenders.view',
+    'page.commercial.tenders.dashboard.view',
+    'page.commercial.tenders.opportunities.view',
+  ],
+  'commercial.view': [
+    'view_sales_crm',
+    'commercial.*',
+    'page.commercial.tenders.view',
+    'commercial.tenders.dashboard.view',
+    'commercial.tenders.opportunities.view',
+  ],
+  'page.commercial.tenders.view': [
+    'view_sales_crm',
+    'commercial.view',
+    'page.commercial.tenders.dashboard.view',
+    'page.commercial.tenders.opportunities.view',
+  ],
   'view_logistics_fleet': ['fleet.view', 'fleet.*', 'logistics.view', 'logistics.*', 'driver.view'],
   'fleet.view': ['view_logistics_fleet', 'logistics.view', 'driver.view'],
   'performance.view': ['page.hris.performance-management.view', 'hris.performance-management', 'page.hris.management.view'],
@@ -330,6 +352,18 @@ export const expandPublishedPermissions = (permissions: string[]) => {
     out.add('corporate.view');
     out.add('page.corporate-office.view');
     out.add('page.corporate-office.front-desk.view');
+  }
+  if (list.some((permission) =>
+    permission === 'view_sales_crm'
+    || permission.startsWith('commercial.')
+    || permission.startsWith('page.commercial.')
+    || permission.startsWith('button.commercial.'),
+  )) {
+    out.add('view_sales_crm');
+    out.add('commercial.view');
+    out.add('page.commercial.tenders.view');
+    out.add('page.commercial.tenders.dashboard.view');
+    out.add('page.commercial.tenders.opportunities.view');
   }
   if (list.some((permission) => {
     if (permission === 'finance.payments.self' || permission.startsWith('finance.payments.')) return false;

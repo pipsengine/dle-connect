@@ -1,0 +1,803 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { deleteFiles, getFile, putFile, saveBlob } from './files';
+import { EXTERNAL_LINK_DAYS, externalActor, externalId, fmtDate, isExternalId, isPdfName, setDirectory, userById, userName } from './meta';
+import { stampImage } from './pdf';
+import type { ApprovalStep, AuditEvent, DcDocument, DcNotification, DcState, DcUser, DocVersion, OutboxEmail, Placement, SignMethod, UserSignature, WorkflowType } from './types';
+import { convertedFileName } from './convert';
+import { canView, findByToken, isPdfDoc, linkProblem, outstandingSteps, pendingStepFor, routeProblem, sourceVersion, stepName, workingVersion } from './workflow';
+
+/**
+ * Document Management store. Workflow rules stay in the browser; every document, file, audit entry,
+ * notification, signature and outbox email is read from and written to DLE_Enterprise.
+ * Approval emails are stored in the outbox and delivered with the DLE Connect email template.
+ */
+
+export type Toast = { id: number; message: string; tone: 'success' | 'error' | 'info' };
+
+export interface RouteStepInput {
+  approverId: string;
+  requireSignature: boolean;
+  /** Set by the submitter: where this approver signs. */
+  placement?: Placement;
+  /** An approver outside the system, reached by email. */
+  external?: { name: string; email: string };
+}
+
+export interface RouteInput {
+  type: WorkflowType;
+  steps: RouteStepInput[];
+}
+
+export interface DetailsInput {
+  title: string;
+  description: string;
+  category: string;
+  department: string;
+}
+
+export interface SignatureInput {
+  /** The composed signature block (signature + name, designation, date) as a PNG data URL. */
+  block: string;
+  placement: Placement;
+  method: SignMethod;
+}
+
+/** Who is acting on a step: a signed-in employee or an external approver using their link. */
+interface Actor {
+  /** Audit actor id: a user id, or "ext:Name <email>". */
+  id: string;
+  name: string;
+}
+
+interface Store {
+  state: DcState | null;
+  loadError: string;
+  user: DcUser;
+  setUser: (id: string) => void;
+  /** Documents within the current user's permitted scope. */
+  visible: DcDocument[];
+
+  toasts: Toast[];
+  toast: (message: string, tone?: Toast['tone']) => void;
+  dismissToast: (id: number) => void;
+
+  /** `converted`: the PDF made from a Word / Excel file, stored as its own version for preview and signing. */
+  createDocument: (details: DetailsInput, file: File, route: RouteInput | null, submit: boolean, converted?: Blob | null) => Promise<DcDocument>;
+  updateDocument: (id: string, details: DetailsInput, route: RouteInput | null) => void;
+  submitDocument: (id: string) => string | null;
+  withdrawDocument: (id: string) => void;
+  deleteDraft: (id: string) => void;
+  uploadRevision: (id: string, file: File, note: string, converted?: Blob | null) => Promise<void>;
+
+  approve: (id: string, comment: string, signature?: SignatureInput) => Promise<void>;
+  reject: (id: string, comment: string) => void;
+  requestChanges: (id: string, comment: string) => void;
+  remind: (id: string) => void;
+
+  /** External approvers, identified by the token in their emailed link. */
+  externalAccess: (token: string, code: string) => string | null;
+  externalApprove: (token: string, comment: string, signature?: SignatureInput) => Promise<void>;
+  externalDecline: (token: string, kind: 'reject' | 'changes', comment: string) => void;
+
+  loadFile: (versionId: string) => Promise<Blob | undefined>;
+  download: (doc: DcDocument, version: DocVersion, actorId?: string) => Promise<void>;
+  logView: (id: string) => void;
+  logAuditExport: (doc: DcDocument | null) => void;
+
+  saveSignature: (dataUrl: string, method: UserSignature['method']) => Promise<void>;
+  removeSignature: () => void;
+
+  markRead: (notificationId: string) => void;
+  markAllRead: () => void;
+}
+
+const Ctx = createContext<Store | null>(null);
+
+const now = () => new Date().toISOString();
+const uid = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+/** Unguessable link token. */
+const token = () => Array.from(crypto.getRandomValues(new Uint8Array(18)), (b) => b.toString(36).padStart(2, '0')).join('').slice(0, 28);
+const accessCode = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0');
+const origin = () => (typeof window === 'undefined' ? '' : window.location.origin);
+export const docLink = (docId: string) => `${origin()}/document-management/documents/${docId}`;
+export const externalLink = (t: string) => `${origin()}/document-management/external/sign/${t}`;
+
+function buildSteps(route: RouteInput): ApprovalStep[] {
+  return route.steps.map((s, i) => ({
+    id: uid('s'),
+    stage: route.type === 'parallel' ? 1 : i + 1,
+    approverId: s.external ? externalId(s.external.email) : s.approverId,
+    external: s.external ? { name: s.external.name.trim(), email: s.external.email.trim().toLowerCase() } : undefined,
+    placement: s.requireSignature ? s.placement : undefined,
+    requireSignature: s.requireSignature,
+    decision: 'pending',
+  }));
+}
+
+/** A fresh round: decisions cleared and any external links invalidated. */
+const resetSteps = (steps: ApprovalStep[]): ApprovalStep[] =>
+  steps.map((s) => ({
+    id: s.id,
+    stage: s.stage,
+    approverId: s.approverId,
+    external: s.external ? { name: s.external.name, email: s.external.email } : undefined,
+    placement: s.placement,
+    requireSignature: s.requireSignature,
+    decision: 'pending',
+  }));
+
+/** The route as the editor sees it (for editing an existing document). */
+export const routeInputOf = (d: DcDocument): RouteInput | null =>
+  d.workflow
+    ? {
+        type: d.workflow.type,
+        steps: [...d.workflow.steps]
+          .sort((a, b) => a.stage - b.stage)
+          .map((s) => ({ approverId: s.external ? '' : s.approverId, requireSignature: s.requireSignature, placement: s.placement, external: s.external ? { name: s.external.name, email: s.external.email } : undefined })),
+      }
+    : null;
+
+function convertedVersion(of: DocVersion, pdf: Blob, number: number): DocVersion {
+  return { id: uid('v'), number, kind: 'converted', fileName: convertedFileName(of.fileName), mimeType: 'application/pdf', size: pdf.size, createdAt: of.createdAt, createdBy: of.createdBy, round: of.round, basedOn: of.number };
+}
+
+/** Older saved data predates the email outbox. */
+const normalise = (s: DcState): DcState => ({ ...s, emails: s.emails ?? [], signatures: s.signatures ?? {}, notifications: s.notifications ?? [], audit: s.audit ?? [], documents: s.documents ?? [] });
+
+type Delta = {
+  documents: DcDocument[];
+  removedDocumentIds: string[];
+  audit: AuditEvent[];
+  notifications: DcNotification[];
+  emails: OutboxEmail[];
+  signatures: UserSignature[];
+  removedSignatureUserIds: string[];
+};
+
+function diffState(prev: DcState, next: DcState): Delta {
+  const prevDocs = new Map(prev.documents.map((d) => [d.id, JSON.stringify(d)]));
+  const nextIds = new Set(next.documents.map((d) => d.id));
+  const prevAudit = new Set(prev.audit.map((a) => a.id));
+  const prevNotes = new Map(prev.notifications.map((n) => [n.id, n.read]));
+  const prevEmails = new Set(prev.emails.map((e) => e.id));
+  return {
+    documents: next.documents.filter((d) => prevDocs.get(d.id) !== JSON.stringify(d)),
+    removedDocumentIds: [...prevDocs.keys()].filter((id) => !nextIds.has(id)),
+    audit: next.audit.filter((a) => !prevAudit.has(a.id)),
+    notifications: next.notifications.filter((n) => !prevNotes.has(n.id) || prevNotes.get(n.id) !== n.read),
+    emails: next.emails.filter((e) => !prevEmails.has(e.id)),
+    signatures: Object.values(next.signatures).filter((s) => JSON.stringify(prev.signatures[s.userId]) !== JSON.stringify(s)),
+    removedSignatureUserIds: Object.keys(prev.signatures).filter((id) => !next.signatures[id]),
+  };
+}
+
+const deltaEmpty = (delta: Delta) =>
+  !delta.documents.length && !delta.removedDocumentIds.length && !delta.audit.length && !delta.notifications.length && !delta.emails.length && !delta.signatures.length && !delta.removedSignatureUserIds.length;
+
+type EmailDelivery = { id: string; delivery: 'sent' | 'failed'; deliveryError?: string };
+
+async function postDelta(delta: Delta): Promise<EmailDelivery[]> {
+  if (deltaEmpty(delta)) return [];
+  const res = await fetch('/api/document-management', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(delta),
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(body?.error || 'Could not save to DLE Enterprise.');
+  return Array.isArray(body?.deliveries) ? body.deliveries : [];
+}
+
+type Boot = { state: DcState; me: DcUser; directory: DcUser[] };
+
+async function loadBoot(): Promise<Boot> {
+  const res = await fetch('/api/document-management', { cache: 'no-store', credentials: 'same-origin' });
+  const body = await res.json().catch(() => null);
+  if (!res.ok || !body?.data) throw new Error(body?.error || 'Document Management could not be loaded from DLE Enterprise.');
+  return body.data as Boot;
+}
+
+const EMPTY_USER: DcUser = { id: '', name: 'DLE user', designation: '', department: '', email: '', roles: [] };
+
+export function DocumentControlProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<DcState | null>(null);
+  const [userId, setUserId] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const toastId = useRef(0);
+  const stateRef = useRef<DcState | null>(null);
+  const tail = useRef(Promise.resolve());
+
+  const toast = useCallback((message: string, tone: Toast['tone'] = 'success') => {
+    const id = ++toastId.current;
+    setToasts((t) => [...t, { id, message, tone }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4500);
+  }, []);
+  const dismissToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
+
+  const applyBoot = useCallback((boot: Boot) => {
+    setDirectory(boot.directory);
+    setUserId(boot.me.id);
+    const next = normalise(boot.state);
+    stateRef.current = next;
+    setState(next);
+    setLoadError('');
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const boot = await loadBoot();
+        if (!cancelled) applyBoot(boot);
+      } catch (error) {
+        if (!cancelled) setLoadError(error instanceof Error ? error.message : 'Document Management could not be loaded from DLE Enterprise.');
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [applyBoot]);
+
+  const update = useCallback((fn: (s: DcState) => DcState) => {
+    const prev = stateRef.current;
+    if (!prev) return Promise.resolve();
+    const next = fn(prev);
+    stateRef.current = next;
+    setState(next);
+    const delta = diffState(prev, next);
+    const task = tail.current.then(async () => {
+      const deliveries = await postDelta(delta);
+      if (!deliveries.length || !stateRef.current) return;
+      const byId = new Map(deliveries.map((item) => [item.id, item]));
+      const merged: DcState = {
+        ...stateRef.current,
+        emails: stateRef.current.emails.map((email) => {
+          const result = byId.get(email.id);
+          return result ? { ...email, delivery: result.delivery, deliveryError: result.deliveryError } : email;
+        }),
+      };
+      stateRef.current = merged;
+      setState(merged);
+      const failed = deliveries.find((item) => item.delivery === 'failed');
+      if (failed) toast(failed.deliveryError || 'The approval email could not be sent.', 'error');
+    });
+    tail.current = task.then(
+      () => undefined,
+      async (error: unknown) => {
+        toast(error instanceof Error ? error.message : 'Could not save to DLE Enterprise.', 'error');
+        try {
+          applyBoot(await loadBoot());
+        } catch {
+          /* reload is best-effort after a failed write */
+        }
+      },
+    );
+    return task;
+  }, [applyBoot, toast]);
+
+  const value = useMemo<Store>(() => {
+    const user = userById(userId) ?? { ...EMPTY_USER, id: userId };
+    const me: Actor = { id: user.id, name: user.name };
+    const visible = (state?.documents ?? []).filter((d) => canView(d, user));
+
+    type Out = { events: AuditEvent[]; notes: DcNotification[]; emails: OutboxEmail[] };
+    const out = (): Out => ({ events: [], notes: [], emails: [] });
+
+    const event = (actor: Actor, e: Omit<AuditEvent, 'id' | 'at' | 'actorId'>): AuditEvent => ({ id: uid('a'), at: now(), actorId: actor.id, ...e });
+    const docEvent = (actor: Actor, d: DcDocument, action: AuditEvent['action'], detail: string, versionNumber?: number) => event(actor, { action, docId: d.id, docRef: d.ref, detail, versionNumber });
+    /** In-app notifications go to staff only (never to the person acting). */
+    const note = (o: Out, actor: Actor, userIds: string[], d: DcDocument, message: string) =>
+      o.notes.push(...[...new Set(userIds)].filter((u) => u !== actor.id && !isExternalId(u) && userById(u)).map((u) => ({ id: uid('n'), userId: u, at: now(), docId: d.id, message, read: false })));
+    const docDetails = (d: DcDocument, extra: { label: string; value: string }[] = []) => [
+      { label: 'Document', value: d.title },
+      { label: 'Reference', value: d.ref },
+      { label: 'Department', value: d.department || '—' },
+      { label: 'Category', value: d.category || '—' },
+      ...extra,
+    ];
+    const mail = (
+      o: Out,
+      input: {
+        to: string;
+        toName: string;
+        recipientId?: string;
+        d: DcDocument;
+        subject: string;
+        body: string;
+        link?: string;
+        headline: string;
+        intro: string;
+        tone: NonNullable<OutboxEmail['tone']>;
+        statusBadge: string;
+        details?: { label: string; value: string }[];
+        note?: string;
+        actionLabel?: string;
+      },
+    ) => {
+      const to = input.to.trim();
+      if (!to && !input.recipientId) return;
+      o.emails.push({
+        id: uid('e'),
+        at: now(),
+        to,
+        toName: input.toName,
+        recipientId: input.recipientId,
+        subject: input.subject,
+        body: input.body,
+        link: input.link,
+        docId: input.d.id,
+        headline: input.headline,
+        intro: input.intro,
+        tone: input.tone,
+        statusBadge: input.statusBadge,
+        details: input.details ?? docDetails(input.d),
+        note: input.note,
+        actionLabel: input.actionLabel,
+        delivery: 'queued',
+      });
+    };
+    /** Emails the document owner about a decision, using the DLE Connect template. */
+    const mailOwner = (o: Out, actor: Actor, d: DcDocument, input: { subject: string; headline: string; intro: string; tone: NonNullable<OutboxEmail['tone']>; statusBadge: string; comment?: string }) => {
+      const owner = userById(d.ownerId);
+      if (!owner || owner.id === actor.id) return;
+      const comment = input.comment?.trim();
+      mail(o, {
+        to: owner.email,
+        toName: owner.name,
+        recipientId: owner.id,
+        d,
+        subject: `${input.subject}: ${d.title}`,
+        body: `Dear ${owner.name},\n\n${input.intro}\n\nReference: ${d.ref}${comment ? `\n\nComment: ${comment}` : ''}`,
+        link: docLink(d.id),
+        headline: input.headline,
+        intro: input.intro,
+        tone: input.tone,
+        statusBadge: input.statusBadge,
+        details: docDetails(d, [{ label: 'Updated by', value: actor.name }, ...(comment ? [{ label: 'Comment', value: comment }] : [])]),
+        actionLabel: 'Open document',
+      });
+    };
+
+    /** Replaces a document and appends audit entries, notifications and emails in one update. */
+    const commit = (d: DcDocument, o: Out) =>
+      update((s) => ({
+        ...s,
+        documents: [d, ...s.documents.filter((x) => x.id !== d.id)],
+        audit: [...[...o.events].reverse(), ...s.audit],
+        notifications: [...o.notes, ...s.notifications],
+        emails: [...[...o.emails].reverse(), ...s.emails],
+      }));
+
+    const find = (id: string) => stateRef.current?.documents.find((d) => d.id === id);
+    const nextRef = () => {
+      const year = new Date().getFullYear();
+      const max = Math.max(0, ...(stateRef.current?.documents ?? []).map((d) => (d.ref.includes(`-${year}-`) ? parseInt(d.ref.slice(-4), 10) : 0)).filter(Number.isFinite));
+      return `DLE-DC-${year}-${String(max + 1).padStart(4, '0')}`;
+    };
+
+    const routeEvent = (actor: Actor, d: DcDocument) => docEvent(actor, d, 'route_set', `${d.workflow!.type} route: ${d.workflow!.steps.map((s) => (s.external ? `${s.external.name} <${s.external.email}> (external)` : userName(s.approverId))).join(d.workflow!.type === 'parallel' ? ' + ' : ' → ')}.`);
+
+    /**
+     * Sends approval requests for steps that have just become active: an in-app notification and an
+     * email for staff, an email with a private link and access code for external approvers.
+     */
+    const requestApprovals = (d: DcDocument, actor: Actor, o: Out, reminder = false) => {
+      const active = new Set(outstandingSteps(d).map((s) => s.id));
+      const owner = userName(d.ownerId);
+      const expires = new Date(Date.now() + EXTERNAL_LINK_DAYS * 86_400_000).toISOString();
+      d.workflow = {
+        ...d.workflow!,
+        steps: d.workflow!.steps.map((s) => {
+          if (!active.has(s.id) || (s.requestedAt && !reminder)) return s;
+          const sign = s.requireSignature ? 'review and sign' : 'review and approve';
+          if (s.external) {
+            const ext = { ...s.external, token: s.external.token ?? token(), code: s.external.code ?? accessCode(), invitedAt: s.external.invitedAt ?? now(), expiresAt: expires };
+            const intro = `${owner} has asked you to ${sign} “${d.title}”.`;
+            mail(o, {
+              to: ext.email,
+              toName: ext.name,
+              d,
+              subject: `${reminder ? 'Reminder: ' : ''}Please ${sign}: ${d.title}`,
+              body: `Dear ${ext.name},\n\n${intro}\n\nOpen the secure link and enter this access code: ${ext.code}\n\nThe link expires on ${fmtDate(expires)}. You do not need an account.`,
+              link: externalLink(ext.token!),
+              headline: reminder ? 'Approval reminder' : 'Your approval is requested',
+              intro,
+              tone: reminder ? 'warning' : 'info',
+              statusBadge: reminder ? 'Reminder' : 'Pending approval',
+              details: docDetails(d, [
+                { label: 'Requested by', value: owner },
+                { label: 'Your action', value: s.requireSignature ? 'Review and sign' : 'Review and approve' },
+                { label: 'Access code', value: ext.code! },
+                { label: 'Link expires', value: fmtDate(expires) },
+              ]),
+              note: 'Open the secure link and enter the access code. You do not need a DLE Connect account.',
+              actionLabel: 'Open approval link',
+            });
+            o.events.push(docEvent(actor, d, 'email_sent', `${reminder ? 'Reminder with' : 'Sent'} approval link to ${ext.name} <${ext.email}> (external), valid until ${fmtDate(expires)}.`));
+            return { ...s, external: ext, requestedAt: s.requestedAt ?? now() };
+          }
+          const u = userById(s.approverId);
+          if (u) {
+            const intro = `${owner} has asked you to ${sign} “${d.title}”.`;
+            mail(o, {
+              to: u.email,
+              toName: u.name,
+              recipientId: u.id,
+              d,
+              subject: `${reminder ? 'Reminder: ' : ''}Approval needed: ${d.title}`,
+              body: `Dear ${u.name},\n\n${intro}\n\nOpen the document in Document Management to respond.`,
+              link: docLink(d.id),
+              headline: reminder ? 'Approval reminder' : 'Approval needed',
+              intro,
+              tone: reminder ? 'warning' : 'info',
+              statusBadge: reminder ? 'Reminder' : 'Pending approval',
+              details: docDetails(d, [
+                { label: 'Requested by', value: owner },
+                { label: 'Your action', value: s.requireSignature ? 'Review and sign' : 'Review and approve' },
+              ]),
+              actionLabel: s.requireSignature ? 'Review and sign' : 'Review and approve',
+            });
+            o.events.push(docEvent(actor, d, 'email_sent', `${reminder ? 'Reminder emailed' : 'Approval request emailed'} to ${u.name} <${u.email}>.`));
+            note(o, actor, [u.id], d, reminder ? `Reminder: ${d.title} is still waiting for your approval.` : `${d.title} is waiting for your approval.`);
+          }
+          return { ...s, requestedAt: s.requestedAt ?? now() };
+        }),
+      };
+    };
+
+    /** After a decision: complete the workflow, or move on to the next stage. */
+    const advance = (d: DcDocument, actor: Actor, o: Out) => {
+      const steps = d.workflow!.steps;
+      if (steps.every((s) => s.decision === 'approved')) {
+        const pdf = isPdfDoc(d);
+        d.status = pdf ? 'completed' : 'approved';
+        d.completedAt = now();
+        const final = workingVersion(d);
+        o.events.push(docEvent(actor, d, 'completed', pdf ? `All approvals complete. Final document v${final.number}.` : 'All approvals complete (no signed output for Word / Excel files).', final.number));
+        note(o, actor, [d.ownerId], d, pdf ? `${d.title} is complete. The final PDF is ready to download.` : `${d.title} has been approved.`);
+        mailOwner(o, actor, d, {
+          subject: pdf ? 'Completed' : 'Approved',
+          headline: pdf ? 'Document approval completed' : 'Document approved',
+          intro: pdf ? `All approvals are complete and the signed PDF (v${final.number}) is ready to download.` : 'All approvals are complete.',
+          tone: 'success',
+          statusBadge: pdf ? 'Completed' : 'Approved',
+        });
+      } else requestApprovals(d, actor, o);
+    };
+
+    // --- Decisions (shared by staff and external approvers) ----------------------------------------
+
+    const approveStep = async (docId: string, stepId: string, actor: Actor, comment: string, signature?: SignatureInput) => {
+      const before = find(docId);
+      if (!before) throw new Error('Document not found.');
+      let signedVersion: DocVersion | null = null;
+      if (signature) {
+        const working = workingVersion(before);
+        const blob = await getFile(working.id);
+        if (!blob) throw new Error('The document file is not available in this browser.');
+        const signed = await stampImage(blob, signature.placement, signature.block);
+        // Re-read after the async work so a parallel decision is not lost.
+        const latest = find(docId) ?? before;
+        signedVersion = { id: uid('v'), number: latest.versions.length + 1, kind: 'signed', fileName: `${sourceVersion(latest).fileName.replace(/\.[^.]+$/, '')}_signed_v${latest.versions.length + 1}.pdf`, mimeType: 'application/pdf', size: signed.size, createdAt: now(), createdBy: actor.id, round: latest.workflow!.round, basedOn: working.number };
+        await putFile(signedVersion.id, signed);
+      }
+      const latest = find(docId) ?? before;
+      const step = latest.workflow?.steps.find((s) => s.id === stepId);
+      if (!step || step.decision !== 'pending' || !outstandingSteps(latest).some((s) => s.id === stepId)) throw new Error('This document is no longer waiting for this approval.');
+      const d: DcDocument = {
+        ...latest,
+        versions: signedVersion ? [...latest.versions, signedVersion] : latest.versions,
+        updatedAt: now(),
+        workflow: {
+          ...latest.workflow!,
+          steps: latest.workflow!.steps.map((s) =>
+            s.id === stepId ? { ...s, decision: 'approved', decidedAt: now(), comment: comment.trim() || undefined, signature: signedVersion && signature ? { versionId: signedVersion.id, method: signature.method, placement: signature.placement } : undefined } : s,
+          ),
+        },
+      };
+      const o = out();
+      if (signedVersion && signature) {
+        const how = { saved: 'saved', drawn: 'newly drawn', typed: 'typed' }[signature.method];
+        o.events.push(docEvent(actor, d, 'signed', `Applied ${how} signature on page ${signature.placement.page} at the position set by the submitter; signed output v${signedVersion.number} from v${signedVersion.basedOn}.`, signedVersion.number));
+      }
+      o.events.push(docEvent(actor, d, 'approved', comment.trim() ? `Approved: ${comment.trim()}` : 'Approved.', workingVersion(d).number));
+      note(o, actor, [d.ownerId], d, `${actor.name} approved ${d.title}.`);
+      if (!d.workflow!.steps.every((s) => s.decision === 'approved')) {
+        mailOwner(o, actor, d, {
+          subject: 'Approved',
+          headline: 'Approval recorded',
+          intro: `${actor.name} approved the document${signedVersion ? ' and signed it' : ''}.`,
+          tone: 'success',
+          statusBadge: 'Approved',
+          comment,
+        });
+      }
+      advance(d, actor, o);
+      await commit(d, o);
+    };
+
+    const declineStep = (docId: string, stepId: string, actor: Actor, kind: 'reject' | 'changes', comment: string) => {
+      const old = find(docId);
+      if (!old || !outstandingSteps(old).some((s) => s.id === stepId)) return;
+      const decision = kind === 'reject' ? 'rejected' : 'changes_requested';
+      const d: DcDocument = { ...old, status: decision, updatedAt: now(), workflow: { ...old.workflow!, steps: old.workflow!.steps.map((s) => (s.id === stepId ? { ...s, decision, decidedAt: now(), comment: comment.trim() } : s)) } };
+      const o = out();
+      if (kind === 'reject') {
+        o.events.push(docEvent(actor, d, 'rejected', `Rejected: ${comment.trim()}`));
+        note(o, actor, [d.ownerId, ...outstandingSteps(old).map((s) => s.approverId)], d, `${actor.name} rejected ${d.title}.`);
+        mailOwner(o, actor, d, {
+          subject: 'Rejected',
+          headline: 'Document rejected',
+          intro: `${actor.name} rejected the document.`,
+          tone: 'danger',
+          statusBadge: 'Rejected',
+          comment,
+        });
+      } else {
+        o.events.push(docEvent(actor, d, 'changes_requested', `Requested changes: ${comment.trim()}`));
+        note(o, actor, [d.ownerId], d, `${actor.name} asked for changes to ${d.title}.`);
+        mailOwner(o, actor, d, {
+          subject: 'Changes requested',
+          headline: 'Changes requested',
+          intro: `${actor.name} asked for changes before approving.`,
+          tone: 'warning',
+          statusBadge: 'Changes requested',
+          comment,
+        });
+      }
+      commit(d, o);
+    };
+
+    const external = (t: string) => {
+      const hit = findByToken(stateRef.current?.documents ?? [], t);
+      if (!hit) throw new Error('This link is not valid.');
+      const problem = linkProblem(hit.doc, hit.step);
+      if (problem) throw new Error(problem);
+      const ext = hit.step.external!;
+      return { ...hit, actor: { id: externalActor(ext.name, ext.email), name: ext.name } as Actor };
+    };
+
+    return {
+      state,
+      loadError,
+      user,
+      setUser: (id) => setUserId(id),
+      visible,
+      toasts,
+      toast,
+      dismissToast,
+
+      createDocument: async (details, file, route, submit, converted) => {
+        const stamp = now();
+        const v: DocVersion = { id: uid('v'), number: 1, kind: 'original', fileName: file.name, mimeType: file.type || 'application/octet-stream', size: file.size, createdAt: stamp, createdBy: user.id, round: 1 };
+        await putFile(v.id, file);
+        const pdf = converted ? convertedVersion(v, converted, 2) : null;
+        if (pdf) await putFile(pdf.id, converted!);
+        const d: DcDocument = {
+          id: uid('d'),
+          ref: nextRef(),
+          ...details,
+          ownerId: user.id,
+          status: 'draft',
+          versions: pdf ? [v, pdf] : [v],
+          sourceVersionId: v.id,
+          workflow: route ? { type: route.type, steps: buildSteps(route), round: 1 } : null,
+          createdAt: stamp,
+          updatedAt: stamp,
+        };
+        const o = out();
+        o.events.push(docEvent(me, d, 'uploaded', `Uploaded ${file.name}.`, 1));
+        if (pdf) o.events.push(docEvent(me, d, 'converted', `Converted ${file.name} to PDF for preview and signing (v${pdf.number}).`, pdf.number));
+        if (d.workflow) o.events.push(routeEvent(me, d));
+        if (submit) {
+          d.status = 'in_review';
+          d.submittedAt = stamp;
+          o.events.push(docEvent(me, d, 'submitted', 'Submitted for approval.'));
+          requestApprovals(d, me, o);
+        }
+        await commit(d, o);
+        return d;
+      },
+
+      updateDocument: (id, details, route) => {
+        const old = find(id);
+        if (!old) return;
+        const d: DcDocument = { ...old, ...details, updatedAt: now() };
+        const o = out();
+        const changed = (Object.keys(details) as (keyof DetailsInput)[]).filter((k) => old[k] !== details[k]);
+        if (changed.length) o.events.push(docEvent(me, d, 'details_updated', `Changed ${changed.join(', ')}.`));
+        if (route) {
+          const before = JSON.stringify(routeInputOf(old));
+          const after = JSON.stringify({ type: route.type, steps: buildSteps(route).map((s) => ({ approverId: s.external ? '' : s.approverId, requireSignature: s.requireSignature, placement: s.placement, external: s.external })) });
+          if (before !== after) {
+            d.workflow = { type: route.type, steps: buildSteps(route), round: old.workflow?.round ?? 1 };
+            o.events.push(routeEvent(me, d));
+          }
+        } else if (old.workflow) d.workflow = null;
+        commit(d, o);
+      },
+
+      submitDocument: (id) => {
+        const old = find(id);
+        if (!old) return 'Document not found.';
+        if (!old.workflow) return 'Set the approval route first.';
+        const problem = routeProblem(old.workflow.steps, old.ownerId);
+        if (problem) return problem;
+        const resubmit = old.status === 'changes_requested';
+        const round = resubmit ? old.workflow.round + 1 : old.workflow.round;
+        const d: DcDocument = { ...old, status: 'in_review', submittedAt: now(), updatedAt: now(), workflow: { ...old.workflow, round, steps: resetSteps(old.workflow.steps) } };
+        const o = out();
+        o.events.push(docEvent(me, d, resubmit ? 'resubmitted' : 'submitted', resubmit ? `Resubmitted for approval (round ${round}) with v${sourceVersion(d).number}.` : 'Submitted for approval.'));
+        requestApprovals(d, me, o);
+        commit(d, o);
+        return null;
+      },
+
+      withdrawDocument: (id) => {
+        const old = find(id);
+        if (!old?.workflow) return;
+        // A withdrawn document goes back to draft; earlier signatures and external links belong to the abandoned round.
+        const d: DcDocument = { ...old, status: 'draft', updatedAt: now(), workflow: { ...old.workflow, round: old.workflow.round + 1, steps: resetSteps(old.workflow.steps) } };
+        const o = out();
+        o.events.push(docEvent(me, d, 'withdrawn', 'Withdrawn from approval and returned to draft. Outstanding approval links no longer work.'));
+        note(o, me, outstandingSteps(old).map((s) => s.approverId), d, `${d.title} was withdrawn by ${user.name}.`);
+        const withdrawnIntro = `${user.name} has withdrawn “${d.title}”. No action is needed.`;
+        for (const s of outstandingSteps(old).filter((x) => !x.external)) {
+          const approver = userById(s.approverId);
+          if (!approver) continue;
+          mail(o, {
+            to: approver.email,
+            toName: approver.name,
+            recipientId: approver.id,
+            d,
+            subject: `Withdrawn: ${d.title}`,
+            body: `Dear ${approver.name},\n\n${withdrawnIntro}\n\nReference: ${d.ref}`,
+            headline: 'Approval request withdrawn',
+            intro: withdrawnIntro,
+            tone: 'neutral',
+            statusBadge: 'Withdrawn',
+            details: docDetails(d, [{ label: 'Withdrawn by', value: user.name }]),
+          });
+        }
+        for (const s of outstandingSteps(old).filter((x) => x.external?.invitedAt)) {
+          const intro = `${withdrawnIntro} The earlier link no longer works.`;
+          mail(o, {
+            to: s.external!.email,
+            toName: s.external!.name,
+            d,
+            subject: `Withdrawn: ${d.title}`,
+            body: `Dear ${s.external!.name},\n\n${intro}\n\nReference: ${d.ref}`,
+            headline: 'Approval request withdrawn',
+            intro,
+            tone: 'neutral',
+            statusBadge: 'Withdrawn',
+            details: docDetails(d, [{ label: 'Withdrawn by', value: user.name }]),
+          });
+        }
+        commit(d, o);
+      },
+
+      deleteDraft: (id) => {
+        const d = find(id);
+        if (!d) return;
+        update((s) => ({ ...s, documents: s.documents.filter((x) => x.id !== id), notifications: s.notifications.filter((n) => n.docId !== id), audit: [docEvent(me, d, 'deleted', `Deleted draft “${d.title}”.`), ...s.audit] }));
+        void deleteFiles(d.versions.map((v) => v.id));
+      },
+
+      uploadRevision: async (id, file, noteText, converted) => {
+        const old = find(id);
+        if (!old) return;
+        const v: DocVersion = { id: uid('v'), number: old.versions.length + 1, kind: 'revision', fileName: file.name, mimeType: file.type || 'application/octet-stream', size: file.size, createdAt: now(), createdBy: user.id, round: old.workflow?.round ?? 1, note: noteText.trim() || undefined };
+        await putFile(v.id, file);
+        const pdf = converted ? convertedVersion(v, converted, v.number + 1) : null;
+        if (pdf) await putFile(pdf.id, converted!);
+        const latest = find(id) ?? old;
+        // Signing needs a PDF (the file itself or its conversion); without one the signature requirement is dropped.
+        const signable = isPdfName(file.name) || !!pdf;
+        const workflow = latest.workflow && !signable ? { ...latest.workflow, steps: latest.workflow.steps.map((s) => ({ ...s, requireSignature: false, placement: undefined })) } : latest.workflow;
+        const d: DcDocument = { ...latest, versions: pdf ? [...latest.versions, v, pdf] : [...latest.versions, v], sourceVersionId: v.id, workflow, updatedAt: now() };
+        const o = out();
+        o.events.push(docEvent(me, d, 'revision_uploaded', `Uploaded revision ${file.name}${v.note ? `: ${v.note}` : '.'}`, v.number));
+        if (pdf) o.events.push(docEvent(me, d, 'converted', `Converted ${file.name} to PDF for preview and signing (v${pdf.number}).`, pdf.number));
+        await commit(d, o);
+      },
+
+      approve: async (id, comment, signature) => {
+        const d = find(id);
+        const step = d && pendingStepFor(d, user.id);
+        if (!step) throw new Error('This document is not waiting for your approval.');
+        await approveStep(id, step.id, me, comment, signature);
+      },
+      reject: (id, comment) => {
+        const d = find(id);
+        const step = d && pendingStepFor(d, user.id);
+        if (step) declineStep(id, step.id, me, 'reject', comment);
+      },
+      requestChanges: (id, comment) => {
+        const d = find(id);
+        const step = d && pendingStepFor(d, user.id);
+        if (step) declineStep(id, step.id, me, 'changes', comment);
+      },
+
+      remind: (id) => {
+        const old = find(id);
+        if (!old) return;
+        const d: DcDocument = { ...old };
+        const o = out();
+        o.events.push(docEvent(me, d, 'reminder_sent', `Reminder sent to ${outstandingSteps(old).map(stepName).join(', ')}.`));
+        requestApprovals(d, me, o, true);
+        commit(d, o);
+      },
+
+      externalAccess: (t, code) => {
+        let hit;
+        try {
+          hit = external(t);
+        } catch (e) {
+          return e instanceof Error ? e.message : 'This link is not valid.';
+        }
+        if (code.trim() !== hit.step.external!.code) return 'That access code is not correct. Check the email you received.';
+        update((s) => ({ ...s, audit: [docEvent(hit.actor, hit.doc, 'external_access', `Opened the approval link (access code verified).`, workingVersion(hit.doc).number), ...s.audit] }));
+        return null;
+      },
+      externalApprove: async (t, comment, signature) => {
+        const { doc, step, actor } = external(t);
+        await approveStep(doc.id, step.id, actor, comment, signature);
+      },
+      externalDecline: (t, kind, comment) => {
+        const { doc, step, actor } = external(t);
+        declineStep(doc.id, step.id, actor, kind, comment);
+      },
+
+      loadFile: (versionId) => getFile(versionId),
+      download: async (doc, version, actorId) => {
+        const blob = await getFile(version.id);
+        if (!blob) {
+          toast('This file is not available in this browser.', 'error');
+          return;
+        }
+        saveBlob(blob, version.fileName);
+        const actor = actorId ? { id: actorId, name: userName(actorId) } : me;
+        update((s) => ({ ...s, audit: [docEvent(actor, doc, 'downloaded', `Downloaded v${version.number} (${version.fileName}).`, version.number), ...s.audit] }));
+      },
+      logView: (id) => {
+        const d = find(id);
+        if (d) update((s) => ({ ...s, audit: [docEvent(me, d, 'viewed', 'Opened the document.', workingVersion(d).number), ...s.audit] }));
+      },
+      logAuditExport: (doc) => {
+        if (doc) update((s) => ({ ...s, audit: [docEvent(me, doc, 'downloaded', 'Downloaded the document history (CSV).'), ...s.audit] }));
+      },
+
+      saveSignature: (dataUrl, method) => {
+        const replaced = !!stateRef.current?.signatures[user.id];
+        const how = { draw: 'a drawn', upload: 'an uploaded', type: 'a typed' }[method];
+        return update((s) => ({
+          ...s,
+          signatures: { ...s.signatures, [user.id]: { userId: user.id, dataUrl, method, updatedAt: now() } },
+          audit: [event(me, { action: 'signature_registered', detail: `${replaced ? 'Replaced with' : 'Registered'} ${how} signature.` }), ...s.audit],
+        }));
+      },
+      removeSignature: () =>
+        update((s) => {
+          const signatures = { ...s.signatures };
+          delete signatures[user.id];
+          return { ...s, signatures, audit: [event(me, { action: 'signature_removed', detail: 'Removed the registered signature.' }), ...s.audit] };
+        }),
+
+      markRead: (nid) => update((s) => ({ ...s, notifications: s.notifications.map((n) => (n.id === nid ? { ...n, read: true } : n)) })),
+      markAllRead: () => update((s) => ({ ...s, notifications: s.notifications.map((n) => (n.userId === user.id ? { ...n, read: true } : n)) })),
+    };
+  }, [state, loadError, userId, toasts, toast, dismissToast, update]);
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+export function useDocumentControl() {
+  const ctx = useContext(Ctx);
+  if (!ctx) throw new Error('useDocumentControl must be used inside <DocumentControlProvider>');
+  return ctx;
+}

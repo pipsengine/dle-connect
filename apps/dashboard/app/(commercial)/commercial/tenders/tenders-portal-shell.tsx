@@ -54,6 +54,7 @@ export function TendersPortalShell({ children }: Props) {
           department: data.department,
           unit: data.unit,
           roles: Array.isArray(data.roles) ? data.roles : [],
+          permissions: Array.isArray(data.permissions) ? data.permissions : [],
           isGlobalAdmin: Boolean(data.isGlobalAdmin),
           sub: data.sub,
           employeeCode: data.employeeCode,

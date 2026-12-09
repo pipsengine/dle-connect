@@ -156,6 +156,9 @@ export const navigationConfig: NavItem[] = [
     permissionKey: 'view_sales_crm',
     subItems: [
       { title: 'Tenders Management', slug: 'tenders-management', route: '/commercial/tenders', permissionKey: 'view_sales_crm' },
+      { title: 'Commercial Opportunities', slug: 'commercial-opportunities', route: '/commercial/tenders/opportunities', permissionKey: 'view_sales_crm' },
+      { title: 'Approvals', slug: 'tender-approvals', route: '/commercial/tenders/approvals', permissionKey: 'view_sales_crm' },
+      { title: 'Reports & Intelligence', slug: 'tender-reports', route: '/commercial/tenders/reports', permissionKey: 'view_sales_crm' },
     ],
   },
   {

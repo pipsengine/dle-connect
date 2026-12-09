@@ -25,6 +25,17 @@ assert.equal(canAccessTenderPortal({ isGlobalAdmin: true, department: 'Productio
 assert.equal(canAccessTenderPortal({ roles: ['Super Administrator'], department: 'Production' }), true);
 assert.equal(canAccessTenderPortal({ department: 'Production', roles: ['Employee'] }), false);
 assert.equal(canAccessTenderPortal({ department: 'Finance', roles: ['Accountant'] }), false);
+assert.equal(canAccessTenderPortal({
+  department: 'Production',
+  roles: ['Manager'],
+  permissions: ['view_sales_crm', 'commercial.view', 'page.commercial.tenders.view'],
+}), true);
+assert.equal(canAccessTenderPortal({
+  department: 'Production',
+  roles: ['Manager'],
+  employeeCode: 'P0457',
+  permissions: ['commercial.*'],
+}), true);
 
 assert.equal(isBusinessManagingDirector(['Executive Director']), true);
 assert.equal(isBusinessManagingDirector(['Executive Management']), true);

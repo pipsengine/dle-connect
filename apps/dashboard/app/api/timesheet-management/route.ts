@@ -163,6 +163,40 @@ export async function POST(request: Request) {
       });
       return ok({ ...result, snapshot: await snapshotFor(request) });
     }
+    if (action === 'save-arrears') {
+      const periodId = String(body.periodId || '').trim();
+      const rows = Array.isArray(body.rows) ? body.rows as Array<Record<string, unknown>> : [];
+      if (!periodId) return err(400, 'A timesheet period is required.');
+      if (!rows.length) return err(400, 'No arrears changes were supplied.');
+      if (rows.length > 500) return err(400, 'A maximum of 500 arrears rows can be saved at once.');
+      const categoryKeys = ['weekdayOvertime', 'mealAllowance', 'saturdayHours', 'sundayHours', 'leaveAllowance', 'nightAllowance', 'publicHoliday', 'siteAllowance'];
+      for (const row of rows) {
+        const employeeCode = String(row.employeeCode || '').trim();
+        if (!/^C\d+/i.test(employeeCode)) return err(400, `Invalid employee code: ${employeeCode || 'blank'}.`);
+        const rawPayload = row.payload && typeof row.payload === 'object' ? row.payload as Record<string, unknown> : {};
+        const payload: Record<string, string> = {};
+        for (const key of categoryKeys) {
+          const value = String(rawPayload[key] || '').trim();
+          const amount = value === '' ? 0 : Number(value);
+          if (!Number.isFinite(amount) || amount < 0) return err(400, `Invalid arrears value for ${employeeCode}.`);
+          payload[key] = value;
+        }
+        await createTimesheetManagementRecord({
+          area: 'arrears',
+          tab: 'Timesheet Arrears',
+          periodId,
+          employeeCode,
+          employeeName: String(row.employeeName || employeeCode),
+          supervisor: String(row.supervisor || ''),
+          location: String(row.location || ''),
+          workCenter: String(row.workCenter || ''),
+          status: 'Open',
+          payload,
+          actor: access.actor,
+        });
+      }
+      return ok({ saved: rows.length, snapshot: await snapshotFor(request) });
+    }
     if (action === 'create-record') {
       const record = body.record && typeof body.record === 'object' ? body.record as Record<string, unknown> : {};
       const created = await createTimesheetManagementRecord({

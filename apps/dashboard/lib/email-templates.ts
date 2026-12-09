@@ -21,7 +21,8 @@ export type DleEmailModule =
   | 'Telephone Allowance'
   | 'Corporate Office'
   | 'Procurement'
-  | 'Commercial';
+  | 'Commercial'
+  | 'Document Management';
 
 export type DleEmailTone = 'info' | 'success' | 'warning' | 'danger' | 'neutral';
 

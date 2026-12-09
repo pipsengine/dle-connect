@@ -28556,12 +28556,35 @@
       "Manager"
     ],
     "permissions": [
+      "button.commercial.tenders.export.export",
+      "commercial.*",
+      "commercial.approve",
+      "commercial.create",
+      "commercial.edit",
+      "commercial.export",
+      "commercial.reject",
+      "commercial.review",
+      "commercial.submit",
+      "commercial.view",
+      "employees.view",
       "enterprise.view",
       "hris.view",
-      "employees.view",
-      "workflow.approve",
       "leave.approve",
-      "timesheet.approve"
+      "page.commercial.tenders.approvals.view",
+      "page.commercial.tenders.awards.view",
+      "page.commercial.tenders.bid-preparation.view",
+      "page.commercial.tenders.dashboard.view",
+      "page.commercial.tenders.enquiries.view",
+      "page.commercial.tenders.evaluation.view",
+      "page.commercial.tenders.my-dashboard.view",
+      "page.commercial.tenders.opportunities.view",
+      "page.commercial.tenders.reports.view",
+      "page.commercial.tenders.submission.view",
+      "page.commercial.tenders.view",
+      "page.commercial.tenders.workspace.view",
+      "timesheet.approve",
+      "view_sales_crm",
+      "workflow.approve"
     ],
     "departmentAccess": [
       "CORPORATE OFFICE"
@@ -28573,7 +28596,7 @@
     "lockedUntil": null,
     "lastLoginAt": null,
     "createdAt": "2026-06-14T12:32:35.061Z",
-    "updatedAt": "2026-09-25T05:39:11.719Z",
+    "updatedAt": "2026-12-09T09:37:50.184Z",
     "disabledAt": null,
     "deleted": false
   },

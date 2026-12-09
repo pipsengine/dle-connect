@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { effectivePermissionsForUser } from '@/lib/auth/access-control-store';
-import { readLoginHistory, readUsers, updateUser } from '@/lib/auth/auth-store';
+import { readAccountRecoveryDirectory, readLoginHistory, readUsers, updateUser, type LoginHistory } from '@/lib/auth/auth-store';
+import { accountMatchesQuery } from '@/lib/it-support/account-recovery-search';
 import { hasPermission } from '@/lib/auth/permission-match';
 import { isSuperActor } from '@/lib/auth/role-delegation';
 import { AUTH_COOKIE, verifySessionToken } from '@/lib/auth/session';
@@ -60,25 +61,58 @@ const passwordResetEmailNote = (mail: MailSendResult) => {
   return `Notification email could not be sent${mail.reason ? `: ${mail.reason}` : '.'}`;
 };
 
+const recentHistoryByUsername = (history: LoginHistory[]) => {
+  const grouped = new Map<string, LoginHistory[]>();
+  for (const item of history) {
+    const key = String(item.username || '').toLowerCase();
+    const bucket = grouped.get(key);
+    if (!bucket) {
+      grouped.set(key, [item]);
+      continue;
+    }
+    if (bucket.length < 8) bucket.push(item);
+  }
+  return grouped;
+};
+
 export async function GET(request: Request) {
   const auth = await authorize(request);
   if (auth.error) return auth.error;
   const url = new URL(request.url);
-  const q = String(url.searchParams.get('q') || '').trim().toLowerCase();
+  const q = String(url.searchParams.get('q') || '').trim();
   const issuesOnly = url.searchParams.get('issuesOnly') !== '0';
-  const users = await readUsers();
-  const history = await readLoginHistory();
+  const users = await readAccountRecoveryDirectory();
+  const historyByUser = recentHistoryByUsername(await readLoginHistory());
   const enriched = users
     .map((user) => {
       const issues = accountIssues(user);
-      const recentHistory = history.filter((item) => item.username.toLowerCase() === user.username.toLowerCase()).slice(0, 8);
-      return { ...user, issues, recentHistory };
+      const recentHistory = historyByUser.get(user.username.toLowerCase()) || [];
+      return {
+        id: user.id,
+        username: user.username,
+        employeeCode: user.employeeCode,
+        employeeId: user.employeeId,
+        fullName: user.fullName,
+        surname: user.surname,
+        email: user.email,
+        department: user.department,
+        unit: user.unit,
+        jobTitle: user.jobTitle,
+        status: user.status,
+        roles: user.roles,
+        firstLoginRequired: user.firstLoginRequired,
+        passwordResetRequired: user.passwordResetRequired,
+        failedAttempts: user.failedAttempts,
+        lockedUntil: user.lockedUntil,
+        lastLoginAt: user.lastLoginAt,
+        issues,
+        recentHistory,
+      };
     })
     .filter((user) => {
+      if (q) return accountMatchesQuery(user, q);
       if (issuesOnly && !user.issues.length) return false;
-      if (!q) return true;
-      return [user.username, user.employeeCode, user.employeeId, user.fullName, user.email, user.department, user.status, user.issues.join(' ')]
-        .some((value) => String(value || '').toLowerCase().includes(q));
+      return true;
     })
     .sort((a, b) => b.issues.length - a.issues.length || a.username.localeCompare(b.username));
 

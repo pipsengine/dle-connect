@@ -8,8 +8,9 @@ import { formatDisplayDate, usePortalData } from '../portal-data';
 const ATTENDANCE_POLL_MS = 1000;
 const emptyAttendance = (workDate = '') => ({ workDate, attendanceDate: workDate, revision: '', byCode: {} });
 const attendanceKey = (code) => String(code || '').trim().toUpperCase();
-const bookingBlockedByAbsence = (line, attendance) => {
-  if (!line || line.operationalStatus === 'Approved Leave' || line.attendanceStatus === 'Approved Leave' || line.operationalStatus === 'Mobilized Offshore') return false;
+const bookingBlockedByAbsence = (line, attendance, activeMobilizedCodes) => {
+  if (!line || line.operationalStatus === 'Approved Leave' || line.attendanceStatus === 'Approved Leave') return false;
+  if (activeMobilizedCodes?.has(attendanceKey(line.employeeCode))) return false;
   const punch = (attendance?.byCode || {})[attendanceKey(line.employeeCode)] || null;
   return !punch || String(punch.attendanceStatus || '').trim().toLowerCase() === 'absent';
 };
@@ -184,7 +185,7 @@ export default function Entry({ setPage }) {
     });
   };
   const siteExact = (site) => String(site || '').trim().toLowerCase() === String(location || '').trim().toLowerCase();
-  const mobilizedCodes = mobilizedEmployeeCodes(offshoreCrew);
+  const mobilizedCodes = useMemo(() => mobilizedEmployeeCodes(offshoreCrew), [offshoreCrew]);
   const hostedByThisSupervisor = (employeeCode) => offshoreCrew.some((row) =>
     String(row.employeeCode || '').trim().toUpperCase() === String(employeeCode || '').trim().toUpperCase()
     && mobilizationBelongsOnSheet(row.supervisor, supervisor?.name || '', supervisor?.code || ''),
@@ -209,7 +210,10 @@ export default function Entry({ setPage }) {
       });
     }),
       ...bookedOffshoreLinesForSheet(lines, location)
-        .filter((line) => !offshoreShown.has(String(line.employeeCode || '').trim().toUpperCase()))
+        .filter((line) => {
+          const code = String(line.employeeCode || '').trim().toUpperCase();
+          return !offshoreShown.has(code) && mobilizedCodes.has(code);
+        })
         .map((line) => ({ ...line, operationalStatus: statusOnOffshoreSheet(line.operationalStatus) })),
     ]
     : location
@@ -222,7 +226,7 @@ export default function Entry({ setPage }) {
     : visible;
   const measured = useMemo(() => visible.map((line) => {
     const limit = onApprovedLeave(line) && !/^C\d/i.test(line?.employeeCode || '') ? 0 : (context?.settings?.expectedHours || 8);
-    const bookingBlocked = bookingBlockedByAbsence(line, liveAttendance);
+    const bookingBlocked = bookingBlockedByAbsence(line, liveAttendance, mobilizedCodes);
     const regular = bookingBlocked ? 0 : capAllocations(line.allocations, limit).reduce((inner, item) => inner + Number(item.regularHours || 0), 0);
     const ovt = bookingBlocked ? 0 : line.allocations.reduce((inner, item) => inner + Number(item.ovtHours || 0), 0);
     const nightHours = bookingBlocked ? 0 : (line.nightAllocations || []).reduce((inner, item) => inner + Number(item.regularHours || 0) + Number(item.ovtHours || 0), 0);
@@ -237,7 +241,7 @@ export default function Entry({ setPage }) {
       missing: !line.attendanceStatus && line.operationalStatus !== 'Approved Leave',
       unallocated: Math.max(0, limit - regular),
     };
-  }), [visible, context, liveAttendance]);
+  }), [visible, context, liveAttendance, mobilizedCodes]);
   const totals = useMemo(() => measured.reduce((sum, item) => ({
     regular: sum.regular + item.regular,
     ovt: sum.ovt + item.ovt,
@@ -262,7 +266,7 @@ export default function Entry({ setPage }) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'save', intent, periodId, workDate, supervisor: supervisor?.name, location, workCenter, shift, lines: lines.filter((line) => keepMobilizedLineOnSheet(line, mobilizedCodes, hostedByThisSupervisor)).map((line) => {
-          const bookingBlocked = bookingBlockedByAbsence(line, liveAttendance);
+          const bookingBlocked = bookingBlockedByAbsence(line, liveAttendance, mobilizedCodes);
           const next = { ...line, nightSession: weekendLeave(line) || bookingBlocked ? false : line.nightSession, allocations: weekendLeave(line) || bookingBlocked ? [] : capAllocations(line.allocations, regularLimit(line)) };
           if (shift !== 'Day') {
             delete next.nightWork;
@@ -304,7 +308,7 @@ export default function Entry({ setPage }) {
 
   const updateAllocation = (employeeCode, projectCode, patch) => {
     const currentLine = lines.find((line) => line.employeeCode === employeeCode) || visible.find((line) => line.employeeCode === employeeCode);
-    if (leaveIdleLocked(currentLine) || bookingBlockedByAbsence(currentLine, liveAttendance)) return;
+    if (leaveIdleLocked(currentLine) || bookingBlockedByAbsence(currentLine, liveAttendance, mobilizedCodes)) return;
     setDirty(true);
     setLines((current) => {
       const base = current.some((line) => line.employeeCode === employeeCode) ? current : [...current, emptyLine(currentLine || { employeeCode, operationalStatus: 'Mobilized Offshore', location })];
@@ -324,7 +328,7 @@ export default function Entry({ setPage }) {
 
   const updateNightAllocation = (employeeCode, projectCode, patch) => {
     const currentLine = lines.find((line) => line.employeeCode === employeeCode) || visible.find((line) => line.employeeCode === employeeCode);
-    if (leaveIdleLocked(currentLine) || onApprovedLeave(currentLine) || bookingBlockedByAbsence(currentLine, liveAttendance)) return;
+    if (leaveIdleLocked(currentLine) || onApprovedLeave(currentLine) || bookingBlockedByAbsence(currentLine, liveAttendance, mobilizedCodes)) return;
     setDirty(true);
     setLines((current) => {
       const base = current.some((line) => line.employeeCode === employeeCode) ? current : [...current, emptyLine(currentLine || { employeeCode, operationalStatus: 'Mobilized Offshore', location })];
@@ -345,7 +349,7 @@ export default function Entry({ setPage }) {
 
   const toggleNightWork = (employeeCode) => {
     const currentLine = lines.find((line) => line.employeeCode === employeeCode) || visible.find((line) => line.employeeCode === employeeCode);
-    if (!currentLine || onApprovedLeave(currentLine) || bookingBlockedByAbsence(currentLine, liveAttendance)) return;
+    if (!currentLine || onApprovedLeave(currentLine) || bookingBlockedByAbsence(currentLine, liveAttendance, mobilizedCodes)) return;
     const turningOff = Boolean(currentLine.nightWork);
     const booked = (currentLine.nightAllocations || []).reduce((sum, item) => sum + Number(item.regularHours || 0) + Number(item.ovtHours || 0), 0);
     if (turningOff && booked > 0 && !window.confirm(`Clear the night hours for ${currentLine.employeeName}?`)) return;
@@ -424,7 +428,7 @@ export default function Entry({ setPage }) {
       <div className="panel matrix"><div className="tableWrap bookingMatrix"><table><thead><tr><th>Employee</th><th>Attendance</th><th>Time Activity</th><th>Schedule</th><th>Status</th><th>Total Hours Worked</th>{columns.map((column) => <th key={column.code}><span className="hourHead">{column.code}<small>{column.name && column.name !== column.code ? column.name : 'REG · OVT'}</small><button type="button" className="link" aria-label={`Remove ${column.code}`} onClick={() => removeColumn(column.code)}>Remove</button></span></th>)}<th>REG</th><th>OVT</th><th>Night</th><th>Total</th><th>Expected</th><th>Unallocated</th><th>Status</th></tr></thead><tbody>
         {loading && <tr><td colSpan={12 + columns.length}>Resolving crew for this supervisor and date…</td></tr>}
         {!loading && shown.map((line, rowIndex) => {
-          const bookingBlocked = bookingBlockedByAbsence(line, liveAttendance);
+          const bookingBlocked = bookingBlockedByAbsence(line, liveAttendance, mobilizedCodes);
           const expected = regularLimit(line);
           const cappedAllocations = bookingBlocked ? [] : capAllocations(line.allocations, expected);
           const regular = cappedAllocations.reduce((sum, item) => sum + Number(item.regularHours || 0), 0);
@@ -486,9 +490,9 @@ export default function Entry({ setPage }) {
     {modal === 'project' && <SearchModal title="Add project" kind="project" onClose={() => setModal(null)} onPick={addColumn} />}
     {modal === 'activity' && <SearchModal title="Add internal activity" kind="activity" onClose={() => setModal(null)} onPick={addColumn} />}
     {modal === 'employee' && <ExceptionModal onClose={() => setModal(null)} onAdd={(employee) => { setLines((current) => current.some((line) => line.employeeCode === employee.code) ? current : [...current, emptyLine({ ...employee, employeeCode: employee.code, employeeName: employee.name, exceptional: false, operationalStatus: viewingOffshore ? 'Mobilized Offshore' : 'Active on Crew' })]); setDirty(true); setModal(null); }} />}
-    {modal === 'ovt' && <BulkModal title="Bulk project OVT" columns={columns} employees={visible.filter((line) => !bookingBlockedByAbsence(line, liveAttendance))} onClose={() => setModal(null)} onApply={(projectCode, employeeCodes, ovtHours, reason) => { employeeCodes.forEach((code) => updateAllocation(code, projectCode, { ovtHours, ovtReason: reason })); setModal(null); }} />}
-    {modal === 'night' && <NightModal employees={visible.filter((line) => !bookingBlockedByAbsence(line, liveAttendance))} workDate={workDate} location={location} workCenter={workCenter} nightStart={context?.settings?.nightStart || '18:00'} allowance={context?.settings?.nightAllowance || 1500} onClose={() => setModal(null)} onApply={({ picked, added, start, end, note }) => {
-      const shown = new Set(visible.filter((line) => line.operationalStatus !== 'Approved Leave' && !bookingBlockedByAbsence(line, liveAttendance)).map((line) => line.employeeCode));
+    {modal === 'ovt' && <BulkModal title="Bulk project OVT" columns={columns} employees={visible.filter((line) => !bookingBlockedByAbsence(line, liveAttendance, mobilizedCodes))} onClose={() => setModal(null)} onApply={(projectCode, employeeCodes, ovtHours, reason) => { employeeCodes.forEach((code) => updateAllocation(code, projectCode, { ovtHours, ovtReason: reason })); setModal(null); }} />}
+    {modal === 'night' && <NightModal employees={visible.filter((line) => !bookingBlockedByAbsence(line, liveAttendance, mobilizedCodes))} workDate={workDate} location={location} workCenter={workCenter} nightStart={context?.settings?.nightStart || '18:00'} allowance={context?.settings?.nightAllowance || 1500} onClose={() => setModal(null)} onApply={({ picked, added, start, end, note }) => {
+      const shown = new Set(visible.filter((line) => line.operationalStatus !== 'Approved Leave' && !bookingBlockedByAbsence(line, liveAttendance, mobilizedCodes)).map((line) => line.employeeCode));
       setLines((current) => {
         const next = current.map((line) => {
           if (line.operationalStatus === 'Approved Leave') return { ...line, nightSession: false, nightStart: '', nightEnd: '', nightNote: '' };

@@ -17,6 +17,7 @@ export const canEditCommercial = (permissions: string[], isGlobalAdmin?: boolean
 
 export type CommercialAuthorityActor = {
   roles?: string[] | null;
+  permissions?: string[] | null;
   isGlobalAdmin?: boolean;
   employeeCode?: string | null;
   username?: string | null;
@@ -145,10 +146,11 @@ const tenderRoleAllowed = (roles: string[] = []) => roles.some((role) => {
     || roleIsManagingDirector(text);
 });
 
-/** Tender portal: IT, Proposal, Sales and Corporate, plus CFO, GM Operations, MD, GM Commercial, and the Global Super Administrator. */
+/** Tender portal: ACC commercial permissions, IT/Proposal/Sales/Corporate departments, CFO/GM Ops/MD/GM Commercial seats, and Global Super Administrator. */
 export const canAccessTenderPortal = (actor: TenderPortalActor) => {
   if (actor.isGlobalAdmin || actor.sub === 'global-admin') return true;
   if ((actor.roles || []).includes('Super Administrator')) return true;
+  if (canAccessCommercial(actor.permissions || [], actor.isGlobalAdmin)) return true;
   if (isNamedManagingDirector(actor)) return true;
   if (tenderRoleAllowed(actor.roles || [])) return true;
   return tenderDepartmentAllowed(actor.department, actor.unit);
