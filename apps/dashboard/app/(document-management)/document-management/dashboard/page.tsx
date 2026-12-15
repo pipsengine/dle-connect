@@ -4,7 +4,7 @@ import { CheckCircle2, Clock, FileStack, FileUp, Hourglass, PenLine, ThumbsUp, X
 import Link from 'next/link';
 import { FileIcon, WhereIsIt } from '../components/DocumentList';
 import { ButtonLink, Card, PageHeader, PageSkeleton, StatTile, StatusBadge } from '../components/ui';
-import { ACTION_LABEL, hasRole, STATUS, timeAgo, userName } from '../lib/meta';
+import { ACTION_LABEL, givenName, hasRole, STATUS, timeAgo, userName } from '../lib/meta';
 import { useDocumentControl } from '../lib/store';
 import type { DcDocument, DocStatus } from '../lib/types';
 import { canSign, canUpload, managesDepartment, pendingStepFor, sourceVersion } from '../lib/workflow';
@@ -44,7 +44,7 @@ export default function DashboardPage() {
     <div className="space-y-6">
       <PageHeader
         title="Document Management"
-        description={`Welcome, ${user.name.split(' ')[0]}. Documents and approvals within your scope.`}
+        description={`Welcome, ${givenName(user.name)}. Documents and approvals within your scope.`}
         actions={
           canUpload(user) && (
             <ButtonLink href="/document-management/upload" icon={<FileUp className="h-4 w-4" />}>

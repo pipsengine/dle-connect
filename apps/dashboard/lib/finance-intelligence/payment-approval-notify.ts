@@ -712,7 +712,7 @@ export const notifyPaymentClarificationComment = async (input: {
 
 export const notifyPaymentDecision = async (input: {
   request: PaymentNotifyRequest;
-  event: 'approved' | 'rejected' | 'returned' | 'cancelled' | 'stage-advanced' | 'paid' | 'posted' | 'retirement-submitted' | 'retirement-acknowledged';
+  event: 'approved' | 'rejected' | 'returned' | 'cancelled' | 'stage-advanced' | 'paid' | 'partial-paid' | 'posted' | 'retirement-submitted' | 'retirement-acknowledged';
   actorName: string;
   stage?: string;
   nextStage?: string;
@@ -741,6 +741,7 @@ export const notifyPaymentDecision = async (input: {
     cancelled: 'Payment will not be paid',
     'stage-advanced': 'Payment approval progressed',
     paid: 'Payment disbursed',
+    'partial-paid': 'Partial payment recorded',
     posted: 'Payment marked posted',
     'retirement-submitted': 'Cash advance retirement submitted',
     'retirement-acknowledged': 'Cash advance retirement acknowledged',
@@ -752,6 +753,7 @@ export const notifyPaymentDecision = async (input: {
     cancelled: 'warning',
     'stage-advanced': 'info',
     paid: 'success',
+    'partial-paid': 'info',
     posted: 'info',
     'retirement-submitted': 'warning',
     'retirement-acknowledged': 'success',
@@ -762,6 +764,8 @@ export const notifyPaymentDecision = async (input: {
       ? `${input.request.requestNumber} is fully approved and ready for treasury hand-off.`
       : input.event === 'paid'
         ? `${input.request.requestNumber} has been paid by Treasury.${input.reason ? ` ${input.reason}` : ''}`
+        : input.event === 'partial-paid'
+          ? `${input.request.requestNumber} received a partial payment from Treasury. It stays with Treasury until the balance is paid.${input.reason ? ` ${input.reason}` : ''}`
         : input.event === 'posted'
           ? `${input.request.requestNumber} was marked posted by ${input.actorName} and cleared from the Finance Posting Desk.${input.reason ? ` ${input.reason}` : ''}`
           : input.event === 'retirement-submitted'

@@ -9,6 +9,23 @@ import type { ApprovalStep, DcDocument, DcUser, DocVersion } from './types';
 
 export const sourceVersion = (d: DcDocument) => d.versions.find((v) => v.id === d.sourceVersionId) ?? d.versions[0];
 
+/** Note prefix on each file that was joined into a combined PDF. */
+export const PACKET_PART_NOTE = 'Part of the combined document';
+
+/** Files joined into the current combined PDF, in upload order. */
+export function packetParts(d: DcDocument): DocVersion[] {
+  const source = sourceVersion(d);
+  if (source.kind !== 'combined') return [];
+  const earlier = d.versions.reduce((max, v) => (v.kind === 'combined' && v.number < source.number ? Math.max(max, v.number) : max), 0);
+  return d.versions.filter((v) => v.number > earlier && v.number < source.number && (v.note ?? '').startsWith(PACKET_PART_NOTE)).sort((a, b) => a.number - b.number);
+}
+
+/** The combined PDF a stored file belongs to, when it was uploaded as part of one. */
+export function packetForPart(d: DcDocument, part: DocVersion): DocVersion | null {
+  if (!(part.note ?? '').startsWith(PACKET_PART_NOTE)) return null;
+  return d.versions.filter((v) => v.kind === 'combined' && v.number > part.number).sort((a, b) => a.number - b.number)[0] ?? null;
+}
+
 /** The PDF shown for a version: itself when it is a PDF, else the PDF converted from it (if any). */
 export const pdfFor = (d: DcDocument, v: DocVersion): DocVersion | null => (isPdfName(v.fileName) ? v : (d.versions.find((x) => x.kind === 'converted' && x.basedOn === v.number) ?? null));
 

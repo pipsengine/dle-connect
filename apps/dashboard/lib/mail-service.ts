@@ -873,7 +873,7 @@ export const sendPaymentDecisionEmail = async (input: {
     currentStage?: string;
     status?: string;
   };
-  event: 'approved' | 'rejected' | 'returned' | 'cancelled' | 'stage-advanced' | 'paid' | 'posted';
+  event: 'approved' | 'rejected' | 'returned' | 'cancelled' | 'stage-advanced' | 'paid' | 'partial-paid' | 'posted';
   actorName?: string;
   stage?: string;
   nextStage?: string;

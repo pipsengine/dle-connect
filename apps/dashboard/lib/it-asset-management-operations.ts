@@ -849,7 +849,7 @@ export const buildItAssetSectionPayload = async (section: string, options?: {
 
     assets = filterRows(
       assets as unknown as Record<string, unknown>[],
-      ['name', 'assetTag', 'model', 'manufacturer', 'category', 'subCategory', 'department', 'location', 'assignedEmployeeName', 'assignedEmail', 'registerStatus', 'status', 'pmStatus', 'assetCondition'],
+      ['name', 'assetTag', 'serialNumber', 'model', 'manufacturer', 'category', 'subCategory', 'department', 'location', 'assignedEmployeeName', 'assignedEmail', 'registerStatus', 'status', 'pmStatus', 'assetCondition'],
     ) as ItAssetRecord[];
 
     const paged = paginate(assets, page, pageSize);
@@ -1016,7 +1016,10 @@ export const exportItAssetCsv = async (section: string) => {
   const esc = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
   const toCsv = (headers: string[], rows: unknown[][]) => [headers.map(esc).join(','), ...rows.map((row) => row.map(esc).join(','))].join('\n');
   if (section === 'assets' || section === 'hardware') {
-    return toCsv(['Tag', 'Name', 'Category', 'SubCategory', 'Status', 'Assigned To', 'Location'], payload.assets.map((row) => [row.assetTag, row.name, row.category, row.subCategory, row.status, row.assignedEmployeeName, row.location]));
+    return toCsv(
+      ['Tag', 'Serial Number', 'Name', 'Category', 'SubCategory', 'Status', 'Assigned To', 'Location'],
+      payload.assets.map((row) => [row.assetTag, row.serialNumber, row.name, row.category, row.subCategory, row.status, row.assignedEmployeeName, row.location]),
+    );
   }
   if (section === 'inventory') {
     return toCsv(['SKU', 'Name', 'Category', 'Quantity', 'Status', 'Location'], payload.inventory.map((row) => [row.sku, row.name, row.category, row.quantity, row.status, row.location]));

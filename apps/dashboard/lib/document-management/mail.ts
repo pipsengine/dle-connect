@@ -28,7 +28,9 @@ export function renderDocumentEmail(email: OutboxEmail) {
     details: email.details || [],
     note: email.note,
     actions: href ? [{ href, label: email.actionLabel || 'Open document', tone: actionTone }] : [],
-    footerNote: 'Open Document Management to review the document and the current approval status.',
+    footerNote: email.link?.includes('/external/sign/')
+      ? 'This link is only for you. You do not need a DLE Connect account.'
+      : 'Open Document Management to review the document and the current approval status.',
   });
 }
 
@@ -41,14 +43,21 @@ async function recipientMailbox(email: OutboxEmail) {
   return normalizeMailboxAddress(resolved) || direct;
 }
 
-export async function deliverDocumentEmail(email: OutboxEmail) {
+export async function deliverDocumentEmail(
+  email: OutboxEmail,
+  attachment?: { filename: string; contentType?: string; content: Buffer } | null,
+) {
   const to = await recipientMailbox(email);
   if (!to) return { sent: false as const, reason: `No mailbox for ${email.toName || 'the recipient'}.` };
+  if (email.attachmentVersionId && !attachment?.content?.length) {
+    return { sent: false as const, reason: 'The final document could not be attached.' };
+  }
   const rendered = renderDocumentEmail(email);
   return sendTransactionalEmail({
     to,
     subject: rendered.subject,
     text: rendered.text,
     html: rendered.html,
+    fileAttachments: attachment ? [attachment] : undefined,
   });
 }

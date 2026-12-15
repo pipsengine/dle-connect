@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import type { PaymentRequestActionRow, PaymentRequestAttachment, PaymentRequestCommentRow, PaymentRequestRow } from '@/lib/finance-intelligence/payment-requests-service';
 import { paymentProjectDetailFields } from '@/lib/finance-intelligence/payment-request-departments';
+import { paymentAmountPaid, paymentBalance } from '@/lib/finance-intelligence/payment-disbursements';
 import {
   isExpenseNoPoPayment,
   supplierInvoiceCategoryLabel,
@@ -52,6 +53,7 @@ const fmtDate = (value?: string | null) => {
 };
 
 const statusTone = (status: string) => {
+  if (/^partially paid$/i.test(status)) return 'bg-amber-50 text-amber-800';
   if (/approved|paid|completed|retired|closed/i.test(status)) return 'bg-emerald-50 text-emerald-700';
   if (/pending|submitted|review|treasury|awaiting retirement/i.test(status)) return 'bg-amber-50 text-amber-800';
   if (/rejected|cancelled/i.test(status)) return 'bg-rose-50 text-rose-700';
@@ -109,6 +111,11 @@ export default function PaymentApprovalDetailClient({ returnTo = '' }: { returnT
   const [retirementNote, setRetirementNote] = useState('');
   const [retirementFiles, setRetirementFiles] = useState<File[]>([]);
   const [chatOpen, setChatOpen] = useState(false);
+  const [fmTitleConfirmOpen, setFmTitleConfirmOpen] = useState(false);
+  const [fmExpenseCode, setFmExpenseCode] = useState('');
+  const [fmTitle, setFmTitle] = useState('');
+  const [fmDescription, setFmDescription] = useState('');
+  const [fmExpenseOptions, setFmExpenseOptions] = useState<Array<{ expenseCode: string; label: string; description: string }>>([]);
 
   useEffect(() => {
     setActionHint(new URLSearchParams(window.location.search).get('action') || '');
@@ -168,15 +175,26 @@ export default function PaymentApprovalDetailClient({ returnTo = '' }: { returnT
     }
   }, [actionHint, detail?.request?.requestId, detail?.viewer?.canApprove]);
 
-  const transition = async (action: 'approve' | 'reject' | 'return' | 'clarify') => {
+  const isFinanceManagerStage = (stage?: string | null) =>
+    /finance\s*manager/i.test(String(stage || '').trim());
+
+  const transition = async (
+    action: 'approve' | 'reject' | 'return' | 'clarify',
+    titleCorrection?: { expenseCode: string; title: string; description: string },
+  ) => {
     if (!detail?.request) return;
     const needsReason = action !== 'approve';
     if (needsReason && !reason.trim()) {
       setMessage('Please provide a reason for this action.');
       return;
     }
+    if (action === 'approve' && titleCorrection && !titleCorrection.expenseCode.trim()) {
+      setMessage('Select a request title before approving.');
+      return;
+    }
     setBusy(true);
     setMessage('');
+    setFmTitleConfirmOpen(false);
     try {
       const response = await fetch('/api/finance/payment-requests', {
         method: 'POST',
@@ -187,6 +205,13 @@ export default function PaymentApprovalDetailClient({ returnTo = '' }: { returnT
           transition: action,
           reason: reason.trim() || undefined,
           comment: reason.trim() || undefined,
+          ...(action === 'approve' && titleCorrection
+            ? {
+              expenseCode: titleCorrection.expenseCode,
+              title: titleCorrection.title,
+              description: titleCorrection.description,
+            }
+            : {}),
         }),
       });
       const json = await response.json();
@@ -221,6 +246,35 @@ export default function PaymentApprovalDetailClient({ returnTo = '' }: { returnT
     } finally {
       setBusy(false);
     }
+  };
+
+  const requestApprove = () => {
+    if (!detail?.request) return;
+    if (isFinanceManagerStage(detail.request.currentStage)) {
+      const current = detail.request;
+      setFmExpenseCode(current.expenseCode || '');
+      setFmTitle(current.title || '');
+      setFmDescription(
+        current.description && current.description !== current.title ? current.description : '',
+      );
+      setFmTitleConfirmOpen(true);
+      void (async () => {
+        try {
+          const res = await fetch('/api/finance/payment-request-lookups', { cache: 'no-store' });
+          const json = await res.json().catch(() => null);
+          const codes = Array.isArray(json?.data?.expenseCodes) ? json.data.expenseCodes : [];
+          setFmExpenseOptions(codes.map((item: { expenseCode?: string; label?: string; description?: string }) => ({
+            expenseCode: String(item.expenseCode || '').trim(),
+            label: String(item.label || item.expenseCode || '').trim(),
+            description: String(item.description || '').trim(),
+          })).filter((item: { expenseCode: string }) => item.expenseCode));
+        } catch {
+          setFmExpenseOptions([]);
+        }
+      })();
+      return;
+    }
+    void transition('approve');
   };
 
   const cancelOwn = async () => {
@@ -404,7 +458,7 @@ export default function PaymentApprovalDetailClient({ returnTo = '' }: { returnT
   const request = detail.request;
   const visibleActions = [
     ...filterDocumentPaymentActions(detail.actions || []),
-    ...(detail.actions || []).filter((action) => /^do-not-pay$/i.test(String(action.actionType || ''))),
+    ...(detail.actions || []).filter((action) => /^(do-not-pay|partial-payment|mark-paid)$/i.test(String(action.actionType || ''))),
   ];
   const stages = Array.isArray(request.payload?.stages)
     ? (request.payload.stages as string[]).map((item) => String(item))
@@ -569,6 +623,12 @@ export default function PaymentApprovalDetailClient({ returnTo = '' }: { returnT
                 ? [['Retention', fmtMoney(request.retentionAmount, request.currencyCode)] as [string, string]]
                 : []),
               ['Net amount', fmtMoney(request.netAmount, request.currencyCode)],
+              ...(paymentAmountPaid(request.treasury) > 0
+                ? [
+                    ['Amount paid', fmtMoney(paymentAmountPaid(request.treasury), request.currencyCode)] as [string, string],
+                    ['Balance', fmtMoney(paymentBalance(request.netAmount, request.treasury), request.currencyCode)] as [string, string],
+                  ]
+                : []),
               ['Payment site', request.paymentSiteName || request.paymentSiteCode || '—'],
               ['Department', request.department || '—'],
               ['Location', request.location || '—'],
@@ -751,7 +811,7 @@ export default function PaymentApprovalDetailClient({ returnTo = '' }: { returnT
             <button
               type="button"
               disabled={busy || !pending}
-              onClick={() => void transition('approve')}
+              onClick={requestApprove}
               className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
             >
               <CheckCircle2 className="h-3.5 w-3.5" /> Approve
@@ -841,6 +901,78 @@ export default function PaymentApprovalDetailClient({ returnTo = '' }: { returnT
       </div>
       ) : message ? (
         <p className="text-xs text-slate-600">{message}</p>
+      ) : null}
+
+      {fmTitleConfirmOpen ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-xl">
+            <div className="border-b border-slate-100 px-5 py-4">
+              <h3 className="text-base font-semibold text-slate-900">Confirm request title before approving</h3>
+              <p className="mt-1 text-sm text-slate-500">
+                Verify or correct the request title if the requester selected the wrong one.
+              </p>
+            </div>
+            <div className="space-y-3 px-5 py-4">
+              <label className="block text-sm">
+                <span className="mb-1 block font-medium text-slate-700">Request title *</span>
+                <select
+                  value={fmExpenseCode}
+                  onChange={(e) => {
+                    const code = e.target.value;
+                    const option = fmExpenseOptions.find((item) => item.expenseCode === code);
+                    setFmExpenseCode(code);
+                    setFmTitle(option?.label || code);
+                  }}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#DBEAFE]"
+                >
+                  <option value="">Select request title</option>
+                  {(fmExpenseOptions.length
+                    ? fmExpenseOptions
+                    : (request.expenseCode
+                      ? [{ expenseCode: request.expenseCode, label: request.title || request.expenseCode, description: '' }]
+                      : [])
+                  ).map((item) => (
+                    <option key={item.expenseCode} value={item.expenseCode}>{item.label}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="block text-sm">
+                <span className="mb-1 block font-medium text-slate-700">Request Detail</span>
+                <input
+                  value={fmDescription}
+                  onChange={(e) => setFmDescription(e.target.value)}
+                  placeholder="Optional correction to request detail"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#DBEAFE]"
+                />
+              </label>
+              <p className="text-sm text-slate-600">
+                Request #: <strong className="text-slate-900">{request.requestNumber}</strong>
+              </p>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-slate-100 bg-slate-50 px-5 py-4">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setFmTitleConfirmOpen(false)}
+                className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busy || !fmExpenseCode.trim()}
+                onClick={() => void transition('approve', {
+                  expenseCode: fmExpenseCode.trim(),
+                  title: fmTitle.trim() || fmExpenseCode.trim(),
+                  description: fmDescription.trim(),
+                })}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white disabled:opacity-50"
+              >
+                <CheckCircle2 className="h-4 w-4" /> Confirm &amp; Approve
+              </button>
+            </div>
+          </div>
+        </div>
       ) : null}
 
       <PaymentRequestCommentsThread

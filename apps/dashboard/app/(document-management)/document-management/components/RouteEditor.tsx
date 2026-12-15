@@ -1,14 +1,79 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Mail, Plus, X } from 'lucide-react';
-import { approvers, WORKFLOW_TYPES } from '../lib/meta';
+import { ArrowDown, ArrowUp, Mail, Plus, Search, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { approvers, jobTitleOf, WORKFLOW_TYPES } from '../lib/meta';
 import type { RouteInput, RouteStepInput } from '../lib/store';
-import type { WorkflowType } from '../lib/types';
+import type { DcUser, WorkflowType } from '../lib/types';
 import { cx, inputClass } from './ui';
 
-const EXTERNAL = '__external__';
-
 export const emptyRoute = (): RouteInput => ({ type: 'individual', steps: [{ approverId: '', requireSignature: true }] });
+
+function ApproverSearch({ people, selectedId, takenIds, onSelect, onExternal }: { people: DcUser[]; selectedId: string; takenIds: Set<string>; onSelect: (id: string) => void; onExternal: () => void }) {
+  const [query, setQuery] = useState('');
+  const [open, setOpen] = useState(false);
+  const selected = people.find((person) => person.id === selectedId);
+  const term = query.trim().toLowerCase();
+  const matches = useMemo(() => {
+    const available = people.filter((person) => person.id === selectedId || !takenIds.has(person.id));
+    if (!term) return available.slice(0, 8);
+    return available.filter((person) => `${person.name} ${person.jobTitle || ''} ${person.designation} ${person.department}`.toLowerCase().includes(term)).slice(0, 12);
+  }, [people, selectedId, takenIds, term]);
+  const selectedTitle = jobTitleOf(selected);
+  const shown = open || !selected ? query : `${selected.name}${selectedTitle ? ` — ${selectedTitle}` : ''}`;
+
+  return (
+    <div className="relative min-w-[220px] flex-1" onBlur={() => setOpen(false)}>
+      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+      <input
+        value={shown}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          setOpen(true);
+        }}
+        onFocus={() => {
+          setQuery('');
+          setOpen(true);
+        }}
+        placeholder="Search employee by name"
+        aria-label="Search approver by name"
+        aria-expanded={open}
+        aria-autocomplete="list"
+        className={cx(inputClass, 'py-2 pl-9')}
+      />
+      {open && (
+        <ul className="absolute z-30 mt-1 max-h-64 w-full overflow-auto rounded-xl border border-slate-200 bg-white py-1 shadow-lg" role="listbox">
+          {matches.map((person) => (
+            <li key={person.id}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={person.id === selectedId}
+                className="flex w-full flex-col px-3 py-2 text-left hover:bg-blue-50"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  onSelect(person.id);
+                  setQuery('');
+                  setOpen(false);
+                }}
+              >
+                <span className="text-sm font-medium text-slate-900">{person.name}</span>
+                <span className="text-xs text-slate-500">{[jobTitleOf(person), person.department].filter(Boolean).join(' · ')}</span>
+              </button>
+            </li>
+          ))}
+          {term && matches.length === 0 && <li className="px-3 py-2 text-sm text-slate-500">No employee matches “{query.trim()}”.</li>}
+          {!term && <li className="px-3 py-2 text-xs text-slate-400">Type a name. {people.length} employees can be chosen.</li>}
+          <li className="border-t border-slate-100">
+            <button type="button" className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-medium text-blue-700 hover:bg-blue-50" onMouseDown={(event) => event.preventDefault()} onClick={onExternal}>
+              <Mail className="h-4 w-4" /> External person (by email)
+            </button>
+          </li>
+        </ul>
+      )}
+    </div>
+  );
+}
 
 /**
  * Builds an individual, sequential or parallel approval route. An approver is a staff member, or an
@@ -51,20 +116,17 @@ export function RouteEditor({ value, onChange, ownerId, pdf, error }: { value: R
           <li key={i} className="space-y-2 rounded-xl border border-slate-200 bg-white p-2.5">
             <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
               <span className="flex h-7 min-w-7 items-center justify-center rounded-full bg-slate-900 px-2 text-xs font-bold text-white">{value.type === 'parallel' ? '∥' : i + 1}</span>
-              <select
-                value={s.external ? EXTERNAL : s.approverId}
-                onChange={(e) => (e.target.value === EXTERNAL ? setStep(i, { approverId: '', external: s.external ?? { name: '', email: '' } }) : setStep(i, { approverId: e.target.value, external: undefined }))}
-                className={cx(inputClass, 'min-w-[200px] flex-1 py-2')}
-                aria-label={`Approver ${i + 1}`}
-              >
-                <option value="">Choose approver…</option>
-                {people.map((u) => (
-                  <option key={u.id} value={u.id} disabled={value.steps.some((x, j) => j !== i && !x.external && x.approverId === u.id)}>
-                    {u.name} — {u.designation}
-                  </option>
-                ))}
-                <option value={EXTERNAL}>External person (by email)…</option>
-              </select>
+              {s.external ? (
+                <p className="min-w-[220px] flex-1 truncate text-sm font-medium text-slate-700">External approver</p>
+              ) : (
+                <ApproverSearch
+                  people={people}
+                  selectedId={s.approverId}
+                  takenIds={new Set(value.steps.filter((step, j) => j !== i && !step.external).map((step) => step.approverId))}
+                  onSelect={(id) => setStep(i, { approverId: id, external: undefined })}
+                  onExternal={() => setStep(i, { approverId: '', external: s.external ?? { name: '', email: '' } })}
+                />
+              )}
               <label className={cx('flex items-center gap-2 whitespace-nowrap rounded-lg px-2 py-1.5 text-sm', pdf ? 'text-slate-700' : 'text-slate-400')} title={pdf ? undefined : 'This file cannot be signed'}>
                 <input type="checkbox" checked={pdf && s.requireSignature} disabled={!pdf} onChange={(e) => setStep(i, { requireSignature: e.target.checked })} className="h-4 w-4 accent-blue-600" />
                 Signs
@@ -92,7 +154,12 @@ export function RouteEditor({ value, onChange, ownerId, pdf, error }: { value: R
                   <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                   <input type="email" value={s.external.email} onChange={(e) => setStep(i, { external: { ...s.external!, email: e.target.value } })} placeholder="name@company.com" aria-label={`External approver ${i + 1} email`} className={cx(inputClass, 'py-2 pl-9')} />
                 </div>
-                <p className="text-xs text-slate-500 sm:col-span-2">They are emailed a private link and an access code to review{s.requireSignature && pdf ? ' and sign' : ''}. No account is needed.</p>
+                <p className="text-xs text-slate-500 sm:col-span-2">
+                  They are emailed a private link and an access code to review{s.requireSignature && pdf ? ' and sign' : ''}. No account is needed.{' '}
+                  <button type="button" className="font-medium text-blue-600 hover:underline" onClick={() => setStep(i, { external: undefined, approverId: '' })}>
+                    Search staff instead
+                  </button>
+                </p>
               </div>
             )}
           </li>

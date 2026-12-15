@@ -268,6 +268,7 @@ export function HardwareSectionClient({ title, categorySlug }: Props) {
             <thead className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-500">
               <tr>
                 <th className="px-3 py-2">Tag</th>
+                <th className="px-3 py-2">Serial Number</th>
                 <th className="px-3 py-2">Model</th>
                 <th className="px-3 py-2">Manufacturer</th>
                 <th className="px-3 py-2">Type</th>
@@ -284,6 +285,7 @@ export function HardwareSectionClient({ title, categorySlug }: Props) {
               {assets.map((asset) => (
                 <tr key={asset.assetId} className="border-b border-slate-50">
                   <td className="px-3 py-2 font-mono text-xs">{asset.assetTag}</td>
+                  <td className="px-3 py-2 font-mono text-xs">{asset.serialNumber || '—'}</td>
                   <td className="px-3 py-2 font-medium">{asset.model || asset.name}</td>
                   <td className="px-3 py-2">{asset.manufacturer || '—'}</td>
                   <td className="px-3 py-2">{asset.subCategory || asset.category}</td>

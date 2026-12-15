@@ -4,6 +4,13 @@ import { useEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowDown, ArrowUp, ChevronDown, Search } from 'lucide-react';
 import type { PaymentRequestRow } from '@/lib/finance-intelligence/payment-requests-service';
+import {
+  COLUMN_FILTER_NONE,
+  clearVisibleColumnValues,
+  columnSelectionList,
+  selectVisibleColumnValues,
+  toggleColumnSelection,
+} from './payment-column-filter';
 
 export type PaymentColumnKey =
   | 'requestNumber'
@@ -144,7 +151,7 @@ export const matchesHeaderFilters = (row: PaymentRequestRow, filters: HeaderFilt
       continue;
     }
     if (filter.selected) {
-      if (!filter.selected.length || filter.selected[0] === '__none__') return false;
+      if (!filter.selected.length || filter.selected[0] === COLUMN_FILTER_NONE) return false;
       const value = columnText(row, key) || BLANK;
       if (!filter.selected.includes(value)) return false;
     }
@@ -205,7 +212,10 @@ export function PaymentColumnHeader({
     if (!rect) return;
     const width = 280;
     const left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - width - 8));
-    const top = Math.min(rect.bottom + 4, window.innerHeight - 24);
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const top = spaceBelow < 240 && rect.top > spaceBelow
+      ? Math.max(8, rect.top - Math.min(420, rect.top - 8))
+      : rect.bottom + 4;
     setCoords({ top, left });
   };
 
@@ -317,27 +327,26 @@ const ColumnFilterMenu = ({
   const selected = filter?.selected || null;
 
   const visibleOptions = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return options;
-    return options.filter((option) => option.toLowerCase().includes(q));
+    const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!tokens.length) return options;
+    return options.filter((option) => {
+      const text = option.toLowerCase();
+      return tokens.every((token) => text.includes(token));
+    });
   }, [options, query]);
 
-  const toggleValue = (value: string) => {
-    const current = !selected || selected[0] === '__none__' ? [] : selected;
-    const next = current.includes(value)
-      ? current.filter((item) => item !== value)
-      : [...current, value];
-    if (next.length === 0) {
-      onFilterChange({ ...filter, selected: ['__none__'] });
-      return;
-    }
-    if (next.length === options.length) {
-      const rest = numeric || date ? { min: filter?.min, max: filter?.max } : undefined;
-      onFilterChange(rest && (rest.min || rest.max) ? rest : undefined);
+  const applySelection = (next: string[] | null) => {
+    if (next == null) {
+      const rest = (numeric || date) && (filter?.min || filter?.max)
+        ? { min: filter?.min, max: filter?.max }
+        : undefined;
+      onFilterChange(rest);
       return;
     }
     onFilterChange({ ...filter, selected: next });
   };
+
+  const chosen = columnSelectionList(selected, options);
 
   return (
     <div
@@ -405,28 +414,31 @@ const ColumnFilterMenu = ({
           <div className="flex items-center justify-between px-3 py-1.5 text-[11px]">
             <button
               type="button"
-              onClick={() => onFilterChange(undefined)}
+              onClick={() => {
+                if (query.trim() && !visibleOptions.length) return;
+                applySelection(selectVisibleColumnValues(options, visibleOptions));
+              }}
               className="font-semibold text-[#008FD5] hover:underline"
             >
-              Select all
+              {query.trim() ? 'Select shown' : 'Select all'}
             </button>
             <button
               type="button"
-              onClick={() => onFilterChange({ selected: ['__none__'] })}
+              onClick={() => applySelection(clearVisibleColumnValues(selected, options, visibleOptions))}
               className="font-semibold text-slate-500 hover:underline"
             >
-              Clear
+              {query.trim() ? 'Clear shown' : 'Clear'}
             </button>
           </div>
           <div className="max-h-56 overflow-y-auto px-2 pb-2">
             {visibleOptions.length ? visibleOptions.map((option) => {
-              const checked = !selected || selected.includes(option);
+              const checked = chosen.includes(option);
               return (
                 <label key={option} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1 hover:bg-slate-50">
                   <input
                     type="checkbox"
-                    checked={checked && selected?.[0] !== '__none__'}
-                    onChange={() => toggleValue(option)}
+                    checked={checked}
+                    onChange={() => applySelection(toggleColumnSelection(selected, options, option))}
                     className="h-3.5 w-3.5 rounded border-slate-300 text-[#008FD5]"
                   />
                   <span className="truncate text-xs text-slate-700">{option}</span>

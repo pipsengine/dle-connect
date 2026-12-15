@@ -95,7 +95,7 @@ export type CycleChange = {
   id: string;
   employeeCode: string;
   employeeName: string;
-  changeType: 'ADD' | 'REMOVE' | 'AMOUNT' | 'ELIGIBILITY';
+  changeType: 'ADD' | 'REMOVE' | 'AMOUNT' | 'ELIGIBILITY' | 'BANK';
   effectiveMonth: 1 | 2 | 'BOTH';
   previousMonthlyRate?: number | null;
   newMonthlyRate?: number | null;

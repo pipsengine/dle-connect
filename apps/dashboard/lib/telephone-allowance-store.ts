@@ -121,6 +121,9 @@ export type HrAdjustAmountInput = {
   month2Eligible?: boolean;
   month1Amount?: number;
   month2Amount?: number;
+  bankName?: string | null;
+  accountNo?: string | null;
+  sortCode?: string | null;
   reason: string;
   comment?: string | null;
   effectiveMonth?: 1 | 2 | 'BOTH';
@@ -311,11 +314,13 @@ const refreshLineBadge = (line: CycleEmployeeLine, prefer?: ChangeBadge): CycleE
     else if (line.month1Eligible && line.month2Eligible && month1Amount !== month2Amount) changeBadge = 'AMOUNT_CHANGED';
     else if (!prefer) changeBadge = line.changeBadge || 'UNCHANGED';
   }
-  const exceptionFlags = [...(line.exceptionFlags || [])];
-  if (!compact(line.accountNo) && !exceptionFlags.includes('Missing bank information')) {
+  const exceptionFlags = [...(line.exceptionFlags || [])].filter(
+    (flag) => flag !== 'Missing bank information' && flag !== 'Missing department',
+  );
+  if (!compact(line.accountNo)) {
     exceptionFlags.push('Missing bank information');
   }
-  if (!compact(line.department) && !exceptionFlags.includes('Missing department')) {
+  if (!compact(line.department)) {
     exceptionFlags.push('Missing department');
   }
   return {
@@ -1656,16 +1661,31 @@ export const saveCycleDraft = async (
   const existing = await loadCycle(mode, cycleId);
   if (!existing) throw new Error('Cycle not found.');
   assertRowVersion(existing, rowVersion);
-  if (!canEditSchedule(existing.status, existing.locked)) {
+  const editableWhileWithHr = existing.status === 'PENDING_HR_REVIEW' && !existing.locked;
+  if (!canEditSchedule(existing.status, existing.locked) && !editableWhileWithHr) {
     throw new Error(`Schedule cannot be edited in status ${existing.status}.`);
   }
+
+  const looksLikeMaskedAccount = (value: string | null | undefined) => {
+    const raw = String(value || '').replace(/\s+/g, '');
+    return Boolean(raw) && /^\*+\d{0,4}$/.test(raw);
+  };
 
   let next: TelephoneCycle = {
     ...existing,
     preparedBy: patch.preparedBy || existing.preparedBy,
     currentOwnerRole: patch.currentOwnerRole || existing.currentOwnerRole,
     employees: patch.employees
-      ? patch.employees.map((line) => refreshLineBadge(line, line.changeBadge))
+      ? patch.employees.map((line) => {
+          const previous = existing.employees.find((row) =>
+            row.id === line.id
+            || upperCode(row.employeeCode) === upperCode(line.employeeCode),
+          );
+          const accountNo = looksLikeMaskedAccount(line.accountNo) && previous?.accountNo
+            ? previous.accountNo
+            : line.accountNo;
+          return refreshLineBadge({ ...line, accountNo }, line.changeBadge);
+        })
       : existing.employees,
   };
   next = bumpRowVersion(applyTotals(next));
@@ -1922,6 +1942,33 @@ export const hrAdjustAmount = async (
     month1Amount = previous.month1Amount;
   }
 
+  const looksLikeMaskedAccount = (value: string | null | undefined) => {
+    const raw = String(value || '').replace(/\s+/g, '');
+    return Boolean(raw) && /^\*+\d{0,4}$/.test(raw);
+  };
+  const bankName = input.bankName !== undefined
+    ? (compact(input.bankName) || null)
+    : previous.bankName ?? null;
+  const accountNo = input.accountNo !== undefined
+    ? (looksLikeMaskedAccount(input.accountNo)
+      ? previous.accountNo ?? null
+      : (compact(input.accountNo) || null))
+    : previous.accountNo ?? null;
+  const sortCode = input.sortCode !== undefined
+    ? (compact(input.sortCode) || null)
+    : previous.sortCode ?? null;
+  const bankChanged = bankName !== (previous.bankName || null)
+    || accountNo !== (previous.accountNo || null)
+    || sortCode !== (previous.sortCode || null);
+  const amountChanged = rate !== previous.monthlyRate
+    || month1Eligible !== previous.month1Eligible
+    || month2Eligible !== previous.month2Eligible;
+  const changeType: CycleChange['changeType'] = amountChanged
+    ? (input.month1Eligible !== undefined || input.month2Eligible !== undefined ? 'ELIGIBILITY' : 'AMOUNT')
+    : bankChanged
+      ? 'BANK'
+      : 'AMOUNT';
+
   const nextLine = refreshLineBadge({
     ...previous,
     monthlyRate: rate,
@@ -1929,16 +1976,19 @@ export const hrAdjustAmount = async (
     month2Eligible,
     month1Amount: month1Eligible ? month1Amount : 0,
     month2Amount: month2Eligible ? month2Amount : 0,
-    changeBadge: 'AMOUNT_CHANGED',
+    bankName,
+    accountNo,
+    sortCode,
+    changeBadge: amountChanged || previous.changeBadge === 'ADDED' ? (previous.changeBadge === 'ADDED' ? 'ADDED' : 'AMOUNT_CHANGED') : previous.changeBadge,
     changeReason: input.reason,
     status: 'Changed',
-  }, 'AMOUNT_CHANGED');
+  }, amountChanged ? (previous.changeBadge === 'ADDED' ? 'ADDED' : 'AMOUNT_CHANGED') : previous.changeBadge);
 
   const change: CycleChange = {
     id: newId(),
     employeeCode: previous.employeeCode,
     employeeName: previous.employeeName,
-    changeType: input.month1Eligible !== undefined || input.month2Eligible !== undefined ? 'ELIGIBILITY' : 'AMOUNT',
+    changeType,
     effectiveMonth: input.effectiveMonth || (month1Eligible && month2Eligible ? 'BOTH' : month1Eligible ? 1 : 2),
     previousMonthlyRate: previous.monthlyRate,
     newMonthlyRate: rate,

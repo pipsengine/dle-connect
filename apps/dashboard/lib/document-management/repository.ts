@@ -1,3 +1,4 @@
+import { randomInt, timingSafeEqual } from 'node:crypto';
 import sql from 'mssql';
 import type { SessionPayload } from '@/lib/auth/session';
 import { isSuperActor } from '@/lib/auth/role-delegation';
@@ -6,7 +7,7 @@ import { getDleEnterpriseDbPool } from '@/lib/dle-enterprise-db';
 import { canonicalDepartmentKey } from '@/lib/it-asset-department';
 import { employeeReportsToManager } from '@/lib/reporting-manager-match';
 import { deliverDocumentEmail } from '@/lib/document-management/mail';
-import { hasRole } from '@/app/(document-management)/document-management/lib/meta';
+import { EXTERNAL_LINK_DAYS, externalActor, externalId, hasRole } from '@/app/(document-management)/document-management/lib/meta';
 import type {
   AuditEvent,
   DcDocument,
@@ -17,14 +18,17 @@ import type {
   DocVersion,
   OutboxEmail,
   Role,
+  ApprovalStep,
+  Placement,
+  SignMethod,
   UserSignature,
   VersionKind,
   Workflow,
 } from '@/app/(document-management)/document-management/lib/types';
-import { canView } from '@/app/(document-management)/document-management/lib/workflow';
+import { canView, isPdfDoc, linkProblem, outstandingSteps, sourceVersion, workingVersion } from '@/app/(document-management)/document-management/lib/workflow';
 
 const STATUSES = new Set<DocStatus>(['draft', 'in_review', 'changes_requested', 'rejected', 'approved', 'completed']);
-const KINDS = new Set<VersionKind>(['original', 'revision', 'converted', 'signed']);
+const KINDS = new Set<VersionKind>(['original', 'revision', 'converted', 'signed', 'combined']);
 
 export class DocumentRuleError extends Error {
   status: number;
@@ -291,8 +295,14 @@ async function readSupervisorDepartments(connection: sql.ConnectionPool) {
   return bySupervisor;
 }
 
+let actorCache: { key: string; at: number; me: DcUser; directory: DcUser[] } | null = null;
+
 export async function documentActorProfile(actor: DocumentActor) {
   const connection = await pool();
+  const key = `${text(actor.session.employeeCode, 80).toLowerCase()}|${text(actor.session.sub, 80)}|${actor.isGlobalAdmin ? 1 : 0}`;
+  if (actorCache && actorCache.key === key && Date.now() - actorCache.at < 60_000) {
+    return { connection, me: actorCache.me, directory: actorCache.directory };
+  }
   const people = await readPeople(connection);
   const supervisorDepartments = await readSupervisorDepartments(connection);
   const code = text(actor.session.employeeCode, 80);
@@ -304,6 +314,7 @@ export async function documentActorProfile(actor: DocumentActor) {
     id,
     name: match?.name || text(actor.session.fullName, 160) || 'DLE user',
     designation: match?.designation || match?.jobTitle || '',
+    jobTitle: match?.jobTitle || match?.designation || '',
     department,
     email: match?.email || '',
     roles: portalRoles(department, actor),
@@ -313,6 +324,7 @@ export async function documentActorProfile(actor: DocumentActor) {
     id: person.code,
     name: person.name,
     designation: person.designation || person.jobTitle,
+    jobTitle: person.jobTitle || person.designation,
     department: person.department,
     email: person.email,
     roles: same(person.code, me.id) ? me.roles : ['submitter', 'approver'],
@@ -320,6 +332,7 @@ export async function documentActorProfile(actor: DocumentActor) {
   }));
   if (!directory.some((user) => same(user.id, me.id))) directory.unshift(me);
   directory.sort((a, b) => a.name.localeCompare(b.name));
+  actorCache = { key, at: Date.now(), me, directory };
   return { connection, me, directory };
 }
 
@@ -544,7 +557,7 @@ export async function loadDocumentWorkspace(actor: DocumentActor) {
   return { state, me, directory };
 }
 
-function emailTemplate(value: unknown): Pick<OutboxEmail, 'headline' | 'intro' | 'tone' | 'statusBadge' | 'details' | 'note' | 'actionLabel'> {
+function emailTemplate(value: unknown): Pick<OutboxEmail, 'headline' | 'intro' | 'tone' | 'statusBadge' | 'details' | 'note' | 'actionLabel' | 'attachmentVersionId'> {
   if (!value) return {};
   try {
     const parsed = typeof value === 'string' ? JSON.parse(value) : value;
@@ -568,6 +581,7 @@ function emailTemplate(value: unknown): Pick<OutboxEmail, 'headline' | 'intro' |
       details,
       note: text(row.note, 500) || undefined,
       actionLabel: text(row.actionLabel, 80) || undefined,
+      attachmentVersionId: text(row.attachmentVersionId, 40) || undefined,
     };
   } catch {
     return {};
@@ -590,7 +604,35 @@ function templateJson(email: OutboxEmail) {
     details: (email.details || []).slice(0, 12),
     note: email.note || '',
     actionLabel: email.actionLabel || '',
+    attachmentVersionId: email.attachmentVersionId || '',
   });
+}
+
+async function completionAttachment(connection: sql.ConnectionPool, email: OutboxEmail) {
+  const versionId = text(email.attachmentVersionId, 40);
+  const documentId = text(email.docId, 40);
+  if (!versionId || !documentId) return null;
+  const result = await run(connection, `
+    SELECT v.[FileName] AS VersionName, f.[FileName], f.[MimeType], f.[Content]
+    FROM [docctl].[Files] f
+    INNER JOIN [docctl].[Versions] v ON v.[Id] = f.[VersionId]
+    WHERE f.[VersionId] = @versionId AND v.[DocumentId] = @documentId
+  `, [
+    ['versionId', sql.NVarChar(40), versionId],
+    ['documentId', sql.NVarChar(40), documentId],
+  ]);
+  const row = result.recordset?.[0] as { VersionName?: string; FileName?: string; MimeType?: string; Content?: Buffer } | undefined;
+  if (!row?.Content?.length) return null;
+  const versionName = text(row.VersionName, 260);
+  const storedName = text(row.FileName, 260);
+  const mime = text(row.MimeType, 160).toLowerCase();
+  const named = [versionName, storedName].find((name) => name.toLowerCase().endsWith('.pdf')) || '';
+  if (!named && mime !== 'application/pdf') return null;
+  return {
+    filename: named || `${(versionName || 'document').replace(/\.[^.]+$/, '') || 'document'}.pdf`,
+    contentType: 'application/pdf',
+    content: Buffer.isBuffer(row.Content) ? row.Content : Buffer.from(row.Content),
+  };
 }
 
 export type EmailDeliveryResult = { id: string; delivery: 'sent' | 'failed'; deliveryError?: string };
@@ -701,7 +743,8 @@ export async function applyDocumentDelta(actor: DocumentActor, delta: DocumentDe
     let sent = false;
     let reason = 'The approval email could not be sent.';
     try {
-      const result = await deliverDocumentEmail(email);
+      const attachment = email.attachmentVersionId ? await completionAttachment(connection, email) : null;
+      const result = await deliverDocumentEmail(email, attachment);
       sent = result.sent;
       reason = result.reason || reason;
     } catch (error) {
@@ -774,4 +817,526 @@ export async function deleteDocumentFiles(actor: DocumentActor, ids: string[]) {
     if (linked && !canView(linked, me)) continue;
     await run(connection, `DELETE FROM [docctl].[Files] WHERE [VersionId] = @id`, [['id', sql.NVarChar(40), versionId]]);
   }
+}
+
+export type ExternalSignBrief = {
+  ref: string;
+  title: string;
+  signerName: string;
+  requireSignature: boolean;
+  placement: Placement | null;
+  expiresAt: string;
+  fileName: string;
+  canPreview: boolean;
+};
+
+const externalFailures = new Map<string, { count: number; until: number }>();
+
+const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`.slice(0, 40);
+const linkToken = () => randomInt(0, 36 ** 9).toString(36).padStart(9, '0') + randomInt(0, 36 ** 9).toString(36).padStart(9, '0') + randomInt(0, 36 ** 9).toString(36).padStart(9, '0');
+const accessCode = () => String(randomInt(0, 1_000_000)).padStart(6, '0');
+const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+const codesMatch = (expected: string, given: string) => {
+  const left = Buffer.from(expected);
+  const right = Buffer.from(given);
+  if (left.length !== right.length) return false;
+  return timingSafeEqual(left, right);
+};
+
+const assertExternalAttempt = (token: string) => {
+  const row = externalFailures.get(token);
+  if (row && row.until > Date.now()) throw new DocumentRuleError(429, 'Too many attempts. Wait a few minutes and try again.');
+};
+
+const noteExternalFailure = (token: string) => {
+  const row = externalFailures.get(token) || { count: 0, until: 0 };
+  row.count += 1;
+  if (row.count >= 8) {
+    row.until = Date.now() + 15 * 60 * 1000;
+    row.count = 0;
+  }
+  externalFailures.set(token, row);
+};
+
+async function versionsFor(executor: sql.Transaction | sql.ConnectionPool, documentId: string) {
+  const result = await run(executor, `SELECT * FROM [docctl].[Versions] WHERE [DocumentId] = @id ORDER BY [Number]`, [['id', sql.NVarChar(40), documentId]]);
+  return ((result.recordset || []) as Record<string, unknown>[]).map((row) => mapVersion(row));
+}
+
+async function documentById(executor: sql.Transaction | sql.ConnectionPool, id: string, lock = false) {
+  const result = await run(executor, `SELECT * FROM [docctl].[Documents] ${lock ? 'WITH (UPDLOCK, ROWLOCK)' : ''} WHERE [Id] = @id`, [['id', sql.NVarChar(40), id]]);
+  const row = result.recordset?.[0] as Record<string, unknown> | undefined;
+  if (!row) return null;
+  return mapDocument(row, await versionsFor(executor, text(row.Id, 40)));
+}
+
+async function findExternal(connection: sql.ConnectionPool, token: string) {
+  if (!/^[0-9a-z]{20,40}$/.test(token)) return null;
+  const result = await run(connection, `
+    SELECT * FROM [docctl].[Documents]
+    WHERE [WorkflowJson] LIKE @needle
+  `, [['needle', sql.NVarChar(80), `%"token":"${token}"%`]]);
+  for (const row of (result.recordset || []) as Record<string, unknown>[]) {
+    const doc = mapDocument(row, await versionsFor(connection, text(row.Id, 40)));
+    const step = doc.workflow?.steps.find((item) => item.external?.token === token);
+    if (step?.external) return { doc, step };
+  }
+  return null;
+}
+
+async function gateExternal(connection: sql.ConnectionPool, token: string, code: string) {
+  const hit = await findExternal(connection, token);
+  if (!hit) throw new DocumentRuleError(404, 'This link is not valid.');
+  assertExternalAttempt(token);
+  const given = code.trim();
+  const expected = hit.step.external?.code || '';
+  if (!/^\d{6}$/.test(given) || !codesMatch(expected, given)) {
+    noteExternalFailure(token);
+    throw new DocumentRuleError(400, 'That access code is not correct. Check the email you received.');
+  }
+  externalFailures.delete(token);
+  const problem = linkProblem(hit.doc, hit.step);
+  if (problem) throw new DocumentRuleError(409, problem);
+  return hit;
+}
+
+function externalBrief(doc: DcDocument, step: ApprovalStep): ExternalSignBrief {
+  const file = workingVersion(doc);
+  const preview = isPdfNameFile(file);
+  return {
+    ref: doc.ref,
+    title: doc.title,
+    signerName: step.external?.name || step.external?.email || 'Signer',
+    requireSignature: step.requireSignature,
+    placement: step.placement ?? null,
+    expiresAt: step.external?.expiresAt || '',
+    fileName: preview ? file.fileName : '',
+    canPreview: preview,
+  };
+}
+
+const isPdfNameFile = (file: DocVersion) => file.fileName.toLowerCase().endsWith('.pdf') || file.mimeType.toLowerCase() === 'application/pdf';
+
+async function personByCode(connection: sql.ConnectionPool, code: string) {
+  const id = text(code, 80);
+  if (!id || id.startsWith('ext:')) return null;
+  const result = await run(connection, `
+    SELECT TOP 1 LTRIM(RTRIM(full_name)) AS name, LTRIM(RTRIM(ISNULL(official_email, N''))) AS email
+    FROM [hris].[EmployeeMasterView]
+    WHERE LTRIM(RTRIM(employee_code)) = @code
+  `, [['code', sql.NVarChar(80), id]]);
+  const row = result.recordset?.[0] as { name?: string; email?: string } | undefined;
+  if (!row) return null;
+  return { code: id, name: text(row.name, 160) || id, email: text(row.email, 200).toLowerCase() };
+}
+
+function detailRows(doc: DcDocument, extra: { label: string; value: string }[] = []) {
+  return [
+    { label: 'Document', value: doc.title },
+    { label: 'Reference', value: doc.ref },
+    { label: 'Department', value: doc.department || '—' },
+    { label: 'Category', value: doc.category || '—' },
+    ...extra,
+  ];
+}
+
+async function insertAudit(tx: sql.Transaction | sql.ConnectionPool, event: AuditEvent) {
+  await run(tx, `
+    INSERT INTO [docctl].[Audit] ([Id], [At], [ActorId], [ActionName], [DocumentId], [DocRef], [VersionNumber], [Detail])
+    VALUES (@id, @at, @actorId, @action, @documentId, @docRef, @versionNumber, @detail)
+  `, [
+    ['id', sql.NVarChar(40), text(event.id, 40)],
+    ['at', sql.NVarChar(40), text(event.at, 40)],
+    ['actorId', sql.NVarChar(200), text(event.actorId, 200)],
+    ['action', sql.NVarChar(40), text(event.action, 40)],
+    ['documentId', sql.NVarChar(40), event.docId ? text(event.docId, 40) : null],
+    ['docRef', sql.NVarChar(40), event.docRef ? text(event.docRef, 40) : null],
+    ['versionNumber', sql.Int, event.versionNumber == null ? null : Number(event.versionNumber)],
+    ['detail', sql.NVarChar(sql.MAX), String(event.detail ?? '').slice(0, 4000)],
+  ]);
+}
+
+async function insertNote(tx: sql.Transaction | sql.ConnectionPool, note: DcNotification) {
+  await run(tx, `
+    INSERT INTO [docctl].[Notifications] ([Id], [UserId], [At], [DocumentId], [Message], [IsRead])
+    VALUES (@id, @userId, @at, @documentId, @message, 0)
+  `, [
+    ['id', sql.NVarChar(40), text(note.id, 40)],
+    ['userId', sql.NVarChar(80), text(note.userId, 80)],
+    ['at', sql.NVarChar(40), text(note.at, 40)],
+    ['documentId', sql.NVarChar(40), text(note.docId, 40)],
+    ['message', sql.NVarChar(500), text(note.message, 500)],
+  ]);
+}
+
+async function insertEmail(tx: sql.Transaction, email: OutboxEmail) {
+  await run(tx, `
+    INSERT INTO [docctl].[Emails] ([Id], [At], [ToAddress], [ToName], [Subject], [Body], [LinkUrl], [DocumentId], [DetailJson], [DeliveryStatus])
+    VALUES (@id, @at, @toAddress, @toName, @subject, @body, @link, @documentId, @detailJson, N'queued')
+  `, [
+    ['id', sql.NVarChar(40), text(email.id, 40)],
+    ['at', sql.NVarChar(40), text(email.at, 40)],
+    ['toAddress', sql.NVarChar(200), text(email.to, 200)],
+    ['toName', sql.NVarChar(160), text(email.toName, 160)],
+    ['subject', sql.NVarChar(300), text(email.subject, 300)],
+    ['body', sql.NVarChar(sql.MAX), String(email.body ?? '').slice(0, 8000)],
+    ['link', sql.NVarChar(500), email.link ? text(email.link, 500) : null],
+    ['documentId', sql.NVarChar(40), email.docId ? text(email.docId, 40) : null],
+    ['detailJson', sql.NVarChar(sql.MAX), templateJson(email)],
+  ]);
+}
+
+async function sendQueued(connection: sql.ConnectionPool, emails: OutboxEmail[]) {
+  for (const email of emails) {
+    let sent = false;
+    let reason = 'The approval email could not be sent.';
+    try {
+      const attachment = email.attachmentVersionId ? await completionAttachment(connection, email) : null;
+      const result = await deliverDocumentEmail(email, attachment);
+      sent = result.sent;
+      reason = result.reason || reason;
+    } catch (error) {
+      reason = error instanceof Error ? error.message : reason;
+    }
+    await run(connection, `
+      UPDATE [docctl].[Emails]
+      SET [DeliveryStatus] = @status, [DeliveryError] = @error, [SentAt] = @sentAt
+      WHERE [Id] = @id
+    `, [
+      ['id', sql.NVarChar(40), text(email.id, 40)],
+      ['status', sql.NVarChar(20), sent ? 'sent' : 'failed'],
+      ['error', sql.NVarChar(500), sent ? null : text(reason, 500)],
+      ['sentAt', sql.NVarChar(40), sent ? new Date().toISOString() : null],
+    ]).catch(() => undefined);
+  }
+}
+
+/** Checks the private link and access code, then returns only this signing step. */
+export async function openExternalSign(token: string, code: string): Promise<ExternalSignBrief> {
+  const connection = await pool();
+  const hit = await gateExternal(connection, token, code);
+  const at = new Date().toISOString();
+  const actorId = externalActor(hit.step.external!.name, hit.step.external!.email);
+  await insertAudit(connection, {
+    id: newId('a'),
+    at,
+    actorId,
+    action: 'external_access',
+    docId: hit.doc.id,
+    docRef: hit.doc.ref,
+    versionNumber: workingVersion(hit.doc).number,
+    detail: 'Opened the approval link (access code verified).',
+  }).catch((error) => {
+    console.warn('[document-management] could not record external access:', error instanceof Error ? error.message : error);
+  });
+  return externalBrief(hit.doc, hit.step);
+}
+
+/** The PDF this link is allowed to sign. No other file on the document is returned. */
+export async function readExternalSignFile(token: string, code: string) {
+  const connection = await pool();
+  const hit = await gateExternal(connection, token, code);
+  const version = workingVersion(hit.doc);
+  if (!isPdfNameFile(version)) throw new DocumentRuleError(404, 'This document has no PDF to sign.');
+  const result = await run(connection, `
+    SELECT f.[Content], v.[FileName] AS VersionName, f.[MimeType]
+    FROM [docctl].[Files] f
+    INNER JOIN [docctl].[Versions] v ON v.[Id] = f.[VersionId]
+    WHERE f.[VersionId] = @id AND v.[DocumentId] = @documentId
+  `, [
+    ['id', sql.NVarChar(40), text(version.id, 40)],
+    ['documentId', sql.NVarChar(40), text(hit.doc.id, 40)],
+  ]);
+  const row = result.recordset?.[0] as { Content?: Buffer; VersionName?: string; MimeType?: string } | undefined;
+  if (!row?.Content?.length) throw new DocumentRuleError(404, 'This document has no PDF to sign.');
+  const content = Buffer.isBuffer(row.Content) ? row.Content : Buffer.from(row.Content);
+  return { fileName: text(row.VersionName, 260) || 'document.pdf', content };
+}
+
+export async function submitExternalDecision(input: {
+  token: string;
+  code: string;
+  action: 'approve' | 'reject' | 'changes';
+  comment: string;
+  method?: string;
+  file?: Buffer;
+}) {
+  const connection = await pool();
+  const preview = await gateExternal(connection, input.token, input.code);
+  const comment = input.comment.trim().slice(0, 2000);
+  if (input.action !== 'approve' && !comment) throw new DocumentRuleError(400, 'Enter a reason.');
+  if (input.action === 'approve' && preview.step.requireSignature) {
+    if (!input.file?.length) throw new DocumentRuleError(400, 'A signature is required before this document can be approved.');
+    if (input.file.length > 15 * 1024 * 1024) throw new DocumentRuleError(400, 'Files must be 15 MB or smaller.');
+    if (input.file.subarray(0, 5).toString() !== '%PDF-') throw new DocumentRuleError(400, 'The signed document must be a PDF.');
+  }
+  const tx = new sql.Transaction(connection);
+  await tx.begin();
+  const emails: OutboxEmail[] = [];
+  let outcome: 'approved' | 'rejected' | 'changes_requested' | 'completed' = input.action === 'changes' ? 'changes_requested' : input.action === 'reject' ? 'rejected' : 'approved';
+  try {
+    const locked = await documentById(tx, preview.doc.id, true);
+    const step = locked?.workflow?.steps.find((item) => item.external?.token === input.token);
+    if (!locked || !step?.external || !codesMatch(step.external.code || '', input.code.trim())) throw new DocumentRuleError(409, 'This link is not valid.');
+    const problem = linkProblem(locked, step);
+    if (problem) throw new DocumentRuleError(409, problem);
+    const at = new Date().toISOString();
+    const actorId = externalActor(step.external.name, step.external.email);
+    const actorName = step.external.name || step.external.email;
+    const events: AuditEvent[] = [];
+    let signedVersion: DocVersion | null = null;
+    if (input.action === 'approve' && input.file?.length && step.requireSignature) {
+      const working = workingVersion(locked);
+      const method: SignMethod = input.method === 'typed' || input.method === 'upload' || input.method === 'drawn' ? input.method : 'drawn';
+      signedVersion = {
+        id: newId('v'),
+        number: locked.versions.length + 1,
+        kind: 'signed',
+        fileName: `${sourceVersion(locked).fileName.replace(/\.[^.]+$/, '')}_signed_v${locked.versions.length + 1}.pdf`.slice(0, 260),
+        mimeType: 'application/pdf',
+        size: input.file.length,
+        createdAt: at,
+        createdBy: externalId(step.external.email).slice(0, 80),
+        round: locked.workflow!.round,
+        basedOn: working.number,
+      };
+      await run(tx, `
+        MERGE [docctl].[Files] AS target
+        USING (SELECT @id AS [VersionId]) AS source ON target.[VersionId] = source.[VersionId]
+        WHEN MATCHED THEN UPDATE SET [FileName] = @fileName, [MimeType] = @mimeType, [Content] = @content, [UpdatedAt] = @updatedAt
+        WHEN NOT MATCHED THEN INSERT ([VersionId], [FileName], [MimeType], [Content], [UpdatedAt])
+        VALUES (@id, @fileName, @mimeType, @content, @updatedAt);
+      `, [
+        ['id', sql.NVarChar(40), signedVersion.id],
+        ['fileName', sql.NVarChar(260), signedVersion.fileName],
+        ['mimeType', sql.NVarChar(160), 'application/pdf'],
+        ['content', sql.VarBinary(sql.MAX), input.file],
+        ['updatedAt', sql.NVarChar(40), at],
+      ]);
+      events.push({ id: newId('a'), at, actorId, action: 'signed', docId: locked.id, docRef: locked.ref, versionNumber: signedVersion.number, detail: `Applied ${method} signature on page ${step.placement?.page ?? 1} at the position set by the submitter; signed output v${signedVersion.number} from v${signedVersion.basedOn}.` });
+    }
+    const decision = input.action === 'approve' ? 'approved' : input.action === 'reject' ? 'rejected' : 'changes_requested';
+    const next: DcDocument = {
+      ...locked,
+      versions: signedVersion ? [...locked.versions, signedVersion] : locked.versions,
+      updatedAt: at,
+      status: decision === 'approved' ? locked.status : decision,
+      workflow: {
+        ...locked.workflow!,
+        steps: locked.workflow!.steps.map((item) => item.id === step.id ? {
+          ...item,
+          decision,
+          decidedAt: at,
+          comment: comment || undefined,
+          signature: signedVersion ? { versionId: signedVersion.id, method: (input.method === 'typed' || input.method === 'upload' || input.method === 'drawn' ? input.method : 'drawn'), placement: step.placement ?? { page: 1, x: 0.55, y: 0.75, w: 0.32, h: 0.12 } } : undefined,
+        } : item),
+      },
+    };
+    if (decision === 'approved') {
+      events.push({ id: newId('a'), at, actorId, action: 'approved', docId: next.id, docRef: next.ref, versionNumber: workingVersion(next).number, detail: comment ? `Approved: ${comment}` : 'Approved.' });
+    } else if (decision === 'rejected') {
+      events.push({ id: newId('a'), at, actorId, action: 'rejected', docId: next.id, docRef: next.ref, detail: `Rejected: ${comment}` });
+    } else {
+      events.push({ id: newId('a'), at, actorId, action: 'changes_requested', docId: next.id, docRef: next.ref, detail: `Requested changes: ${comment}` });
+    }
+    const owner = await personByCode(connection, next.ownerId);
+    const notify = async (userId: string, message: string) => {
+      const id = text(userId, 80);
+      if (!id || id.startsWith('ext:')) return;
+      await insertNote(tx, { id: newId('n'), userId: id, at, docId: next.id, message, read: false });
+    };
+    if (decision !== 'approved') {
+      next.status = decision;
+      await notify(next.ownerId, decision === 'rejected' ? `${actorName} rejected ${next.title}.` : `${actorName} asked for changes to ${next.title}.`);
+      if (owner?.email) {
+        emails.push(ownerMail(next, owner, at, {
+          subject: decision === 'rejected' ? 'Rejected' : 'Changes requested',
+          headline: decision === 'rejected' ? 'Document rejected' : 'Changes requested',
+          intro: decision === 'rejected' ? `${actorName} rejected the document.` : `${actorName} asked for changes before approving.`,
+          tone: decision === 'rejected' ? 'danger' : 'warning',
+          statusBadge: decision === 'rejected' ? 'Rejected' : 'Changes requested',
+          comment,
+          actorName,
+        }));
+      }
+    } else if (next.workflow!.steps.every((item) => item.decision === 'approved')) {
+      const pdf = isPdfDoc(next);
+      next.status = pdf ? 'completed' : 'approved';
+      next.completedAt = at;
+      outcome = pdf ? 'completed' : 'approved';
+      const final = workingVersion(next);
+      events.push({ id: newId('a'), at, actorId, action: 'completed', docId: next.id, docRef: next.ref, versionNumber: final.number, detail: pdf ? `All approvals complete. Final document v${final.number}.` : 'All approvals complete (no signed output for Word / Excel files).' });
+      await notify(next.ownerId, pdf ? `${next.title} is complete. The signed document has been emailed to everyone who signed.` : `${next.title} has been approved.`);
+      for (const item of next.workflow!.steps) {
+        if (!item.external && item.approverId && item.approverId !== next.ownerId) await notify(item.approverId, pdf ? `${next.title} is complete. The signed document has been emailed to everyone who signed.` : `${next.title} has been approved.`);
+      }
+      emails.push(...await completionMails(connection, next, actorName, at, final));
+    } else {
+      await notify(next.ownerId, `${actorName} approved ${next.title}.`);
+      if (owner?.email) {
+        emails.push(ownerMail(next, owner, at, {
+          subject: 'Approved',
+          headline: 'Approval recorded',
+          intro: `${actorName} approved the document${signedVersion ? ' and signed it' : ''}.`,
+          tone: 'success',
+          statusBadge: 'Approved',
+          comment,
+          actorName,
+        }));
+      }
+      emails.push(...await requestNextApprovals(tx, connection, next, at));
+    }
+    await saveDocument(tx, next);
+    for (const event of events) await insertAudit(tx, event);
+    for (const email of emails) {
+      await insertAudit(tx, { id: newId('a'), at, actorId, action: 'email_sent', docId: next.id, docRef: next.ref, detail: `Email “${email.subject}” queued for ${email.toName}${email.to ? ` <${email.to}>` : ''}.` });
+      await insertEmail(tx, email);
+    }
+    await tx.commit();
+  } catch (error) {
+    await tx.rollback().catch(() => undefined);
+    if (error instanceof DocumentRuleError) throw error;
+    throw error;
+  }
+  await sendQueued(connection, emails);
+  return { outcome };
+}
+
+function ownerMail(doc: DcDocument, owner: { name: string; email: string; code: string }, at: string, input: { subject: string; headline: string; intro: string; tone: NonNullable<OutboxEmail['tone']>; statusBadge: string; comment: string; actorName: string }): OutboxEmail {
+  return {
+    id: newId('e'),
+    at,
+    to: owner.email,
+    toName: owner.name,
+    recipientId: owner.code,
+    subject: `${input.subject}: ${doc.title}`,
+    body: `Dear ${owner.name},\n\n${input.intro}\n\nReference: ${doc.ref}${input.comment ? `\n\nComment: ${input.comment}` : ''}`,
+    link: `/document-management/documents/${doc.id}`,
+    docId: doc.id,
+    headline: input.headline,
+    intro: input.intro,
+    tone: input.tone,
+    statusBadge: input.statusBadge,
+    details: detailRows(doc, [{ label: 'Updated by', value: input.actorName }, ...(input.comment ? [{ label: 'Comment', value: input.comment }] : [])]),
+    actionLabel: 'Open document',
+    delivery: 'queued',
+  };
+}
+
+async function completionMails(connection: sql.ConnectionPool, doc: DcDocument, actorName: string, at: string, final: DocVersion) {
+  const pdf = isPdfNameFile(final) ? final : null;
+  const intro = pdf ? 'All approvals are complete. The final PDF is attached to this email.' : 'All approvals are complete.';
+  const emails: OutboxEmail[] = [];
+  const seen = new Set<string>();
+  const add = (person: { to: string; toName: string; recipientId?: string }) => {
+    const key = (person.recipientId || person.to).trim().toLowerCase();
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    emails.push({
+      id: newId('e'),
+      at,
+      to: person.to,
+      toName: person.toName,
+      recipientId: person.recipientId,
+      subject: `${pdf ? 'Completed' : 'Approved'}: ${doc.title}`,
+      body: `Dear ${person.toName},\n\n${intro}\n\nReference: ${doc.ref}${pdf ? `\n\nFile: ${pdf.fileName}` : ''}`,
+      link: person.recipientId ? `/document-management/documents/${doc.id}` : undefined,
+      docId: doc.id,
+      headline: pdf ? 'Document approval completed' : 'Document approved',
+      intro,
+      tone: 'success',
+      statusBadge: pdf ? 'Completed' : 'Approved',
+      details: detailRows(doc, [{ label: 'Completed by', value: actorName }, ...(pdf ? [{ label: 'Attached file', value: pdf.fileName }] : [])]),
+      note: pdf ? 'The final PDF is attached to this email.' : undefined,
+      actionLabel: person.recipientId ? 'Open document' : undefined,
+      attachmentVersionId: pdf?.id,
+      delivery: 'queued',
+    });
+  };
+  const owner = await personByCode(connection, doc.ownerId);
+  if (owner?.email) add({ to: owner.email, toName: owner.name, recipientId: owner.code });
+  for (const step of doc.workflow?.steps || []) {
+    if (step.external?.email) add({ to: step.external.email, toName: step.external.name || step.external.email });
+    else if (step.approverId) {
+      const approver = await personByCode(connection, step.approverId);
+      if (approver?.email) add({ to: approver.email, toName: approver.name, recipientId: approver.code });
+    }
+  }
+  return emails;
+}
+
+async function requestNextApprovals(tx: sql.Transaction, connection: sql.ConnectionPool, doc: DcDocument, at: string) {
+  const emails: OutboxEmail[] = [];
+  const owner = await personByCode(connection, doc.ownerId);
+  const requester = owner?.name || 'The submitter';
+  const expires = new Date(Date.now() + EXTERNAL_LINK_DAYS * 86_400_000).toISOString();
+  for (const step of outstandingSteps(doc)) {
+    if (step.requestedAt) continue;
+    const sign = step.requireSignature ? 'review and sign' : 'review and approve';
+    if (step.external) {
+      step.external = {
+        ...step.external,
+        token: step.external.token || linkToken().slice(0, 28),
+        code: step.external.code || accessCode(),
+        invitedAt: step.external.invitedAt || at,
+        expiresAt: step.external.expiresAt || expires,
+      };
+      const intro = `${requester} has asked you to ${sign} “${doc.title}”.`;
+      emails.push({
+        id: newId('e'),
+        at,
+        to: step.external.email,
+        toName: step.external.name,
+        subject: `Please ${sign}: ${doc.title}`,
+        body: `Dear ${step.external.name},\n\n${intro}\n\nOpen the secure link and enter this access code: ${step.external.code}\n\nThe link expires on ${shortDate(step.external.expiresAt!)}. You do not need an account.`,
+        link: `/document-management/external/sign/${step.external.token}`,
+        docId: doc.id,
+        headline: 'Your approval is requested',
+        intro,
+        tone: 'info',
+        statusBadge: 'Pending approval',
+        details: detailRows(doc, [
+          { label: 'Requested by', value: requester },
+          { label: 'Your action', value: step.requireSignature ? 'Review and sign' : 'Review and approve' },
+          { label: 'Access code', value: step.external.code! },
+          { label: 'Link expires', value: shortDate(step.external.expiresAt!) },
+        ]),
+        note: 'Open the secure link and enter the access code. You do not need a DLE Connect account.',
+        actionLabel: 'Open approval link',
+        delivery: 'queued',
+      });
+      step.requestedAt = at;
+      continue;
+    }
+    const approver = await personByCode(connection, step.approverId);
+    if (!approver) continue;
+    const intro = `${requester} has asked you to ${sign} “${doc.title}”.`;
+    if (approver.email) {
+      emails.push({
+        id: newId('e'),
+        at,
+        to: approver.email,
+        toName: approver.name,
+        recipientId: approver.code,
+        subject: `Approval needed: ${doc.title}`,
+        body: `Dear ${approver.name},\n\n${intro}\n\nOpen the document in Document Management to respond.`,
+        link: `/document-management/documents/${doc.id}`,
+        docId: doc.id,
+        headline: 'Approval needed',
+        intro,
+        tone: 'info',
+        statusBadge: 'Pending approval',
+        details: detailRows(doc, [
+          { label: 'Requested by', value: requester },
+          { label: 'Your action', value: step.requireSignature ? 'Review and sign' : 'Review and approve' },
+        ]),
+        actionLabel: step.requireSignature ? 'Review and sign' : 'Review and approve',
+        delivery: 'queued',
+      });
+    }
+    await insertNote(tx, { id: newId('n'), userId: approver.code, at, docId: doc.id, message: `${doc.title} is waiting for your approval.`, read: false });
+    step.requestedAt = at;
+  }
+  return emails;
 }

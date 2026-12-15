@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { SESSION_IDLE_TIMEOUT_SECONDS } from '@/lib/auth/session-timeout';
 
-const PUBLIC_PREFIXES = ['/login', '/change-password', '/access-denied'];
+const PUBLIC_PREFIXES = ['/login', '/change-password', '/access-denied', '/document-management/external/sign'];
 const ACTIVITY_EVENTS: Array<keyof WindowEventMap> = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'click'];
 const IDLE_MS = SESSION_IDLE_TIMEOUT_SECONDS * 1000;
 const ACTIVITY_THROTTLE_MS = 30_000;

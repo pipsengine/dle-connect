@@ -19,6 +19,7 @@ import type {
   TreasuryWorkspace,
 } from '@/lib/finance-intelligence/payment-requests-service';
 import PaymentRequestDetailPanel from './PaymentRequestDetailPanel';
+import { paymentAmountPaid, paymentBalance, readPaymentDisbursements } from '@/lib/finance-intelligence/payment-disbursements';
 import {
   FINANCE_PAGE_SIZE,
   FinanceListPagination,
@@ -56,6 +57,8 @@ export default function TreasuryOperationsClient({ initialWorkspace }: Props) {
   const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
   const [comment, setComment] = useState('');
   const [doNotPayReason, setDoNotPayReason] = useState('');
+  const [settlement, setSettlement] = useState<'full' | 'partial'>('full');
+  const [partialAmount, setPartialAmount] = useState('');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(FINANCE_PAGE_SIZE);
@@ -80,6 +83,8 @@ export default function TreasuryOperationsClient({ initialWorkspace }: Props) {
     setEvidenceFile(null);
     setComment('');
     setDoNotPayReason('');
+    setSettlement('full');
+    setPartialAmount('');
     setModalError('');
     setActions([]);
     try {
@@ -104,6 +109,15 @@ export default function TreasuryOperationsClient({ initialWorkspace }: Props) {
       if (transition === 'mark-paid') {
         if (!evidenceFile) {
           throw new Error('Upload payment evidence (bank receipt / transfer proof) before marking paid.');
+        }
+        if (settlement === 'partial') {
+          const amount = Number(String(partialAmount).replace(/,/g, ''));
+          if (!Number.isFinite(amount) || amount <= 0) {
+            throw new Error('Enter the partial payment amount.');
+          }
+          extra = { ...extra, settlement: 'partial', paymentAmount: amount };
+        } else {
+          extra = { ...extra, settlement: 'full' };
         }
         paymentEvidenceUpload = {
           fileName: evidenceFile.name,
@@ -138,9 +152,14 @@ export default function TreasuryOperationsClient({ initialWorkspace }: Props) {
       setActions(json.data.actions || []);
       if (json.data.request) setSelected(json.data.request as PaymentRequestRow);
       setEvidenceFile(null);
+      setComment('');
+      setPartialAmount('');
       setDoNotPayReason('');
       await refresh();
-      if (transition === 'mark-paid' || transition === 'do-not-pay' || transition === 'acknowledge-retirement') {
+      const stillOpen = transition === 'mark-paid' && /^partially paid$/i.test(String(json.data?.request?.status || ''));
+      if (stillOpen) {
+        setSettlement('full');
+      } else if (transition === 'mark-paid' || transition === 'do-not-pay' || transition === 'acknowledge-retirement') {
         setSelected(null);
       }
     } catch (error) {
@@ -269,7 +288,16 @@ export default function TreasuryOperationsClient({ initialWorkspace }: Props) {
                   <td className="px-3 py-2.5 font-semibold text-slate-800">{row.requestNumber}</td>
                   <td className="px-3 py-2.5">{row.paymentType.replace(' Payment', '')}</td>
                   <td className="px-3 py-2.5">{row.beneficiaryName}</td>
-                  <td className="px-3 py-2.5 tabular-nums">{money(row.netAmount, row.currencyCode)}</td>
+                  <td className="px-3 py-2.5 tabular-nums">
+                    {paymentAmountPaid(row.treasury) > 0 && !row.paidAt ? (
+                      <span>
+                        {money(paymentBalance(row.netAmount, row.treasury), row.currencyCode)}
+                        <span className="block text-[10px] font-medium text-amber-700">
+                          {money(paymentAmountPaid(row.treasury), row.currencyCode)} of {money(row.netAmount, row.currencyCode)} paid
+                        </span>
+                      </span>
+                    ) : money(row.netAmount, row.currencyCode)}
+                  </td>
                   <td className="px-3 py-2.5">{row.status}</td>
                   <td className="px-3 py-2.5">{row.paymentSiteCode || '—'}</td>
                   <td className="px-3 py-2.5">
@@ -312,8 +340,62 @@ export default function TreasuryOperationsClient({ initialWorkspace }: Props) {
                 actions={actions}
                 footer={(
                   <div className="space-y-3">
-                    {/ready for treasury|approved|payment scheduled|payment processing/i.test(selected.status) && !selected.paidAt ? (
+                    {/ready for treasury|approved|payment scheduled|payment processing|partially paid/i.test(selected.status) && !selected.paidAt ? (
                       <>
+                        {(() => {
+                          const paidSoFar = paymentAmountPaid(selected.treasury);
+                          const balance = paymentBalance(selected.netAmount, selected.treasury);
+                          const tranches = readPaymentDisbursements(selected.treasury);
+                          return (
+                            <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm">
+                              <div className="flex justify-between gap-3">
+                                <span className="text-slate-500">Approved net</span>
+                                <span className="font-semibold tabular-nums text-slate-900">{money(selected.netAmount, selected.currencyCode)}</span>
+                              </div>
+                              <div className="mt-1 flex justify-between gap-3">
+                                <span className="text-slate-500">Paid so far</span>
+                                <span className="font-semibold tabular-nums text-slate-900">{money(paidSoFar, selected.currencyCode)}</span>
+                              </div>
+                              <div className="mt-1 flex justify-between gap-3">
+                                <span className="text-slate-500">Balance</span>
+                                <span className="font-semibold tabular-nums text-amber-800">{money(balance, selected.currencyCode)}</span>
+                              </div>
+                              {tranches.length ? (
+                                <ul className="mt-2 space-y-1 border-t border-slate-200 pt-2 text-xs text-slate-600">
+                                  {tranches.map((item) => (
+                                    <li key={item.id || `${item.paidAt}-${item.amount}`} className="flex justify-between gap-3">
+                                      <span>{item.kind === 'final' ? 'Final' : 'Partial'} · {item.evidenceOriginalName || item.reference || 'Receipt'}</span>
+                                      <span className="tabular-nums">{money(item.amount, item.currencyCode || selected.currencyCode)}</span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              ) : null}
+                            </div>
+                          );
+                        })()}
+                        <fieldset className="space-y-2">
+                          <legend className="mb-1 block text-sm font-medium">Payment</legend>
+                          <label className="flex items-center gap-2 text-sm text-slate-700">
+                            <input type="radio" name="settlement" checked={settlement === 'full'} onChange={() => setSettlement('full')} />
+                            Full payment (pay the remaining balance)
+                          </label>
+                          <label className="flex items-center gap-2 text-sm text-slate-700">
+                            <input type="radio" name="settlement" checked={settlement === 'partial'} onChange={() => setSettlement('partial')} />
+                            Partial payment
+                          </label>
+                          {settlement === 'partial' ? (
+                            <label className="block text-sm">
+                              <span className="mb-1 block font-medium">Amount of this transfer *</span>
+                              <input
+                                inputMode="decimal"
+                                value={partialAmount}
+                                onChange={(e) => setPartialAmount(e.target.value)}
+                                placeholder="Amount sent now"
+                                className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
+                              />
+                            </label>
+                          ) : null}
+                        </fieldset>
                         <label className="block text-sm">
                           <span className="mb-1 block font-medium">Payment evidence *</span>
                           <span className="mb-2 block text-xs text-slate-500">
@@ -345,12 +427,14 @@ export default function TreasuryOperationsClient({ initialWorkspace }: Props) {
                         </label>
                         <button
                           type="button"
-                          disabled={busy || !evidenceFile}
+                          disabled={busy || !evidenceFile || (settlement === 'partial' && !partialAmount.trim())}
                           onClick={() => void runTransition('mark-paid')}
                           className="inline-flex items-center gap-1.5 rounded-xl bg-[#008FD5] px-3.5 py-2 text-sm font-semibold text-white disabled:opacity-60"
                         >
-                          <CheckCircle2 className="h-4 w-4" /> Mark paid & notify requester
+                          <CheckCircle2 className="h-4 w-4" />
+                          {settlement === 'partial' ? 'Record partial payment' : 'Mark paid & notify requester'}
                         </button>
+                        {paymentAmountPaid(selected.treasury) > 0 ? null : (
                         <div className="border-t border-slate-100 pt-3">
                           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Close without paying</p>
                           <label className="block text-sm">
@@ -378,6 +462,7 @@ export default function TreasuryOperationsClient({ initialWorkspace }: Props) {
                             <Ban className="h-4 w-4" /> Do not pay
                           </button>
                         </div>
+                        )}
                       </>
                     ) : null}
                     {/retirement submitted|treasury verification|finance verification/i.test(selected.status) ? (

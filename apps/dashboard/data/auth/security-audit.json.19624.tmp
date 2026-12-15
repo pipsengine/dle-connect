@@ -1,0 +1,571 @@
+[
+  {
+    "id": "sec-1796908816622-e33df090",
+    "at": "2026-12-10T13:20:16.622Z",
+    "user": "L2796",
+    "action": "Login",
+    "ipAddress": "192.168.5.191:64021",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+    "performedBy": "L2796"
+  },
+  {
+    "id": "sec-1790325558514-4f6b2ae8",
+    "at": "2026-09-25T08:39:18.514Z",
+    "user": "P0146",
+    "action": "Logout",
+    "ipAddress": "192.168.5.246:57158",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+    "performedBy": "P0146"
+  },
+  {
+    "id": "sec-1790325500698-f8ec38cf",
+    "at": "2026-09-25T08:38:20.698Z",
+    "user": "P0429",
+    "action": "Login",
+    "ipAddress": "192.168.5.198:51709",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+    "performedBy": "P0429"
+  },
+  {
+    "id": "sec-1790325477397-59d32598",
+    "at": "2026-09-25T08:37:57.397Z",
+    "user": "P0384",
+    "action": "Login",
+    "ipAddress": "129.18.183.234:65072",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+    "performedBy": "P0384"
+  },
+  {
+    "id": "sec-1790325475951-5ae591fc",
+    "at": "2026-09-25T08:37:55.951Z",
+    "user": "L2772",
+    "action": "Login",
+    "ipAddress": "197.211.52.5:3128",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36",
+    "performedBy": "L2772"
+  },
+  {
+    "id": "sec-1790325454371-23f5a6a4",
+    "at": "2026-09-25T08:37:34.371Z",
+    "user": "L1986",
+    "action": "Login",
+    "ipAddress": "192.168.5.228:49754",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+    "performedBy": "L1986"
+  },
+  {
+    "id": "sec-1790325423287-36ae37d1",
+    "at": "2026-09-25T08:37:03.287Z",
+    "user": "P0384",
+    "action": "Logout",
+    "ipAddress": "129.18.183.234:65072",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+    "performedBy": "P0384"
+  },
+  {
+    "id": "sec-1790325416979-d1334647",
+    "at": "2026-09-25T08:36:56.980Z",
+    "user": "L2788",
+    "action": "Logout",
+    "ipAddress": "192.168.5.123:53570",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36 Edg/153.0.0.0",
+    "performedBy": "L2788"
+  },
+  {
+    "id": "sec-1790325409103-97a6655a",
+    "at": "2026-09-25T08:36:49.103Z",
+    "user": "P0384",
+    "action": "Login",
+    "ipAddress": "129.18.183.234:65072",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+    "performedBy": "P0384"
+  },
+  {
+    "id": "sec-1790325389957-5af1e413",
+    "at": "2026-09-25T08:36:29.957Z",
+    "user": "P0442",
+    "action": "Login",
+    "ipAddress": "192.168.5.241:59295",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36",
+    "performedBy": "P0442"
+  },
+  {
+    "id": "sec-1790325377160-c0fe136d",
+    "at": "2026-09-25T08:36:17.160Z",
+    "user": "NYSC0025",
+    "action": "Login",
+    "ipAddress": "192.168.5.116:60719",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+    "performedBy": "NYSC0025"
+  },
+  {
+    "id": "sec-1790325145213-644d6bd7",
+    "at": "2026-09-25T08:32:25.213Z",
+    "user": "Admin",
+    "action": "Login",
+    "ipAddress": "129.18.144.134:58959",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+    "performedBy": "Admin"
+  },
+  {
+    "id": "sec-1790325143489-a2c224c7",
+    "at": "2026-09-25T08:32:23.490Z",
+    "user": "L2790",
+    "action": "Login",
+    "ipAddress": "102.89.68.7:15141",
+    "device": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Mobile Safari/537.36",
+    "performedBy": "L2790"
+  },
+  {
+    "id": "sec-1790325136462-a46757f3",
+    "at": "2026-09-25T08:32:16.462Z",
+    "user": "L2790",
+    "action": "Login",
+    "ipAddress": "102.89.68.7:15141",
+    "device": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Mobile Safari/537.36",
+    "performedBy": "L2790"
+  },
+  {
+    "id": "sec-1790325136313-ac48d686",
+    "at": "2026-09-25T08:32:16.313Z",
+    "user": "P0146",
+    "action": "Login",
+    "ipAddress": "192.168.5.246:57158",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+    "performedBy": "P0146"
+  },
+  {
+    "id": "sec-1790325136065-019d85e7",
+    "at": "2026-09-25T08:32:16.065Z",
+    "user": "P0272",
+    "action": "Login",
+    "ipAddress": "105.113.84.186:63234",
+    "device": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Mobile Safari/537.36",
+    "performedBy": "P0272"
+  },
+  {
+    "id": "sec-1790324908832-53ea7ecb",
+    "at": "2026-09-25T08:28:28.832Z",
+    "user": "P0146",
+    "action": "Logout",
+    "ipAddress": "192.168.5.246:56066",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+    "performedBy": "P0146"
+  },
+  {
+    "id": "sec-1790324906504-68d3e626",
+    "at": "2026-09-25T08:28:26.504Z",
+    "user": "P0146",
+    "action": "Logout",
+    "ipAddress": "192.168.5.246:56066",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+    "performedBy": "P0146"
+  },
+  {
+    "id": "sec-1790324905435-6c1677b8",
+    "at": "2026-09-25T08:28:25.435Z",
+    "user": "P0146",
+    "action": "Logout",
+    "ipAddress": "192.168.5.246:56066",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+    "performedBy": "P0146"
+  },
+  {
+    "id": "sec-1790324796027-6d13fd5a",
+    "at": "2026-09-25T08:26:36.027Z",
+    "user": "P0384",
+    "action": "Login",
+    "ipAddress": "192.168.88.164:64811",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+    "performedBy": "P0384"
+  },
+  {
+    "id": "sec-1790324779115-6538dc19",
+    "at": "2026-09-25T08:26:19.115Z",
+    "user": "P0429",
+    "action": "Login",
+    "ipAddress": "192.168.5.198:61908",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+    "performedBy": "P0429"
+  },
+  {
+    "id": "sec-1790324672444-b4e63ce8",
+    "at": "2026-09-25T08:24:32.444Z",
+    "user": "L2788",
+    "action": "Login",
+    "ipAddress": "192.168.5.123:53301",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36 Edg/153.0.0.0",
+    "performedBy": "L2788"
+  },
+  {
+    "id": "sec-1790324637103-e9d8aba6",
+    "at": "2026-09-25T08:23:57.104Z",
+    "user": "L2788",
+    "action": "Login",
+    "ipAddress": "192.168.5.123:53301",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36 Edg/153.0.0.0",
+    "performedBy": "L2788"
+  },
+  {
+    "id": "sec-1790324626416-a3ecd4d5",
+    "at": "2026-09-25T08:23:46.416Z",
+    "user": "NYSC0025",
+    "action": "Login",
+    "ipAddress": "192.168.5.116:60407",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+    "performedBy": "NYSC0025"
+  },
+  {
+    "id": "sec-1790324614592-41204c2f",
+    "at": "2026-09-25T08:23:34.592Z",
+    "user": "NYSC0025",
+    "action": "Login",
+    "ipAddress": "192.168.5.116:60407",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+    "performedBy": "NYSC0025"
+  },
+  {
+    "id": "sec-1790324569464-841c61e6",
+    "at": "2026-09-25T08:22:49.464Z",
+    "user": "L2788",
+    "action": "Login",
+    "ipAddress": "192.168.5.123:53301",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36 Edg/153.0.0.0",
+    "performedBy": "L2788"
+  },
+  {
+    "id": "sec-1790324558828-c844f2bb",
+    "at": "2026-09-25T08:22:38.828Z",
+    "user": "P0385",
+    "action": "Login",
+    "ipAddress": "192.168.5.248:59010",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+    "performedBy": "P0385"
+  },
+  {
+    "id": "sec-1790324521987-f9c32e19",
+    "at": "2026-09-25T08:22:01.987Z",
+    "user": "P0442",
+    "action": "Login",
+    "ipAddress": "192.168.5.241:50398",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36",
+    "performedBy": "P0442"
+  },
+  {
+    "id": "sec-1790324464716-2041ae33",
+    "at": "2026-09-25T08:21:04.716Z",
+    "user": "P0146",
+    "action": "Login",
+    "ipAddress": "192.168.5.246:56066",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+    "performedBy": "P0146"
+  },
+  {
+    "id": "sec-1790322808115-27b28b1a",
+    "at": "2026-09-25T07:53:28.115Z",
+    "user": "C2523",
+    "action": "Login",
+    "ipAddress": "102.88.113.193:38655",
+    "device": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Mobile Safari/537.36",
+    "performedBy": "C2523"
+  },
+  {
+    "id": "sec-1790322602359-24d806b7",
+    "at": "2026-09-25T07:50:02.359Z",
+    "user": "C1771",
+    "action": "Login",
+    "ipAddress": "102.89.47.34:3299",
+    "device": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Mobile Safari/537.36",
+    "performedBy": "C1771"
+  },
+  {
+    "id": "sec-1790322367401-67cf95c2",
+    "at": "2026-09-25T07:46:07.401Z",
+    "user": "P0436",
+    "action": "Login",
+    "ipAddress": "129.18.144.130:57489",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36 Edg/153.0.0.0",
+    "performedBy": "P0436"
+  },
+  {
+    "id": "sec-1790322162491-a1be6c67",
+    "at": "2026-09-25T07:42:42.491Z",
+    "user": "P0146",
+    "action": "Login",
+    "ipAddress": "192.168.5.246:58263",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+    "performedBy": "P0146"
+  },
+  {
+    "id": "sec-1790322019534-6fa0b0d4",
+    "at": "2026-09-25T07:40:19.534Z",
+    "user": "L1986",
+    "action": "Login",
+    "ipAddress": "192.168.5.228:64795",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+    "performedBy": "L1986"
+  },
+  {
+    "id": "sec-1790322006239-1c448c58",
+    "at": "2026-09-25T07:40:06.239Z",
+    "user": "L1986",
+    "action": "Logout",
+    "ipAddress": "192.168.5.228:64795",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+    "performedBy": "L1986"
+  },
+  {
+    "id": "sec-1790321413316-1c2116ab",
+    "at": "2026-09-25T07:30:13.317Z",
+    "user": "L1986",
+    "action": "Login",
+    "ipAddress": "192.168.5.228:64795",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+    "performedBy": "L1986"
+  },
+  {
+    "id": "sec-1790321391984-ab0c3480",
+    "at": "2026-09-25T07:29:51.984Z",
+    "user": "L1986",
+    "action": "Login",
+    "ipAddress": "192.168.5.228:64795",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+    "performedBy": "L1986"
+  },
+  {
+    "id": "sec-1790321226934-9915198f",
+    "at": "2026-09-25T07:27:06.934Z",
+    "user": "P0436",
+    "action": "Login",
+    "ipAddress": "129.18.144.130:57141",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36 Edg/153.0.0.0",
+    "performedBy": "P0436"
+  },
+  {
+    "id": "sec-1790321174946-770b4958",
+    "at": "2026-09-25T07:26:14.946Z",
+    "user": "P0146",
+    "action": "Login",
+    "ipAddress": "192.168.5.246:51388",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+    "performedBy": "P0146"
+  },
+  {
+    "id": "sec-1790321173225-9e8f6081",
+    "at": "2026-09-25T07:26:13.225Z",
+    "user": "C2460",
+    "action": "Login",
+    "ipAddress": "129.18.183.234:50066",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36 Edg/153.0.0.0",
+    "performedBy": "C2460"
+  },
+  {
+    "id": "sec-1790321127402-7e97fdcc",
+    "at": "2026-09-25T07:25:27.403Z",
+    "user": "L2020",
+    "action": "Login",
+    "ipAddress": "192.168.5.192:63939",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36 Edg/153.0.0.0",
+    "performedBy": "L2020"
+  },
+  {
+    "id": "sec-1790321087172-72909297",
+    "at": "2026-09-25T07:24:47.172Z",
+    "user": "C2138",
+    "action": "Login",
+    "ipAddress": "102.89.69.208",
+    "device": "Mozilla/5.0 (Linux; U; Android 12; TECNO KH6 Build/SP1A.210812.016; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/151.0.7922.199 Mobile Safari/537.36 OPR/99.4.2254.1608",
+    "performedBy": "C2138"
+  },
+  {
+    "id": "sec-1790321061653-0a474362",
+    "at": "2026-09-25T07:24:21.653Z",
+    "user": "P0316",
+    "action": "Login",
+    "ipAddress": "192.168.88.203:50761",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36 Edg/153.0.0.0",
+    "performedBy": "P0316"
+  },
+  {
+    "id": "sec-1790320584454-1e320634",
+    "at": "2026-09-25T07:16:24.454Z",
+    "user": "L2781",
+    "action": "Login",
+    "ipAddress": "129.18.183.234:58401",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36",
+    "performedBy": "L2781"
+  },
+  {
+    "id": "sec-1790320552403-5f7f1c39",
+    "at": "2026-09-25T07:15:52.403Z",
+    "user": "P0146",
+    "action": "Login",
+    "ipAddress": "192.168.5.246:51388",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+    "performedBy": "P0146"
+  },
+  {
+    "id": "sec-1790320372600-77d722aa",
+    "at": "2026-09-25T07:12:52.601Z",
+    "user": "C1096",
+    "action": "Login",
+    "ipAddress": "197.211.59.101:22166",
+    "device": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Mobile Safari/537.36",
+    "performedBy": "C1096"
+  },
+  {
+    "id": "sec-1790320356714-e8990c20",
+    "at": "2026-09-25T07:12:36.714Z",
+    "user": "C1096",
+    "action": "Login",
+    "ipAddress": "197.211.59.101:22163",
+    "device": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Mobile Safari/537.36",
+    "performedBy": "C1096"
+  },
+  {
+    "id": "sec-1790320350163-f9013455",
+    "at": "2026-09-25T07:12:30.164Z",
+    "user": "C2431",
+    "action": "Login",
+    "ipAddress": "197.210.8.84:14415",
+    "device": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Mobile Safari/537.36",
+    "performedBy": "C2431"
+  },
+  {
+    "id": "sec-1790320286305-c4c651ce",
+    "at": "2026-09-25T07:11:26.305Z",
+    "user": "C1096",
+    "action": "Login",
+    "ipAddress": "197.211.59.101:22154",
+    "device": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Mobile Safari/537.36",
+    "performedBy": "C1096"
+  },
+  {
+    "id": "sec-1790320065743-b568dc8c",
+    "at": "2026-09-25T07:07:45.743Z",
+    "user": "C1096",
+    "action": "Login",
+    "ipAddress": "197.211.59.101",
+    "device": "Mozilla/5.0 (Linux; U; Android 15; M-KOPA X2 Build/AP3A.240905.015.A2; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/153.0.8010.36 Mobile Safari/537.36 OPR/99.5.2254.2012",
+    "performedBy": "C1096"
+  },
+  {
+    "id": "sec-1790319998101-bc74f4dd",
+    "at": "2026-09-25T07:06:38.101Z",
+    "user": "C2523",
+    "action": "Login",
+    "ipAddress": "102.88.113.193:17681",
+    "device": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Mobile Safari/537.36",
+    "performedBy": "C2523"
+  },
+  {
+    "id": "sec-1790319852473-87ca86a8",
+    "at": "2026-09-25T07:04:12.473Z",
+    "user": "IT0130",
+    "action": "Login",
+    "ipAddress": "102.89.42.243:26475",
+    "device": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Mobile Safari/537.36",
+    "performedBy": "IT0130"
+  },
+  {
+    "id": "sec-1790319601330-8eb03f5b",
+    "at": "2026-09-25T07:00:01.330Z",
+    "user": "L2768",
+    "action": "Login",
+    "ipAddress": "192.168.88.62:57373",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36 Edg/153.0.0.0",
+    "performedBy": "L2768"
+  },
+  {
+    "id": "sec-1790319541419-ca587912",
+    "at": "2026-09-25T06:59:01.419Z",
+    "user": "L2768",
+    "action": "Login",
+    "ipAddress": "129.18.183.234:62539",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36 Edg/153.0.0.0",
+    "performedBy": "L2768"
+  },
+  {
+    "id": "sec-1790319248957-ce301a29",
+    "at": "2026-09-25T06:54:08.957Z",
+    "user": "P0316",
+    "action": "Login",
+    "ipAddress": "192.168.88.203:53232",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36 Edg/153.0.0.0",
+    "performedBy": "P0316"
+  },
+  {
+    "id": "sec-1790318254472-7e5b2805",
+    "at": "2026-09-25T06:37:34.472Z",
+    "user": "IT0130",
+    "action": "Login",
+    "ipAddress": "102.90.98.154:8737",
+    "device": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Mobile Safari/537.36",
+    "performedBy": "IT0130"
+  },
+  {
+    "id": "sec-1790318239119-bf9ed5de",
+    "at": "2026-09-25T06:37:19.119Z",
+    "user": "IT0130",
+    "action": "Login",
+    "ipAddress": "102.90.98.154:8735",
+    "device": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Mobile Safari/537.36",
+    "performedBy": "IT0130"
+  },
+  {
+    "id": "sec-1790317299183-6b01052e",
+    "at": "2026-09-25T06:21:39.183Z",
+    "user": "P0146",
+    "action": "Login",
+    "ipAddress": "192.168.5.246:62628",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+    "performedBy": "P0146"
+  },
+  {
+    "id": "sec-1790244147992-72cd692c",
+    "at": "2026-09-24T10:02:27.992Z",
+    "user": "L2781",
+    "action": "Login",
+    "ipAddress": "192.168.88.208:56202",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36",
+    "performedBy": "L2781"
+  },
+  {
+    "id": "sec-1790243944802-214fd0f6",
+    "at": "2026-09-24T09:59:04.802Z",
+    "user": "C2463",
+    "action": "Failed login",
+    "ipAddress": "192.168.5.149:45138",
+    "device": "Mozilla/5.0 (Linux; U; Android 14; en-gb; 24117RN76G Build/UP1A.231005.007) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.6723.86 Mobile Safari/537.36 PHX/22.3",
+    "performedBy": "System",
+    "newValue": "Failed attempts: 4"
+  },
+  {
+    "id": "sec-1790243873098-643248bb",
+    "at": "2026-09-24T09:57:53.098Z",
+    "user": "L2770",
+    "action": "Login",
+    "ipAddress": "192.168.5.211:50591",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36",
+    "performedBy": "L2770"
+  },
+  {
+    "id": "sec-1790243872935-53ba7e14",
+    "at": "2026-09-24T09:57:52.935Z",
+    "user": "L2788",
+    "action": "Login",
+    "ipAddress": "192.168.5.141:52703",
+    "device": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36 Edg/153.0.0.0",
+    "performedBy": "L2788"
+  },
+  {
+    "id": "sec-1790243872920-d86f3fad",
+    "at": "2026-09-24T09:57:52.920Z",
+    "user": "C2463",
+    "action": "Failed login",
+    "ipAddress": "192.168.5.149:45138",
+    "device": "Mozilla/5.0 (Linux; U; Android 14; en-gb; 24117RN76G Build/UP1A.231005.007) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.6723.86 Mobile Safari/537.36 PHX/22.3",
+    "performedBy": "System",
+    "newValue": "Failed attempts: 4"
+  }
+]

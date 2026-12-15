@@ -1,9 +1,9 @@
-import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import sql from 'mssql';
 import { readDirectoryEmployees } from '@/lib/payroll-employee-source';
-import { getDleEnterpriseDbPool, type DleEmployeeDirectoryRow } from '@/lib/dle-enterprise-db';
+import { describeDleEnterpriseDatabase, dleEnterpriseLastPoolError, getDleEnterpriseDbPool, type DleEmployeeDirectoryRow } from '@/lib/dle-enterprise-db';
 import { defaultRoleForEmployee, enterpriseRoles, permissionsForRoles, roleDefinitions } from '@/lib/auth/rbac';
 import type { SessionPayload, SessionUser } from '@/lib/auth/session';
 import { passwordPolicyErrors } from '@/lib/auth/session';
@@ -158,17 +158,23 @@ const authMirrorPath = (file: string) => {
   return path.join(repoRoot, 'apps', 'dashboard', 'data', 'auth', fileName);
 };
 
+const publishJson = async (file: string, content: string) => {
+  await mkdir(path.dirname(file), { recursive: true });
+  const temp = `${file}.${process.pid}.tmp`;
+  await writeFile(temp, content, 'utf8');
+  await rename(temp, file);
+};
+
 const writeJson = async (file: string, value: unknown) => {
   await ensure();
   const content = JSON.stringify(value, null, 2);
   const mirror = authMirrorPath(file);
   try {
-    await writeFile(file, content, 'utf8');
+    await publishJson(file, content);
   } catch (error) {
     if (mirror && path.normalize(mirror) !== path.normalize(file)) {
       try {
-        await mkdir(path.dirname(mirror), { recursive: true });
-        await writeFile(mirror, content, 'utf8');
+        await publishJson(mirror, content);
         return;
       } catch {
         // Fall through to the non-blocking warning below.
@@ -179,8 +185,7 @@ const writeJson = async (file: string, value: unknown) => {
   }
   if (mirror && path.normalize(mirror) !== path.normalize(file)) {
     try {
-      await mkdir(path.dirname(mirror), { recursive: true });
-      await writeFile(mirror, content, 'utf8');
+      await publishJson(mirror, content);
     } catch {
       // The IIS runtime must remain writable even when the deployed repo mirror is read-only.
     }
@@ -346,12 +351,67 @@ const seedDbUsersFromJsonIfEmpty = async (pool: sql.ConnectionPool) => {
   for (const user of legacy) await upsertDbUser(pool, user);
 };
 
-const readUsersStoreRaw = async () => {
-  const pool = await authDb();
-  if (!pool) return readJson<UserAccount[]>(USERS_PATH, []);
+const liveRegisterRequired = () => describeDleEnterpriseDatabase().configured;
+
+const registerUnavailableError = () => {
+  const detail = compact(dleEnterpriseLastPoolError());
+  return new Error(detail
+    ? `The live staff register is unavailable (${detail}). The saved account file is out of date and is not being used, because it omits employees created recently.`
+    : 'The live staff register is unavailable. The saved account file is out of date and is not being used, because it omits employees created recently.');
+};
+
+const readUsersFromPool = async (pool: sql.ConnectionPool) => {
   await seedDbUsersFromJsonIfEmpty(pool);
   const result = await pool.request().query(`SELECT [UserJson] FROM [security].[AuthUsers] WHERE [Deleted] = 0 ORDER BY [Username]`);
   return result.recordset.map((row) => parseJson<UserAccount>(row.UserJson, null as unknown as UserAccount)).filter(Boolean);
+};
+
+const readUsersStoreRaw = async () => {
+  const pool = await authDb();
+  if (!pool) {
+    if (liveRegisterRequired()) throw registerUnavailableError();
+    return readJson<UserAccount[]>(USERS_PATH, []);
+  }
+  return readUsersFromPool(pool);
+};
+
+const accountLookupKeys = (user: Pick<UserAccount, 'id' | 'username' | 'employeeCode' | 'employeeId'>) =>
+  [user.id, user.username, user.employeeCode, user.employeeId].map(lower).filter(Boolean);
+
+/** Create login accounts for directory employees who do not have one yet. Does not change existing passwords. */
+export const provisionMissingDirectoryAccounts = async () => {
+  const pool = await authDb();
+  if (!pool) {
+    if (liveRegisterRequired()) throw registerUnavailableError();
+    return { created: [] as string[] };
+  }
+  const source = await readDirectoryEmployees();
+  if (!source.databaseAvailable) return { created: [] as string[] };
+  const stored = await readUsersFromPool(pool);
+  const known = new Set(stored.flatMap(accountLookupKeys));
+  const created: string[] = [];
+  for (const employee of source.employees) {
+    const code = lower(employee.employeeCode || employee.employeeId);
+    const employeeId = lower(employee.employeeId);
+    if (!code || known.has(code) || (employeeId && known.has(employeeId))) continue;
+    const account = userFromEmployee(employee);
+    if (!account.username || accountLookupKeys(account).some((key) => known.has(key))) continue;
+    await persistUserRecord(account);
+    for (const key of accountLookupKeys(account)) known.add(key);
+    created.push(account.employeeCode || account.username);
+  }
+  if (created.length) {
+    console.info('[Auth] Created login accounts for directory employees', { count: created.length, codes: created.slice(0, 40) });
+  }
+  return { created };
+};
+
+const mirrorAccountsToFile = async (users: UserAccount[]) => {
+  const fileUsers = await readJson<UserAccount[]>(USERS_PATH, []);
+  const fileKeys = new Set(fileUsers.flatMap(accountLookupKeys));
+  const behind = fileUsers.length !== users.length || users.some((user) => accountLookupKeys(user).some((key) => key && !fileKeys.has(key)));
+  if (!behind) return;
+  await writeJson(USERS_PATH, users);
 };
 
 const writeUsersStore = async (users: UserAccount[]) => {
@@ -553,10 +613,15 @@ export const syncUsersFromEmployeeDirectory = async () => {
   return { users: next.filter((user) => !user.deleted), source };
 };
 
-/** Account directory for IT recovery. Skips permission expansion so lookup stays fast. */
+/** Live staff register for IT recovery. New directory employees get an account before the list is returned. */
 export const readAccountRecoveryDirectory = async () => {
+  await provisionMissingDirectoryAccounts();
   const stored = await readUsersStoreRaw();
-  return stored.filter((user) => user && !user.deleted);
+  const users = stored.filter((user) => user && !user.deleted);
+  await mirrorAccountsToFile(users).catch((error) => {
+    console.warn('[Auth] Could not refresh the saved account file:', error instanceof Error ? error.message : error);
+  });
+  return users;
 };
 
 export const readUsers = async () => {
@@ -787,8 +852,8 @@ export const authenticate = async (login: string, password: string, headers: Hea
     user = findLoginUser(await readUsersStoreRaw(), username);
   }
   if (!user) {
-    const synced = (await syncUsersFromEmployeeDirectory()).users;
-    user = findLoginUser(synced, username);
+    await provisionMissingDirectoryAccounts();
+    user = await findLoginUserRecord(username) || findLoginUser(await readUsersStoreRaw(), username);
   }
   if (!user || user.deleted) {
     await appendLogin({ userId: 'unknown', username, ipAddress: ip, device, status: 'Failed', reason: 'Unknown user' });

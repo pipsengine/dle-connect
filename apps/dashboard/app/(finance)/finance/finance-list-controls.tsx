@@ -37,8 +37,9 @@ export const matchesPaymentSearch = (row: PaymentRequestRow, query: string) => {
     row.companyCode,
     row.netAmount,
     row.grossAmount,
+    row.projectName,
   ].join(' ').toLowerCase();
-  return haystack.includes(q);
+  return q.split(/\s+/).filter(Boolean).every((token) => haystack.includes(token));
 };
 
 export const paginateRows = <T,>(rows: T[], page: number, pageSize: number) => {

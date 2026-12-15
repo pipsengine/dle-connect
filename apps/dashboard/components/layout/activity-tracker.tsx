@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import { clearStoredSessionActivity } from '@/components/layout/auth-session-guard';
 
-const PUBLIC_PREFIXES = ['/login', '/change-password', '/access-denied'];
+const PUBLIC_PREFIXES = ['/login', '/change-password', '/access-denied', '/document-management/external/sign'];
 
 const isPublicPath = (pathname: string) =>
   PUBLIC_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));

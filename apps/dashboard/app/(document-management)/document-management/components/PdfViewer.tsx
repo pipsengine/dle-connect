@@ -22,6 +22,7 @@ export function PdfViewer({
   fitHeight,
   className,
   minHeight = 520,
+  problem,
 }: {
   blob: Blob | null | undefined;
   page?: number;
@@ -34,6 +35,8 @@ export function PdfViewer({
   fitHeight?: number;
   className?: string;
   minHeight?: number;
+  /** Shown when the file request failed. `blob === undefined` means the request is still running. */
+  problem?: string;
 }) {
   const [pdf, setPdf] = useState<{ doc: PDFDocumentProxy; blob: Blob } | null>(null);
   const [failed, setFailed] = useState<{ blob: Blob; message: string } | null>(null);
@@ -178,10 +181,12 @@ export function PdfViewer({
       <div ref={scroller} className="relative flex-1 overflow-auto p-4" style={{ minHeight: full ? undefined : minHeight }}>
         {(loading || error || !blob) && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-sm text-slate-500">
-            {error ? error : !blob ? 'No file to display.' : (
+            {error ? error : problem ? problem : blob === undefined || loading ? (
               <>
                 <Loader2 className="h-6 w-6 animate-spin text-slate-400" /> Loading document…
               </>
+            ) : (
+              'No file to display.'
             )}
           </div>
         )}

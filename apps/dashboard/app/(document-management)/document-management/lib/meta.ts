@@ -31,6 +31,47 @@ export function userName(id: string | undefined) {
   return userById(id)?.name ?? 'Unknown user';
 }
 
+const HONORIFIC = /^(mr|mrs|ms|miss|dr|engr|eng|prof|professor|chief|alhaji|alhaja|pastor|rev|reverend|sir|dame|hon|barr|arc|mallam|malam|hajiya|prince|princess)\.?$/i;
+
+/** First name for a greeting, skipping a leading title such as "Mr." */
+export function givenName(fullName: string) {
+  const name = fullName
+    .split(/\s+/)
+    .map((part) => part.trim())
+    .find((part) => part && !HONORIFIC.test(part));
+  if (!name) return 'there';
+  return name.charAt(0).toUpperCase() + name.slice(1).toLowerCase();
+}
+
+/** Full name with a leading title such as "Mr." or "Mrs." removed. */
+export function nameWithoutTitle(fullName: string) {
+  const parts = fullName.split(/\s+/).map((part) => part.trim()).filter(Boolean);
+  while (parts.length > 1 && HONORIFIC.test(parts[0])) parts.shift();
+  return parts.join(' ');
+}
+
+/** A payroll or job code such as P0146, L2796 or PJT04, with no job description. */
+const bareStaffCode = (value: string, employeeId: string) => {
+  const text = value.trim();
+  if (!text) return true;
+  if (employeeId && text.toLowerCase() === employeeId.toLowerCase()) return true;
+  return /^[A-Z]{1,6}\d{0,6}$/i.test(text);
+};
+
+/** Drops a leading job code. "PJT04 - AG. IT MANAGER" becomes "AG. IT MANAGER". */
+const titleWithoutCode = (value: string | undefined) => {
+  const text = (value || '').trim();
+  const coded = text.match(/^([A-Za-z][A-Za-z0-9]{0,12})\s*[-–—]\s+(.+)$/);
+  return (coded ? coded[2] : text).trim();
+};
+
+/** Job title shown under a person's name. An employee code is never used here. */
+export function jobTitleOf(user: { id?: string; jobTitle?: string; designation?: string } | undefined) {
+  const id = (user?.id || '').trim();
+  const candidates = [titleWithoutCode(user?.jobTitle), titleWithoutCode(user?.designation)];
+  return candidates.find((title) => title && !bareStaffCode(title, id)) || '';
+}
+
 export const isExternalId = (id: string) => id.startsWith('ext:');
 export const externalId = (email: string) => `ext:${email.trim().toLowerCase()}`;
 export const externalActor = (name: string, email: string) => `ext:${name} <${email}>`;
@@ -76,7 +117,19 @@ export const WORKFLOW_TYPES: { value: WorkflowType; label: string; description: 
   { value: 'parallel', label: 'Parallel', description: 'All selected approvers review at the same stage.' },
 ];
 
-export const VERSION_KIND: Record<VersionKind, string> = { original: 'Original', revision: 'Revision', converted: 'Converted PDF', signed: 'Signed output' };
+export const VERSION_KIND: Record<VersionKind, string> = { original: 'Original', revision: 'Revision', converted: 'Converted PDF', signed: 'Signed output', combined: 'Combined PDF' };
+
+/** File name for the PDF joined from several uploads. */
+export function combinedFileName(title: string) {
+  const base = title
+    .replace(/\.pdf$/i, '')
+    .replace(/[\\/:*?"<>|]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[. ]+$/g, '')
+    .slice(0, 120);
+  return `${base || 'Combined document'}.pdf`;
+}
 
 export const ACTION_LABEL: Record<AuditAction, string> = {
   uploaded: 'Uploaded',

@@ -87,6 +87,7 @@ export default function EmailOutboxPage() {
                   </dl>
                 )}
                 {open.note && <p className="mt-3 text-sm text-amber-800">{open.note}</p>}
+                {open.attachmentVersionId && <p className="mt-2 text-sm font-medium text-slate-700">The final document was attached to this email.</p>}
                 {open.link && (
                   <a href={open.link} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700">
                     <Mail className="h-4 w-4" />

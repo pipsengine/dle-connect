@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react';
 import { CATEGORIES, DEPARTMENTS, extOf, fmtDate, hasRole, STATUS, timeAgo, userName } from '../lib/meta';
 import { useDocumentControl } from '../lib/store';
 import type { DcDocument, DcUser, DocStatus } from '../lib/types';
-import { managesDepartment, outstandingSteps, pendingStepFor, progress, sourceVersion, stepName } from '../lib/workflow';
+import { managesDepartment, outstandingSteps, packetParts, pendingStepFor, progress, sourceVersion, stepName } from '../lib/workflow';
 import { Avatar, ButtonLink, Card, cx, EmptyState, compactInput, inputClass, PageHeader, PageSkeleton, StatusBadge } from './ui';
 
 export type ListView = 'all' | 'mine' | 'pending' | 'awaiting' | 'completed' | 'rejected';
@@ -88,7 +88,7 @@ export function DocumentList({ view }: { view: ListView }) {
       .filter((d) => !category || d.category === category)
       .filter((d) => !department || d.department === department)
       .filter((d) => !status || d.status === status)
-      .filter((d) => !term || [d.title, d.ref, d.description, userName(d.ownerId), d.category, d.department, sourceVersion(d).fileName].some((v) => v.toLowerCase().includes(term)))
+      .filter((d) => !term || [d.title, d.ref, d.description, userName(d.ownerId), d.category, d.department, sourceVersion(d).fileName, ...packetParts(d).map((part) => part.fileName)].some((v) => v.toLowerCase().includes(term)))
       .sort((a, b) => (sort === 'title' ? a.title.localeCompare(b.title) : sort === 'created' ? b.createdAt.localeCompare(a.createdAt) : b.updatedAt.localeCompare(a.updatedAt)));
   }, [base, q, category, department, status, sort]);
 

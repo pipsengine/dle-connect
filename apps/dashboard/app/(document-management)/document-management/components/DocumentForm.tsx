@@ -1,17 +1,17 @@
 "use client";
 
-import { FileUp, Loader2, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { ChevronDown, ChevronUp, FileUp, Loader2, Search, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { ACCEPT_ATTR, CATEGORIES, checkFileType, DEPARTMENTS, fileSize, isPdfName, MAX_FILE_MB } from '../lib/meta';
 import { canConvert, convertToPdf } from '../lib/convert';
-import { checkPdf } from '../lib/pdf';
-import { routeInputOf, useDocumentControl, type DetailsInput, type RouteInput } from '../lib/store';
+import { checkPdf, mergePdfs } from '../lib/pdf';
+import { routeInputOf, useDocumentControl, type DetailsInput, type PacketUpload, type RouteInput } from '../lib/store';
 import type { DcDocument } from '../lib/types';
 import { isPdfDoc, pdfBase, routeProblem, sourceVersion } from '../lib/workflow';
 import { FileIcon } from './DocumentList';
 import { PlacementEditor } from './Placement';
 import { RouteEditor, emptyRoute } from './RouteEditor';
-import { Button, cx, Modal, SelectField, TextArea, TextField } from './ui';
+import { Button, cx, inputClass, Modal, SelectField, TextArea, TextField } from './ui';
 
 export type DetailErrors = Partial<Record<keyof DetailsInput, string>>;
 
@@ -32,6 +32,67 @@ export const routeFor = (route: RouteInput, pdf: boolean): RouteInput => ({
     return { ...s, requireSignature, placement: requireSignature ? s.placement : undefined, external: s.external ? { name: s.external.name.trim(), email: s.external.email.trim() } : undefined };
   }),
 });
+function DepartmentSearch({ value, onChange, error }: { value: string; onChange: (department: string) => void; error?: string }) {
+  const [query, setQuery] = useState('');
+  const [open, setOpen] = useState(false);
+  const term = query.trim().toLowerCase();
+  const matches = DEPARTMENTS.filter((department) => !term || department.toLowerCase().includes(term));
+  const shown = open || !value ? query : value;
+
+  return (
+    <div className="relative" onBlur={() => setOpen(false)}>
+      <label className="mb-1.5 block text-sm font-medium text-slate-700" htmlFor="document-department">
+        Department <span className="text-red-600">*</span>
+      </label>
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+        <input
+          id="document-department"
+          value={shown}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setOpen(true);
+            if (!event.target.value.trim()) onChange('');
+          }}
+          onFocus={() => {
+            setQuery('');
+            setOpen(true);
+          }}
+          placeholder="Search department"
+          aria-label="Search department"
+          aria-expanded={open}
+          aria-autocomplete="list"
+          className={cx(inputClass, 'pl-9', error && 'border-red-400 focus:border-red-500 focus:ring-red-50')}
+        />
+      </div>
+      {open && (
+        <ul className="absolute z-30 mt-1 max-h-64 w-full overflow-auto rounded-xl border border-slate-200 bg-white py-1 shadow-lg" role="listbox">
+          {matches.map((department) => (
+            <li key={department}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={department === value}
+                className="w-full px-3 py-2 text-left text-sm text-slate-800 hover:bg-blue-50"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  onChange(department);
+                  setQuery('');
+                  setOpen(false);
+                }}
+              >
+                {department}
+              </button>
+            </li>
+          ))}
+          {matches.length === 0 && <li className="px-3 py-2 text-sm text-slate-500">No department matches “{query.trim()}”.</li>}
+        </ul>
+      )}
+      {error && <p className="mt-1.5 text-sm text-red-600">{error}</p>}
+    </div>
+  );
+}
+
 export function DetailsFields({ value, onChange, errors }: { value: DetailsInput; onChange: (v: DetailsInput) => void; errors: DetailErrors }) {
   const set = <K extends keyof DetailsInput>(k: K, v: DetailsInput[K]) => onChange({ ...value, [k]: v });
   return (
@@ -39,64 +100,228 @@ export function DetailsFields({ value, onChange, errors }: { value: DetailsInput
       <TextField label="Title" value={value.title} onChange={(v) => set('title', v)} required error={errors.title} className="sm:col-span-2" />
       <TextArea label="Description" value={value.description} onChange={(v) => set('description', v)} rows={2} placeholder="What the document is and what approval is needed for" className="sm:col-span-2" />
       <SelectField label="Category" value={value.category} onChange={(v) => set('category', v)} options={[{ value: '', label: 'Choose…' }, ...CATEGORIES.map((c) => ({ value: c, label: c }))]} hint={errors.category && <span className="text-red-600">{errors.category}</span>} />
-      <SelectField label="Department" value={value.department} onChange={(v) => set('department', v)} options={[{ value: '', label: 'Choose…' }, ...DEPARTMENTS.map((c) => ({ value: c, label: c }))]} hint={errors.department && <span className="text-red-600">{errors.department}</span>} />
+      <DepartmentSearch value={value.department} onChange={(department) => set('department', department)} error={errors.department} />
     </div>
   );
 }
 
-export interface UploadCheck {
-  /** Blocks the upload. */
+const MAX_PACKET_FILES = 15;
+
+export interface PacketItem {
+  key: string;
+  file: File;
+  phase: 'checking' | 'done';
   problem: string | null;
-  /** PDF made from a Word / Excel file, used for preview and signing. */
-  converted: Blob | null;
-  /** Information for the user (conversion limits, files that cannot be signed). */
+  pdf: Blob | null;
+  pages?: number;
   note?: string;
 }
 
-/**
- * Checks type and size, that a PDF opens and is not password-protected, and converts Word / Excel
- * files to PDF so they can be previewed and signed.
- */
-export async function checkUpload(file: File): Promise<UploadCheck> {
+async function prepareFile(file: File): Promise<Pick<PacketItem, 'problem' | 'pdf' | 'pages' | 'note'>> {
   const problem = checkFileType(file);
-  if (problem) return { problem, converted: null };
-  if (isPdfName(file.name)) return { problem: await checkPdf(file), converted: null };
-  if (!canConvert(file.name)) return { problem: null, converted: null, note: 'Older .doc files cannot be previewed or signed here. Save it as .docx or PDF in Word to collect signatures; otherwise it is approved without a signature.' };
+  if (problem) return { problem, pdf: null };
+  if (isPdfName(file.name)) {
+    const issue = await checkPdf(file);
+    if (issue) return { problem: issue, pdf: null };
+    const { PDFDocument } = await import('pdf-lib');
+    const pages = (await PDFDocument.load(await file.arrayBuffer())).getPageCount();
+    return { problem: null, pdf: file, pages };
+  }
+  if (!canConvert(file.name)) return { problem: null, pdf: null, note: 'Older .doc files cannot be previewed or signed here. Save it as .docx or PDF in Word to collect signatures; otherwise it is approved without a signature.' };
   try {
-    const c = await convertToPdf(file, file.name);
-    return { problem: null, converted: c.pdf, note: `Converted to a ${c.pages}-page PDF for preview and signing. The original file is kept.${c.note ? ` ${c.note}` : ''}` };
+    const converted = await convertToPdf(file, file.name);
+    return { problem: null, pdf: converted.pdf, pages: converted.pages, note: `Converted to a ${converted.pages}-page PDF for preview and signing. The original file is kept.${converted.note ? ` ${converted.note}` : ''}` };
   } catch (e) {
-    return { problem: null, converted: null, note: `${e instanceof Error ? e.message : 'The file could not be converted.'} It can still be uploaded, but it will be approved without a preview or signature.` };
+    return { problem: null, pdf: null, note: `${e instanceof Error ? e.message : 'The file could not be converted.'} It can still be uploaded, but it will be approved without a preview or signature.` };
   }
 }
 
-export function FileDrop({ file, onFile, checking, error, note, label = 'Choose a file or drag it here' }: { file: File | null; onFile: (f: File | null) => void; checking?: boolean; error?: string | null; note?: string; label?: string }) {
+export interface PacketController {
+  items: PacketItem[];
+  busy: boolean;
+  problem: string | null;
+  notice: string | null;
+  /** The PDF that is previewed and signed. Null when the only file cannot be a PDF. */
+  signPdf: Blob | null;
+  pages: number | null;
+  orderKey: string;
+  addFiles: (files: File[]) => void;
+  remove: (key: string) => void;
+  move: (key: string, direction: -1 | 1) => void;
+  toUpload: (title: string) => PacketUpload | null;
+}
+
+/** Several files, checked and joined into one PDF. One file keeps the single-file rules. */
+export function usePacketUpload(): PacketController {
+  const [items, setItems] = useState<PacketItem[]>([]);
+  const [merged, setMerged] = useState<{ pdf: Blob; pages: number } | null>(null);
+  const [mergeProblem, setMergeProblem] = useState<string | null>(null);
+  const [merging, setMerging] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+
+  const addFiles = (incoming: File[]) => {
+    const files = incoming.filter((file) => file);
+    if (!files.length) return;
+    const room = MAX_PACKET_FILES - itemsRef.current.length;
+    const taken = files.slice(0, Math.max(0, room));
+    setNotice(files.length > taken.length ? `A combined document can include up to ${MAX_PACKET_FILES} files.` : null);
+    if (!taken.length) return;
+    const added = taken.map((file, index) => ({ key: `p${Date.now().toString(36)}${index}${Math.random().toString(36).slice(2, 6)}`, file, phase: 'checking' as const, problem: null, pdf: null }));
+    const next = [...itemsRef.current, ...added];
+    itemsRef.current = next;
+    setItems(next);
+    for (const item of added) {
+      void prepareFile(item.file).then((prepared) => {
+        setItems((list) => list.map((row) => (row.key === item.key ? { ...row, phase: 'done', ...prepared } : row)));
+      });
+    }
+  };
+
+  const remove = (key: string) => {
+    setNotice(null);
+    const next = itemsRef.current.filter((item) => item.key !== key);
+    itemsRef.current = next;
+    setItems(next);
+  };
+
+  const move = (key: string, direction: -1 | 1) => {
+    const current = itemsRef.current;
+    const index = current.findIndex((item) => item.key === key);
+    const target = index + direction;
+    if (index < 0 || target < 0 || target >= current.length) return;
+    const next = [...current];
+    const [row] = next.splice(index, 1);
+    next.splice(target, 0, row);
+    itemsRef.current = next;
+    setItems(next);
+  };
+
+  useEffect(() => {
+    if (items.some((item) => item.phase === 'checking')) {
+      setMerging(false);
+      setMerged(null);
+      setMergeProblem(null);
+      return;
+    }
+    if (items.length <= 1) {
+      setMerging(false);
+      setMerged(null);
+      setMergeProblem(null);
+      return;
+    }
+    const blocked = items.find((item) => item.problem);
+    if (blocked) {
+      setMerging(false);
+      setMerged(null);
+      setMergeProblem(blocked.problem);
+      return;
+    }
+    const missing = items.find((item) => !item.pdf);
+    if (missing) {
+      setMerging(false);
+      setMerged(null);
+      setMergeProblem(`${missing.file.name} cannot be included in a combined document. Remove it, or save it as PDF, .docx or Excel.`);
+      return;
+    }
+    let live = true;
+    setMerging(true);
+    setMergeProblem(null);
+    void mergePdfs(items.map((item) => item.pdf!))
+      .then((result) => {
+        if (!live) return;
+        if (result.pdf.size > MAX_FILE_MB * 1024 * 1024) {
+          setMerged(null);
+          setMergeProblem(`The combined PDF is ${fileSize(result.pdf.size)}. It must be ${MAX_FILE_MB} MB or smaller.`);
+        } else setMerged(result);
+        setMerging(false);
+      })
+      .catch((reason) => {
+        if (!live) return;
+        setMerged(null);
+        setMergeProblem(reason instanceof Error ? reason.message : 'The files could not be combined.');
+        setMerging(false);
+      });
+    return () => {
+      live = false;
+    };
+  }, [items]);
+
+  const checking = items.some((item) => item.phase === 'checking');
+  const fileProblem = items.find((item) => item.problem)?.problem ?? null;
+  const signPdf = items.length === 1 ? (items[0].phase === 'done' ? items[0].pdf : null) : merged?.pdf ?? null;
+  const pages = items.length === 1 ? (items[0].pages ?? null) : merged?.pages ?? null;
+
+  return {
+    items,
+    busy: checking || merging,
+    problem: fileProblem || mergeProblem,
+    notice,
+    signPdf,
+    pages,
+    orderKey: items.map((item) => item.key).join('|'),
+    addFiles,
+    remove,
+    move,
+    toUpload: (title) => {
+      if (checking || merging || fileProblem || mergeProblem || !items.length) return null;
+      if (items.length > 1 && !merged) return null;
+      return { files: items.map((item) => item.file), pdfs: items.map((item) => item.pdf), combined: items.length > 1 ? merged!.pdf : null, title };
+    },
+  };
+}
+
+export function PacketPicker({ packet, error, label = 'Choose files or drag them here' }: { packet: PacketController; error?: string | null; label?: string }) {
   const [over, setOver] = useState(false);
-  if (file)
-    return (
-      <div>
-        <div className={cx('flex items-center gap-3 rounded-xl border p-3', error ? 'border-red-300 bg-red-50/40' : 'border-slate-200 bg-slate-50/60')}>
-          <FileIcon fileName={file.name} />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium text-slate-900">{file.name}</p>
-            <p className="text-xs text-slate-500">{fileSize(file.size)}</p>
-          </div>
-          {checking && (
-            <span className="flex items-center gap-1.5 text-xs text-slate-500">
-              <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
-              {canConvert(file.name) ? 'Converting to PDF…' : 'Checking…'}
-            </span>
-          )}
-          <button type="button" onClick={() => onFile(null)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-200/60 hover:text-slate-600" aria-label="Remove file">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        {error && <p className="mt-1.5 text-sm text-red-600">{error}</p>}
-        {!error && note && !checking && <p className="mt-1.5 text-sm text-slate-600">{note}</p>}
-      </div>
-    );
+  const take = (list: FileList | null) => {
+    packet.addFiles(list ? Array.from(list) : []);
+  };
+
   return (
-    <div>
+    <div className="space-y-3">
+      {packet.items.length > 0 && (
+        <div>
+          <p className="mb-2 text-xs text-slate-500">Files are combined from top to bottom. Use the arrows to change the order.</p>
+          <ul className="space-y-2">
+            {packet.items.map((item, index) => {
+              const rowError = item.problem;
+              return (
+                <li key={item.key} className={cx('flex items-center gap-3 rounded-xl border p-3', rowError ? 'border-red-300 bg-red-50/40' : 'border-slate-200 bg-slate-50/60')}>
+                  <span className="w-5 shrink-0 text-center text-sm font-semibold text-slate-500">{index + 1}</span>
+                  <FileIcon fileName={item.file.name} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-slate-900">{item.file.name}</p>
+                    <p className="text-xs text-slate-500">
+                      {fileSize(item.file.size)}
+                      {item.phase === 'done' && item.pages ? ` · ${item.pages} ${item.pages === 1 ? 'page' : 'pages'}` : ''}
+                    </p>
+                    {item.phase === 'checking' && (
+                      <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-400" />
+                        {canConvert(item.file.name) ? 'Converting to PDF…' : 'Checking…'}
+                      </p>
+                    )}
+                    {rowError && <p className="mt-0.5 text-xs text-red-600">{rowError}</p>}
+                    {!rowError && item.phase === 'done' && packet.items.length === 1 && item.note && <p className="mt-0.5 text-xs text-slate-600">{item.note}</p>}
+                  </div>
+                  <div className="flex shrink-0 items-center">
+                    <button type="button" onClick={() => packet.move(item.key, -1)} disabled={index === 0} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-200/60 hover:text-slate-700 disabled:pointer-events-none disabled:opacity-30" aria-label={`Move ${item.file.name} up`}>
+                      <ChevronUp className="h-4 w-4" />
+                    </button>
+                    <button type="button" onClick={() => packet.move(item.key, 1)} disabled={index === packet.items.length - 1} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-200/60 hover:text-slate-700 disabled:pointer-events-none disabled:opacity-30" aria-label={`Move ${item.file.name} down`}>
+                      <ChevronDown className="h-4 w-4" />
+                    </button>
+                    <button type="button" onClick={() => packet.remove(item.key)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-200/60 hover:text-slate-600" aria-label={`Remove ${item.file.name}`}>
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
       <label
         onDragOver={(e) => {
           e.preventDefault();
@@ -106,16 +331,38 @@ export function FileDrop({ file, onFile, checking, error, note, label = 'Choose 
         onDrop={(e) => {
           e.preventDefault();
           setOver(false);
-          onFile(e.dataTransfer.files[0] ?? null);
+          take(e.dataTransfer.files);
         }}
-        className={cx('flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-10 text-center transition', over ? 'border-blue-500 bg-blue-50/60' : 'border-slate-300 bg-slate-50/60 hover:border-blue-400 hover:bg-blue-50/30')}
+        className={cx('flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-8 text-center transition', over ? 'border-blue-500 bg-blue-50/60' : 'border-slate-300 bg-slate-50/60 hover:border-blue-400 hover:bg-blue-50/30')}
       >
         <FileUp className="h-8 w-8 text-slate-400" />
-        <span className="text-sm font-semibold text-slate-700">{label}</span>
-        <span className="text-xs text-slate-500">PDF, Word (DOC/DOCX) or Excel (XLS/XLSX) · up to {MAX_FILE_MB} MB</span>
-        <input type="file" accept={ACCEPT_ATTR} className="sr-only" onChange={(e) => onFile(e.target.files?.[0] ?? null)} aria-label="Document file" />
+        <span className="text-sm font-semibold text-slate-700">{packet.items.length ? 'Add another file' : label}</span>
+        <span className="text-xs text-slate-500">PDF, Word (DOC/DOCX) or Excel (XLS/XLSX) · up to {MAX_PACKET_FILES} files · each up to {MAX_FILE_MB} MB</span>
+        <input
+          type="file"
+          multiple
+          accept={ACCEPT_ATTR}
+          className="sr-only"
+          aria-label="Document files"
+          onChange={(e) => {
+            take(e.target.files);
+            e.target.value = '';
+          }}
+        />
       </label>
-      {error && <p className="mt-1.5 text-sm text-red-600">{error}</p>}
+      {packet.busy && packet.items.length > 1 && (
+        <p className="flex items-center gap-1.5 text-sm text-slate-500">
+          <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
+          {packet.items.some((item) => item.phase === 'checking') ? 'Preparing the files…' : 'Combining the files into one PDF…'}
+        </p>
+      )}
+      {!packet.busy && packet.items.length > 1 && packet.signPdf && packet.pages && (
+        <p className="text-sm text-slate-600">
+          {packet.items.length} files combined into one {packet.pages}-page PDF ({fileSize(packet.signPdf.size)}). The original files are kept.
+        </p>
+      )}
+      {packet.notice && <p className="text-sm text-amber-700">{packet.notice}</p>}
+      {(error || (packet.items.some((item) => item.problem) ? null : packet.problem)) && <p className="text-sm text-red-600">{error || packet.problem}</p>}
     </div>
   );
 }
@@ -182,31 +429,20 @@ export function EditDocumentDialog({ doc, onClose }: { doc: DcDocument; onClose:
   );
 }
 
-/** Upload a revised file as a new version (draft or returned for changes). */
+/** Upload a revised file, or several files combined into one PDF, as a new version. */
 export function RevisionDialog({ doc, onClose }: { doc: DcDocument; onClose: () => void }) {
   const { uploadRevision, toast } = useDocumentControl();
-  const [file, setFile] = useState<File | null>(null);
-  const [check, setCheck] = useState<UploadCheck | null>(null);
-  const [checking, setChecking] = useState(false);
+  const packet = usePacketUpload();
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  const problem = check?.problem ?? null;
-
-  const pick = async (f: File | null) => {
-    setFile(f);
-    setCheck(null);
-    if (!f) return;
-    setChecking(true);
-    setCheck(await checkUpload(f));
-    setChecking(false);
-  };
+  const upload = packet.toUpload(doc.title);
 
   const save = async () => {
-    if (!file || problem || checking) return;
+    if (!upload) return;
     setBusy(true);
     try {
-      await uploadRevision(doc.id, file, note, check?.converted);
-      toast(`Revision uploaded as v${doc.versions.length + 1}.`);
+      await uploadRevision(doc.id, upload, note);
+      toast(upload.files.length > 1 ? `${upload.files.length} files combined into the revised document.` : `Revision uploaded as v${doc.versions.length + 1}.`);
       onClose();
     } catch {
       setBusy(false);
@@ -216,7 +452,7 @@ export function RevisionDialog({ doc, onClose }: { doc: DcDocument; onClose: () 
   return (
     <Modal
       open
-      size="lg"
+      size="xl"
       onClose={onClose}
       title="Upload revision"
       subtitle={`${doc.ref} · current source v${sourceVersion(doc).number}`}
@@ -225,16 +461,16 @@ export function RevisionDialog({ doc, onClose }: { doc: DcDocument; onClose: () 
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={save} loading={busy} disabled={!file || !!problem || checking}>
+          <Button onClick={save} loading={busy} disabled={!upload}>
             Upload revision
           </Button>
         </>
       }
     >
       <div className="space-y-4">
-        <FileDrop file={file} onFile={(f) => void pick(f)} checking={checking} error={problem} note={check?.note} label="Choose the revised file" />
+        <PacketPicker packet={packet} label="Choose the revised files" />
         <TextArea label="What changed" value={note} onChange={setNote} rows={2} placeholder="e.g. Added the timesheet summary and corrected total hours" />
-        <p className="text-xs text-slate-500">Earlier versions are kept in the version history.</p>
+        <p className="text-xs text-slate-500">Earlier versions are kept. Several files are combined into one PDF, and each original file stays on the record.</p>
       </div>
     </Modal>
   );

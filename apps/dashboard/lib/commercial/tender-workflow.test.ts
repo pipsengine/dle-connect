@@ -175,6 +175,7 @@ assert.equal(isPreparationRecord(dashboardRows[2]), false);
 assert.equal(registerStatusOf({ source: 'Proposal Register 2026', status: 'Historical', stage: 'Historical Register', commercialKind: 'RFQ', opportunityType: 'RFQ', submissionDeadline: '2026-01-05' }), 'Historical');
 assert.equal(tenderApprovalBucket({ source: 'Proposal Register 2026', status: 'Historical', stage: 'Historical Register', commercialKind: 'RFQ' }), 'enquiry');
 assert.equal(overdueOpportunity({ source: 'Proposal Register 2026', status: 'Historical', stage: 'Historical Register', commercialKind: 'RFQ', submissionDeadline: '2026-01-05' }), false);
+assert.equal(overdueOpportunity({ source: 'Enquiry Register 2026', status: 'Historical', stage: 'Historical Register', commercialKind: 'RFQ', submissionDeadline: '2026-01-05' }), false);
 assert.equal(departmentalReviewAllowed({ bidDecision: 'Bid', ownerName: 'Ada' }), true);
 assert.equal(departmentalReviewAllowed({ bidDecision: 'Bid', ownerName: '' }), false);
 assert.equal(departmentalReviewAllowed({ bidDecision: 'No Bid', ownerName: 'Ada' }), false);

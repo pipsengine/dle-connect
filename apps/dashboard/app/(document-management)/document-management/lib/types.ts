@@ -11,6 +11,8 @@ export interface DcUser {
   id: string;
   name: string;
   designation: string;
+  /** Job title from HRIS, shown under the person's name. */
+  jobTitle?: string;
   department: string;
   email: string;
   roles: Role[];
@@ -26,8 +28,8 @@ export type DocStatus =
   | 'approved' // all approvals recorded; no signed output (Word / Excel source)
   | 'completed'; // all approval and signing steps complete; final PDF available
 
-/** "converted": a PDF made from a Word / Excel original so it can be previewed and signed. */
-export type VersionKind = 'original' | 'revision' | 'converted' | 'signed';
+/** "converted": a PDF made from a Word / Excel original. "combined": one PDF joined from several uploaded files. */
+export type VersionKind = 'original' | 'revision' | 'converted' | 'signed' | 'combined';
 
 export interface DocVersion {
   id: string;
@@ -45,7 +47,7 @@ export interface DocVersion {
   note?: string;
 }
 
-export type SignMethod = 'saved' | 'drawn' | 'typed';
+export type SignMethod = 'saved' | 'drawn' | 'typed' | 'upload';
 
 export type WorkflowType = 'individual' | 'sequential' | 'parallel';
 export type Decision = 'pending' | 'approved' | 'rejected' | 'changes_requested';
@@ -190,6 +192,8 @@ export interface OutboxEmail {
   details?: { label: string; value: string }[];
   note?: string;
   actionLabel?: string;
+  /** Final document version attached to a completion email. */
+  attachmentVersionId?: string;
   delivery?: 'queued' | 'sent' | 'failed';
   deliveryError?: string;
 }

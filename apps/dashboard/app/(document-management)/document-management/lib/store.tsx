@@ -2,11 +2,11 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { deleteFiles, getFile, putFile, saveBlob } from './files';
-import { EXTERNAL_LINK_DAYS, externalActor, externalId, fmtDate, isExternalId, isPdfName, setDirectory, userById, userName } from './meta';
+import { EXTERNAL_LINK_DAYS, combinedFileName, externalActor, externalId, fmtDate, isExternalId, isPdfName, setDirectory, userById, userName } from './meta';
 import { stampImage } from './pdf';
 import type { ApprovalStep, AuditEvent, DcDocument, DcNotification, DcState, DcUser, DocVersion, OutboxEmail, Placement, SignMethod, UserSignature, WorkflowType } from './types';
 import { convertedFileName } from './convert';
-import { canView, findByToken, isPdfDoc, linkProblem, outstandingSteps, pendingStepFor, routeProblem, sourceVersion, stepName, workingVersion } from './workflow';
+import { PACKET_PART_NOTE, canView, findByToken, isPdfDoc, linkProblem, outstandingSteps, pdfBase, pendingStepFor, routeProblem, sourceVersion, stepName, workingVersion } from './workflow';
 
 /**
  * Document Management store. Workflow rules stay in the browser; every document, file, audit entry,
@@ -63,13 +63,13 @@ interface Store {
   toast: (message: string, tone?: Toast['tone']) => void;
   dismissToast: (id: number) => void;
 
-  /** `converted`: the PDF made from a Word / Excel file, stored as its own version for preview and signing. */
-  createDocument: (details: DetailsInput, file: File, route: RouteInput | null, submit: boolean, converted?: Blob | null) => Promise<DcDocument>;
+  /** One file is stored as today. Several files are stored individually and joined into one PDF, which becomes the file that is previewed and signed. */
+  createDocument: (details: DetailsInput, packet: PacketUpload, route: RouteInput | null, submit: boolean) => Promise<DcDocument>;
   updateDocument: (id: string, details: DetailsInput, route: RouteInput | null) => void;
   submitDocument: (id: string) => string | null;
   withdrawDocument: (id: string) => void;
   deleteDraft: (id: string) => void;
-  uploadRevision: (id: string, file: File, note: string, converted?: Blob | null) => Promise<void>;
+  uploadRevision: (id: string, packet: PacketUpload, note: string) => Promise<void>;
 
   approve: (id: string, comment: string, signature?: SignatureInput) => Promise<void>;
   reject: (id: string, comment: string) => void;
@@ -138,6 +138,67 @@ export const routeInputOf = (d: DcDocument): RouteInput | null =>
           .map((s) => ({ approverId: s.external ? '' : s.approverId, requireSignature: s.requireSignature, placement: s.placement, external: s.external ? { name: s.external.name, email: s.external.email } : undefined })),
       }
     : null;
+
+/** Files chosen together. `combined` is set only when more than one file is included. */
+export interface PacketUpload {
+  files: File[];
+  /** A PDF for each file, in the same order. Null when that file has no PDF. */
+  pdfs: (Blob | null)[];
+  combined: Blob | null;
+  /** Used as the combined PDF's file name. */
+  title: string;
+}
+
+function packetVersions(packet: PacketUpload, startNumber: number, actorId: string, stamp: string, round: number, changeNote: string | undefined, kind: 'original' | 'revision') {
+  const versions: DocVersion[] = [];
+  const uploads: { id: string; blob: Blob; name: string }[] = [];
+  let number = startNumber;
+  const multiple = packet.files.length > 1 && !!packet.combined;
+  for (let i = 0; i < packet.files.length; i++) {
+    const file = packet.files[i];
+    const version: DocVersion = {
+      id: uid('v'),
+      number: number++,
+      kind,
+      fileName: file.name,
+      mimeType: file.type || 'application/octet-stream',
+      size: file.size,
+      createdAt: stamp,
+      createdBy: actorId,
+      round,
+      note: multiple ? `${PACKET_PART_NOTE} (${i + 1} of ${packet.files.length}).` : changeNote,
+    };
+    versions.push(version);
+    uploads.push({ id: version.id, blob: file, name: version.fileName });
+    const pdf = packet.pdfs[i];
+    if (!multiple && pdf && !isPdfName(file.name)) {
+      const converted = convertedVersion(version, pdf, number++);
+      versions.push(converted);
+      uploads.push({ id: converted.id, blob: pdf, name: converted.fileName });
+    }
+  }
+  let sourceId = versions[0]?.id ?? '';
+  if (multiple && packet.combined) {
+    const note = [changeNote, `Combined from ${packet.files.length} files.`].filter(Boolean).join(' ').slice(0, 500);
+    const combined: DocVersion = {
+      id: uid('v'),
+      number: number++,
+      kind: 'combined',
+      fileName: combinedFileName(packet.title),
+      mimeType: 'application/pdf',
+      size: packet.combined.size,
+      createdAt: stamp,
+      createdBy: actorId,
+      round,
+      basedOn: versions[0].number,
+      note,
+    };
+    versions.push(combined);
+    uploads.push({ id: combined.id, blob: packet.combined, name: combined.fileName });
+    sourceId = combined.id;
+  }
+  return { versions, uploads, sourceId };
+}
 
 function convertedVersion(of: DocVersion, pdf: Blob, number: number): DocVersion {
   return { id: uid('v'), number, kind: 'converted', fileName: convertedFileName(of.fileName), mimeType: 'application/pdf', size: pdf.size, createdAt: of.createdAt, createdBy: of.createdBy, round: of.round, basedOn: of.number };
@@ -316,6 +377,7 @@ export function DocumentControlProvider({ children }: { children: ReactNode }) {
         details?: { label: string; value: string }[];
         note?: string;
         actionLabel?: string;
+        attachmentVersionId?: string;
       },
     ) => {
       const to = input.to.trim();
@@ -337,8 +399,55 @@ export function DocumentControlProvider({ children }: { children: ReactNode }) {
         details: input.details ?? docDetails(input.d),
         note: input.note,
         actionLabel: input.actionLabel,
+        attachmentVersionId: input.attachmentVersionId,
         delivery: 'queued',
       });
+    };
+    /** Completion notice, with the final file attached, to the submitter and every approver. */
+    const mailCompleted = (o: Out, actor: Actor, d: DcDocument, final: DocVersion) => {
+      const candidate = isPdfName(final.fileName) ? final : pdfBase(d);
+      const pdf = candidate && isPdfName(candidate.fileName) ? candidate : null;
+      const signed = isPdfDoc(d);
+      const intro = pdf
+        ? `All approvals are complete. The final PDF is attached to this email.`
+        : `All approvals are complete.`;
+      const recipients: { to: string; toName: string; recipientId?: string }[] = [];
+      const owner = userById(d.ownerId);
+      if (owner) recipients.push({ to: owner.email, toName: owner.name, recipientId: owner.id });
+      for (const step of d.workflow?.steps || []) {
+        if (step.external?.email) recipients.push({ to: step.external.email, toName: step.external.name || step.external.email });
+        else {
+          const approver = userById(step.approverId);
+          if (approver) recipients.push({ to: approver.email, toName: approver.name, recipientId: approver.id });
+        }
+      }
+      const seen = new Set<string>();
+      for (const person of recipients) {
+        const key = (person.recipientId || person.to).trim().toLowerCase();
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        mail(o, {
+          to: person.to,
+          toName: person.toName,
+          recipientId: person.recipientId,
+          d,
+          subject: `${signed ? 'Completed' : 'Approved'}: ${d.title}`,
+          body: `Dear ${person.toName},\n\n${intro}\n\nReference: ${d.ref}${pdf ? `\n\nFile: ${pdf.fileName}` : ''}`,
+          link: person.recipientId ? docLink(d.id) : undefined,
+          headline: signed ? 'Document approval completed' : 'Document approved',
+          intro,
+          tone: 'success',
+          statusBadge: signed ? 'Completed' : 'Approved',
+          details: docDetails(d, [
+            { label: 'Completed by', value: actor.name },
+            ...(pdf ? [{ label: 'Attached file', value: pdf.fileName }] : []),
+          ]),
+          note: pdf ? 'The final PDF is attached to this email.' : undefined,
+          actionLabel: person.recipientId ? 'Open document' : undefined,
+          attachmentVersionId: pdf?.id,
+        });
+        o.events.push(docEvent(actor, d, 'email_sent', `Completion email${pdf ? ` with ${pdf.fileName}` : ''} sent to ${person.toName}${person.to ? ` <${person.to}>` : ''}.`));
+      }
     };
     /** Emails the document owner about a decision, using the DLE Connect template. */
     const mailOwner = (o: Out, actor: Actor, d: DcDocument, input: { subject: string; headline: string; intro: string; tone: NonNullable<OutboxEmail['tone']>; statusBadge: string; comment?: string }) => {
@@ -458,14 +567,9 @@ export function DocumentControlProvider({ children }: { children: ReactNode }) {
         d.completedAt = now();
         const final = workingVersion(d);
         o.events.push(docEvent(actor, d, 'completed', pdf ? `All approvals complete. Final document v${final.number}.` : 'All approvals complete (no signed output for Word / Excel files).', final.number));
-        note(o, actor, [d.ownerId], d, pdf ? `${d.title} is complete. The final PDF is ready to download.` : `${d.title} has been approved.`);
-        mailOwner(o, actor, d, {
-          subject: pdf ? 'Completed' : 'Approved',
-          headline: pdf ? 'Document approval completed' : 'Document approved',
-          intro: pdf ? `All approvals are complete and the signed PDF (v${final.number}) is ready to download.` : 'All approvals are complete.',
-          tone: 'success',
-          statusBadge: pdf ? 'Completed' : 'Approved',
-        });
+        const involved = [d.ownerId, ...steps.filter((step) => !step.external).map((step) => step.approverId)];
+        note(o, actor, involved, d, pdf ? `${d.title} is complete. The signed document has been emailed to everyone who signed.` : `${d.title} has been approved. The approved file has been emailed to everyone on the route.`);
+        mailCompleted(o, actor, d, final);
       } else requestApprovals(d, actor, o);
     };
 
@@ -483,7 +587,7 @@ export function DocumentControlProvider({ children }: { children: ReactNode }) {
         // Re-read after the async work so a parallel decision is not lost.
         const latest = find(docId) ?? before;
         signedVersion = { id: uid('v'), number: latest.versions.length + 1, kind: 'signed', fileName: `${sourceVersion(latest).fileName.replace(/\.[^.]+$/, '')}_signed_v${latest.versions.length + 1}.pdf`, mimeType: 'application/pdf', size: signed.size, createdAt: now(), createdBy: actor.id, round: latest.workflow!.round, basedOn: working.number };
-        await putFile(signedVersion.id, signed);
+        await putFile(signedVersion.id, signed, signedVersion.fileName);
       }
       const latest = find(docId) ?? before;
       const step = latest.workflow?.steps.find((s) => s.id === stepId);
@@ -501,7 +605,7 @@ export function DocumentControlProvider({ children }: { children: ReactNode }) {
       };
       const o = out();
       if (signedVersion && signature) {
-        const how = { saved: 'saved', drawn: 'newly drawn', typed: 'typed' }[signature.method];
+        const how = { saved: 'saved', drawn: 'newly drawn', typed: 'typed', upload: 'uploaded' }[signature.method];
         o.events.push(docEvent(actor, d, 'signed', `Applied ${how} signature on page ${signature.placement.page} at the position set by the submitter; signed output v${signedVersion.number} from v${signedVersion.basedOn}.`, signedVersion.number));
       }
       o.events.push(docEvent(actor, d, 'approved', comment.trim() ? `Approved: ${comment.trim()}` : 'Approved.', workingVersion(d).number));
@@ -571,27 +675,29 @@ export function DocumentControlProvider({ children }: { children: ReactNode }) {
       toast,
       dismissToast,
 
-      createDocument: async (details, file, route, submit, converted) => {
+      createDocument: async (details, packet, route, submit) => {
         const stamp = now();
-        const v: DocVersion = { id: uid('v'), number: 1, kind: 'original', fileName: file.name, mimeType: file.type || 'application/octet-stream', size: file.size, createdAt: stamp, createdBy: user.id, round: 1 };
-        await putFile(v.id, file);
-        const pdf = converted ? convertedVersion(v, converted, 2) : null;
-        if (pdf) await putFile(pdf.id, converted!);
+        const built = packetVersions(packet, 1, user.id, stamp, 1, undefined, 'original');
+        for (const item of built.uploads) await putFile(item.id, item.blob, item.name);
+        const multiple = packet.files.length > 1 && !!packet.combined;
         const d: DcDocument = {
           id: uid('d'),
           ref: nextRef(),
           ...details,
           ownerId: user.id,
           status: 'draft',
-          versions: pdf ? [v, pdf] : [v],
-          sourceVersionId: v.id,
+          versions: built.versions,
+          sourceVersionId: built.sourceId,
           workflow: route ? { type: route.type, steps: buildSteps(route), round: 1 } : null,
           createdAt: stamp,
           updatedAt: stamp,
         };
         const o = out();
-        o.events.push(docEvent(me, d, 'uploaded', `Uploaded ${file.name}.`, 1));
-        if (pdf) o.events.push(docEvent(me, d, 'converted', `Converted ${file.name} to PDF for preview and signing (v${pdf.number}).`, pdf.number));
+        const source = built.versions.find((v) => v.id === built.sourceId);
+        if (multiple) o.events.push(docEvent(me, d, 'uploaded', `Uploaded ${packet.files.map((file) => file.name).join(', ')} and combined them into ${source?.fileName ?? 'one PDF'}.`, source?.number));
+        else o.events.push(docEvent(me, d, 'uploaded', `Uploaded ${packet.files[0]?.name ?? 'a file'}.`, 1));
+        const converted = built.versions.find((v) => v.kind === 'converted');
+        if (converted) o.events.push(docEvent(me, d, 'converted', `Converted ${packet.files[0]?.name ?? 'the file'} to PDF for preview and signing (v${converted.number}).`, converted.number));
         if (d.workflow) o.events.push(routeEvent(me, d));
         if (submit) {
           d.status = 'in_review';
@@ -688,21 +794,23 @@ export function DocumentControlProvider({ children }: { children: ReactNode }) {
         void deleteFiles(d.versions.map((v) => v.id));
       },
 
-      uploadRevision: async (id, file, noteText, converted) => {
+      uploadRevision: async (id, packet, noteText) => {
         const old = find(id);
-        if (!old) return;
-        const v: DocVersion = { id: uid('v'), number: old.versions.length + 1, kind: 'revision', fileName: file.name, mimeType: file.type || 'application/octet-stream', size: file.size, createdAt: now(), createdBy: user.id, round: old.workflow?.round ?? 1, note: noteText.trim() || undefined };
-        await putFile(v.id, file);
-        const pdf = converted ? convertedVersion(v, converted, v.number + 1) : null;
-        if (pdf) await putFile(pdf.id, converted!);
+        if (!old || !packet.files.length) return;
+        const note = noteText.trim() || undefined;
+        const built = packetVersions(packet, old.versions.length + 1, user.id, now(), old.workflow?.round ?? 1, note, 'revision');
+        for (const item of built.uploads) await putFile(item.id, item.blob, item.name);
         const latest = find(id) ?? old;
-        // Signing needs a PDF (the file itself or its conversion); without one the signature requirement is dropped.
-        const signable = isPdfName(file.name) || !!pdf;
+        const multiple = packet.files.length > 1 && !!packet.combined;
+        const signable = multiple || isPdfName(packet.files[0].name) || !!packet.pdfs[0];
         const workflow = latest.workflow && !signable ? { ...latest.workflow, steps: latest.workflow.steps.map((s) => ({ ...s, requireSignature: false, placement: undefined })) } : latest.workflow;
-        const d: DcDocument = { ...latest, versions: pdf ? [...latest.versions, v, pdf] : [...latest.versions, v], sourceVersionId: v.id, workflow, updatedAt: now() };
+        const d: DcDocument = { ...latest, versions: [...latest.versions, ...built.versions], sourceVersionId: built.sourceId, workflow, updatedAt: now() };
         const o = out();
-        o.events.push(docEvent(me, d, 'revision_uploaded', `Uploaded revision ${file.name}${v.note ? `: ${v.note}` : '.'}`, v.number));
-        if (pdf) o.events.push(docEvent(me, d, 'converted', `Converted ${file.name} to PDF for preview and signing (v${pdf.number}).`, pdf.number));
+        const source = built.versions.find((v) => v.id === built.sourceId);
+        const names = packet.files.map((file) => file.name).join(', ');
+        o.events.push(docEvent(me, d, 'revision_uploaded', multiple ? `Uploaded ${names} and combined them into ${source?.fileName ?? 'one PDF'}${note ? `: ${note}` : '.'}` : `Uploaded revision ${names}${note ? `: ${note}` : '.'}`, source?.number));
+        const converted = built.versions.find((v) => v.kind === 'converted');
+        if (converted) o.events.push(docEvent(me, d, 'converted', `Converted ${packet.files[0].name} to PDF for preview and signing (v${converted.number}).`, converted.number));
         await commit(d, o);
       },
 
@@ -796,8 +904,12 @@ export function DocumentControlProvider({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
+export function useDocumentControlOptional() {
+  return useContext(Ctx);
+}
+
 export function useDocumentControl() {
-  const ctx = useContext(Ctx);
+  const ctx = useDocumentControlOptional();
   if (!ctx) throw new Error('useDocumentControl must be used inside <DocumentControlProvider>');
   return ctx;
 }

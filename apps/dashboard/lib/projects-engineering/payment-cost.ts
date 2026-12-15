@@ -35,7 +35,7 @@ export type ProjectPaymentLedger = {
 const compact = (value: unknown) => String(value ?? '').trim();
 
 const ACTUAL_STATUS = /^(paid|awaiting retirement|retirement submitted|treasury verification|finance verification|retired|completed|closed)$/i;
-const COMMITMENT_STATUS = /^(pending approval|submitted|finance review|approved|ready for treasury|payment scheduled|payment processing)$/i;
+const COMMITMENT_STATUS = /^(pending approval|submitted|finance review|approved|ready for treasury|payment scheduled|payment processing|partially paid)$/i;
 const IGNORED_STATUS = /^(draft|returned|rejected|cancelled)$/i;
 
 export const canonicalPaymentProjectCode = (value: unknown) => compact(value).toUpperCase();

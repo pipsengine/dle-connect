@@ -77,11 +77,11 @@ flags AS (
     CASE
       WHEN hasPaidAt = 0 AND statusKey IN (
         N'pending approval', N'submitted', N'finance review', N'approved',
-        N'ready for treasury', N'payment scheduled', N'payment processing'
+        N'ready for treasury', N'payment scheduled', N'payment processing', N'partially paid'
       ) THEN 1 ELSE 0
     END AS isCommitment,
     CASE
-      WHEN hasPaidAt = 0 AND statusKey IN (N'ready for treasury', N'approved') THEN 1 ELSE 0
+      WHEN hasPaidAt = 0 AND statusKey IN (N'ready for treasury', N'approved', N'partially paid') THEN 1 ELSE 0
     END AS isReady
   FROM lines
 )

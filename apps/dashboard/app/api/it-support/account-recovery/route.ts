@@ -78,10 +78,11 @@ const recentHistoryByUsername = (history: LoginHistory[]) => {
 export async function GET(request: Request) {
   const auth = await authorize(request);
   if (auth.error) return auth.error;
-  const url = new URL(request.url);
-  const q = String(url.searchParams.get('q') || '').trim();
-  const issuesOnly = url.searchParams.get('issuesOnly') !== '0';
-  const users = await readAccountRecoveryDirectory();
+  try {
+    const url = new URL(request.url);
+    const q = String(url.searchParams.get('q') || '').trim();
+    const issuesOnly = url.searchParams.get('issuesOnly') !== '0';
+    const users = await readAccountRecoveryDirectory();
   const historyByUser = recentHistoryByUsername(await readLoginHistory());
   const enriched = users
     .map((user) => {
@@ -129,6 +130,10 @@ export async function GET(request: Request) {
       },
     },
   });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Unable to load the live staff register.';
+    return NextResponse.json({ status: 'error', error: message }, { status: 503 });
+  }
 }
 
 export async function POST(request: Request) {

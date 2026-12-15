@@ -205,7 +205,9 @@ export default function TelephoneAllowanceManageClient() {
   const itEditable = Boolean(
     cycle && !cycle.locked && ['DRAFT', 'RETURNED_TO_IT', 'RETURNED_FOR_CORRECTION', 'IT_VALIDATION'].includes(cycle.status) && caps?.canPrepare,
   );
-  const canEditRows = Boolean(itEditable || hrMode);
+  // IT can still correct allowance / bank details while the schedule is with HR for review.
+  const itPatchDuringHr = Boolean(cycle && !cycle.locked && cycle.status === 'PENDING_HR_REVIEW' && caps?.canPrepare);
+  const canEditRows = Boolean(itEditable || hrMode || itPatchDuringHr);
 
   const departments = useMemo(() => {
     const names = new Set((cycle?.employees || []).map((row) => row.department).filter(Boolean));
@@ -333,7 +335,13 @@ export default function TelephoneAllowanceManageClient() {
     return 'bg-amber-100 text-amber-900';
   };
 
-  const applyLine = (row: CycleEmployee, rate: number, month1Eligible: boolean, month2Eligible: boolean): CycleEmployee => {
+  const applyLine = (
+    row: CycleEmployee,
+    rate: number,
+    month1Eligible: boolean,
+    month2Eligible: boolean,
+    bank?: { bankName?: string | null; accountNo?: string | null; sortCode?: string | null },
+  ): CycleEmployee => {
     let changeBadge = row.changeBadge;
     if (changeBadge !== 'ADDED') {
       if (!month1Eligible && !month2Eligible) changeBadge = 'REMOVED';
@@ -341,6 +349,13 @@ export default function TelephoneAllowanceManageClient() {
       else if (!month1Eligible) changeBadge = 'MONTH2_ONLY';
       else if (rate !== row.monthlyRate) changeBadge = 'AMOUNT_CHANGED';
     }
+    const bankName = bank?.bankName !== undefined ? (bank.bankName || null) : row.bankName;
+    const accountNo = bank?.accountNo !== undefined ? (bank.accountNo || null) : row.accountNo;
+    const sortCode = bank?.sortCode !== undefined ? (bank.sortCode || null) : row.sortCode;
+    const exceptionFlags = (row.exceptionFlags || []).filter(
+      (flag) => flag !== 'Missing bank information',
+    );
+    if (!String(accountNo || '').trim()) exceptionFlags.push('Missing bank information');
     return {
       ...row,
       monthlyRate: rate,
@@ -349,12 +364,28 @@ export default function TelephoneAllowanceManageClient() {
       month1Amount: month1Eligible ? rate : 0,
       month2Amount: month2Eligible ? rate : 0,
       bimonthlyTotal: (month1Eligible ? rate : 0) + (month2Eligible ? rate : 0),
+      bankName,
+      accountNo,
+      sortCode,
       changeBadge,
-      status: changeBadge === 'REMOVED' ? 'Removed' : changeBadge === 'UNCHANGED' ? row.status : 'Changed',
+      exceptionFlags,
+      status: changeBadge === 'REMOVED'
+        ? 'Removed'
+        : exceptionFlags.length
+          ? 'Exception'
+          : changeBadge === 'UNCHANGED'
+            ? row.status
+            : 'Changed',
     };
   };
 
-  const saveLine = async (row: CycleEmployee, rate: number, month1Eligible: boolean, month2Eligible: boolean) => {
+  const saveLine = async (
+    row: CycleEmployee,
+    rate: number,
+    month1Eligible: boolean,
+    month2Eligible: boolean,
+    bank?: { bankName?: string | null; accountNo?: string | null; sortCode?: string | null },
+  ) => {
     if (!cycle) return;
     if (hrMode) {
       await run('hr-adjust-amount', {
@@ -363,13 +394,16 @@ export default function TelephoneAllowanceManageClient() {
         monthlyRate: rate,
         month1Eligible,
         month2Eligible,
+        bankName: bank?.bankName ?? row.bankName ?? null,
+        accountNo: bank?.accountNo ?? row.accountNo ?? null,
+        sortCode: bank?.sortCode ?? row.sortCode ?? null,
         effectiveMonth: 'BOTH',
-        reason: 'Entitlement revision',
+        reason: bank ? 'Allowance / bank details revision' : 'Entitlement revision',
       });
       return;
     }
     await saveEmployees(cycle.employees.map((line) => (
-      line.id === row.id ? applyLine(line, rate, month1Eligible, month2Eligible) : line
+      line.id === row.id ? applyLine(line, rate, month1Eligible, month2Eligible, bank) : line
     )));
   };
 
@@ -648,7 +682,7 @@ export default function TelephoneAllowanceManageClient() {
               </div>
 
               <div className="overflow-x-auto">
-                <table className="min-w-[980px] w-full text-left text-xs">
+                <table className="min-w-[1120px] w-full text-left text-xs">
                   <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-slate-500">
                     <tr>
                       <th className="w-8 px-3 py-2">
@@ -666,6 +700,7 @@ export default function TelephoneAllowanceManageClient() {
                       <th className="px-2 py-2">Employee</th>
                       <th className="px-2 py-2">Department</th>
                       <th className="px-2 py-2">Employment Status</th>
+                      <th className="px-2 py-2">Bank / Account</th>
                       <th className="px-2 py-2 text-right">Monthly Rate (₦)</th>
                       <th className="px-2 py-2 text-right">{month1Name}</th>
                       <th className="px-2 py-2 text-right">{month2Name}</th>
@@ -693,6 +728,23 @@ export default function TelephoneAllowanceManageClient() {
                         <td className="px-2 py-2 font-semibold text-slate-700">
                           {row.status === 'Removed' ? <span className="text-rose-700">Removed</span> : row.status === 'Exception' ? <span className="text-amber-700">● Exception</span> : <span className="text-teal-700">● Active</span>}
                         </td>
+                        <td className="px-2 py-2">
+                          {row.accountNo ? (
+                            <button type="button" disabled={!canEditRows} onClick={() => setEdit(row)} className="text-left disabled:cursor-default">
+                              <p className="font-semibold text-slate-800">{row.bankName || '—'}</p>
+                              <p className="text-[11px] text-slate-500">{row.accountNo}{row.sortCode ? ` · ${row.sortCode}` : ''}</p>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={!canEditRows}
+                              onClick={() => setEdit(row)}
+                              className="rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-800 disabled:opacity-50"
+                            >
+                              Add bank details
+                            </button>
+                          )}
+                        </td>
                         <td className="px-2 py-2 text-right">
                           <button type="button" disabled={!canEditRows} onClick={() => setEdit(row)} className="rounded-md border border-slate-200 bg-white px-2 py-1 font-bold text-slate-800 disabled:border-transparent disabled:bg-transparent">
                             {moneyNgn(row.monthlyRate)}
@@ -705,7 +757,7 @@ export default function TelephoneAllowanceManageClient() {
                           <span className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${badgeClass(row)}`}>{changeLabel(row)}</span>
                         </td>
                         <td className="px-2 py-2">
-                          <button type="button" disabled={!canEditRows} onClick={() => setEdit(row)} className="mr-1 rounded-md border border-slate-200 p-1 text-slate-600 disabled:opacity-40" title="Update amount">
+                          <button type="button" disabled={!canEditRows} onClick={() => setEdit(row)} className="mr-1 rounded-md border border-slate-200 p-1 text-slate-600 disabled:opacity-40" title="Edit allowance and bank details">
                             <Pencil className="h-3.5 w-3.5" />
                           </button>
                           <button
@@ -794,7 +846,7 @@ export default function TelephoneAllowanceManageClient() {
               <section className="rounded-xl border border-teal-100 bg-teal-50/60 p-4">
                 <h3 className="text-sm font-black text-teal-900">Quick Help</h3>
                 <p className="mt-2 text-[11px] font-medium leading-5 text-slate-600">
-                  Employees are loaded from the Employee Directory. When an employee is made inactive in the directory, they are left off the next cycle. Amount changes are tracked and require approval.
+                  Use the pencil on a row to edit that employee’s monthly allowance, month eligibility, and bank account details. Inactive directory employees are left off the next cycle.
                 </p>
                 <a href="/it-support/telephone-allowance" className="mt-2 inline-block text-xs font-bold text-teal-800">Learn more →</a>
               </section>
@@ -930,22 +982,18 @@ export default function TelephoneAllowanceManageClient() {
       ) : null}
 
       {edit ? (
-        <EditModal
-          title="Update Monthly Allowance"
-          employee={`${edit.employeeName} (${edit.employeeCode})`}
-          rate={edit.monthlyRate}
-          month1={edit.month1Eligible}
-          month2={edit.month2Eligible}
+        <EmployeeEditModal
+          employee={edit}
           month1Name={month1Name}
           month2Name={month2Name}
           busy={Boolean(busy)}
           onClose={() => setEdit(null)}
-          onSave={(rate, m1, m2) => { void saveLine(edit, rate, m1, m2).then(() => setEdit(null)); }}
+          onSave={(rate, m1, m2, bank) => { void saveLine(edit, rate, m1, m2, bank).then(() => setEdit(null)); }}
         />
       ) : null}
 
       {bulk && selectedRows.length ? (
-        <EditModal
+        <BulkEditModal
           title={bulk === 'amount' ? 'Update Amount' : 'Set Monthly Eligibility'}
           employee={`${selectedRows.length} selected employee${selectedRows.length === 1 ? '' : 's'}`}
           rate={selectedRows[0].monthlyRate}
@@ -1049,10 +1097,10 @@ function MenuBtn({ label, onClick }: { label: string; onClick: () => void }) {
   );
 }
 
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4">
-      <div className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl">
+      <div className={`w-full rounded-2xl bg-white p-5 shadow-xl ${wide ? 'max-w-xl' : 'max-w-lg'}`}>
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-lg font-black">{title}</h2>
           <button type="button" onClick={onClose} className="text-2xl leading-none text-slate-400">×</button>
@@ -1063,7 +1111,7 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
   );
 }
 
-function EditModal({
+function BulkEditModal({
   title, employee, rate, month1, month2, month1Name, month2Name, hideRate, busy, onClose, onSave,
 }: {
   title: string;
@@ -1096,6 +1144,87 @@ function EditModal({
         <label className="flex items-center gap-2"><input type="checkbox" checked={m2} onChange={(e) => setM2(e.target.checked)} /> {month2Name} eligible</label>
       </div>
       <button type="button" disabled={busy} onClick={() => onSave(nextRate, m1, m2)} className="mt-4 h-10 w-full rounded-lg bg-teal-700 text-sm font-extrabold text-white disabled:opacity-50">Save Changes</button>
+    </Modal>
+  );
+}
+
+function EmployeeEditModal({
+  employee, month1Name, month2Name, busy, onClose, onSave,
+}: {
+  employee: CycleEmployee;
+  month1Name: string;
+  month2Name: string;
+  busy: boolean;
+  onClose: () => void;
+  onSave: (
+    rate: number,
+    month1: boolean,
+    month2: boolean,
+    bank: { bankName: string | null; accountNo: string | null; sortCode: string | null },
+  ) => void;
+}) {
+  const maskedAccount = Boolean(employee.accountNo && String(employee.accountNo).includes('*'));
+  const [nextRate, setNextRate] = useState(employee.monthlyRate);
+  const [m1, setM1] = useState(employee.month1Eligible);
+  const [m2, setM2] = useState(employee.month2Eligible);
+  const [bankName, setBankName] = useState(employee.bankName || '');
+  const [accountNo, setAccountNo] = useState(maskedAccount ? '' : (employee.accountNo || ''));
+  const [sortCode, setSortCode] = useState(employee.sortCode || '');
+  const [replaceAccount, setReplaceAccount] = useState(!maskedAccount);
+
+  return (
+    <Modal title="Edit Employee Allowance" onClose={onClose} wide>
+      <label className="block text-xs font-bold text-slate-600">Employee
+        <input disabled value={`${employee.employeeName} (${employee.employeeCode})`} className="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-semibold" />
+      </label>
+
+      <p className="mt-4 text-[11px] font-extrabold uppercase tracking-wide text-slate-500">Telephone Allowance</p>
+      <label className="mt-2 block text-xs font-bold text-slate-600">Monthly Amount (₦)
+        <input type="number" value={nextRate} onChange={(e) => setNextRate(Number(e.target.value))} className="mt-1 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm font-semibold" />
+      </label>
+      <div className="mt-3 flex gap-4 text-sm font-semibold">
+        <label className="flex items-center gap-2"><input type="checkbox" checked={m1} onChange={(e) => setM1(e.target.checked)} /> {month1Name} eligible</label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={m2} onChange={(e) => setM2(e.target.checked)} /> {month2Name} eligible</label>
+      </div>
+
+      <p className="mt-5 text-[11px] font-extrabold uppercase tracking-wide text-slate-500">Bank Account Details</p>
+      <label className="mt-2 block text-xs font-bold text-slate-600">Bank Name
+        <input value={bankName} onChange={(e) => setBankName(e.target.value)} className="mt-1 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm font-semibold" placeholder="e.g. Zenith Bank" />
+      </label>
+      <label className="mt-3 block text-xs font-bold text-slate-600">Account Number
+        {maskedAccount && !replaceAccount ? (
+          <>
+            <input disabled value={employee.accountNo || ''} className="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-semibold" />
+            <button type="button" onClick={() => { setReplaceAccount(true); setAccountNo(''); }} className="mt-1 text-[11px] font-bold text-teal-800">Replace account number</button>
+          </>
+        ) : (
+          <input
+            value={accountNo}
+            onChange={(e) => setAccountNo(e.target.value.replace(/\s+/g, ''))}
+            className="mt-1 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm font-semibold"
+            placeholder="Enter account number"
+            inputMode="numeric"
+          />
+        )}
+      </label>
+      <label className="mt-3 block text-xs font-bold text-slate-600">Sort / Routing Code
+        <input value={sortCode} onChange={(e) => setSortCode(e.target.value)} className="mt-1 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm font-semibold" placeholder="Optional" />
+      </label>
+
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => onSave(nextRate, m1, m2, {
+          bankName: bankName.trim() || null,
+          accountNo: (!replaceAccount && maskedAccount)
+            ? (employee.accountNo || null)
+            : (accountNo.trim() || null),
+          sortCode: sortCode.trim() || null,
+        })}
+        className="mt-4 h-10 w-full rounded-lg bg-teal-700 text-sm font-extrabold text-white disabled:opacity-50"
+      >
+        Save Changes
+      </button>
     </Modal>
   );
 }

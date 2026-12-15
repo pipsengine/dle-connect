@@ -10,10 +10,10 @@ import { FileIcon } from '../../components/DocumentList';
 import { PdfViewer } from '../../components/PdfViewer';
 import { Avatar, Badge, Button, Card, ConfirmDialog, cx, EmptyState, PageHeader, PageSkeleton, StatusBadge } from '../../components/ui';
 import { saveBlob } from '../../lib/files';
-import { ACTION_LABEL, fileSize, fmtDate, fmtDateTime, userById, userName, VERSION_KIND, WORKFLOW_TYPES } from '../../lib/meta';
+import { ACTION_LABEL, fileSize, fmtDate, fmtDateTime, jobTitleOf, userById, userName, VERSION_KIND, WORKFLOW_TYPES } from '../../lib/meta';
 import { useDocumentControl } from '../../lib/store';
 import type { ApprovalStep, AuditEvent, DcDocument, DocVersion } from '../../lib/types';
-import { activeStage, canEdit, canRemind, canView, canWithdraw, finalVersion, isPdfDoc, outstandingSteps, pdfFor, pendingStepFor, sourceVersion, stages, stepName, workingVersion } from '../../lib/workflow';
+import { activeStage, canEdit, canRemind, canView, canWithdraw, finalVersion, isPdfDoc, outstandingSteps, packetForPart, packetParts, pdfFor, pendingStepFor, sourceVersion, stages, stepName, workingVersion } from '../../lib/workflow';
 
 type Dialog = 'sign' | 'approve' | 'reject' | 'changes' | 'edit' | 'revision' | 'delete' | 'withdraw' | null;
 
@@ -39,7 +39,7 @@ function StepRow({ step, doc }: { step: ApprovalStep; doc: DcDocument }) {
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
           <span className="font-medium text-slate-900">{stepName(step)}</span>
-          <span className="text-xs text-slate-500">{step.external ? step.external.email : u?.designation}</span>
+          <span className="text-xs text-slate-500">{step.external ? step.external.email : jobTitleOf(u)}</span>
           {step.external && (
             <Badge className="bg-cyan-50 text-cyan-700">
               <Mail className="h-3 w-3" /> External
@@ -84,6 +84,7 @@ export default function DocumentPage() {
   const [dialog, setDialog] = useState<Dialog>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   const [file, setFile] = useState<{ id: string; blob: Blob | null } | null>(null);
+  const [fileProblem, setFileProblem] = useState('');
   const logged = useRef('');
 
   const version: DocVersion | undefined = doc ? doc.versions.find((v) => v.id === chosen) ?? finalVersion(doc) ?? workingVersion(doc) : undefined;
@@ -98,14 +99,26 @@ export default function DocumentPage() {
   // Word / Excel versions are shown through the PDF converted from them.
   const shown = doc && version ? pdfFor(doc, version) : null;
   const versionId = shown?.id;
+  const loadFileRef = useRef(loadFile);
+  loadFileRef.current = loadFile;
   useEffect(() => {
     if (!versionId || !allowed) return;
     let live = true;
-    loadFile(versionId).then((blob) => live && setFile({ id: versionId, blob: blob ?? null }));
+    setFileProblem('');
+    loadFileRef.current(versionId).then(
+      (blob) => {
+        if (live) setFile({ id: versionId, blob: blob ?? null });
+      },
+      (error) => {
+        if (!live) return;
+        setFile({ id: versionId, blob: null });
+        setFileProblem(error instanceof Error ? error.message : 'The document could not be loaded.');
+      },
+    );
     return () => {
       live = false;
     };
-  }, [versionId, allowed, loadFile]);
+  }, [versionId, allowed]);
 
   const history = useMemo(() => (state?.audit ?? []).filter((e) => e.docId === documentId), [state, documentId]);
 
@@ -160,7 +173,7 @@ export default function DocumentPage() {
           </Button>
           {myStep.requireSignature && pdf ? (
             <Button icon={<PenLine className="h-4 w-4" />} onClick={() => setDialog('sign')}>
-              Approve and sign
+              Sign
             </Button>
           ) : (
             <Button icon={<Check className="h-4 w-4" />} onClick={() => setDialog('approve')}>
@@ -281,9 +294,10 @@ export default function DocumentPage() {
                   role="tab"
                   aria-selected={v.id === version?.id}
                   onClick={() => setChosen(v.id)}
-                  className={cx('rounded-xl border px-3 py-1.5 text-sm transition', v.id === version?.id ? 'border-blue-500 bg-blue-50 font-semibold text-blue-700' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300')}
+                  className={cx('max-w-xs truncate rounded-xl border px-3 py-1.5 text-sm transition', v.id === version?.id ? 'border-blue-500 bg-blue-50 font-semibold text-blue-700' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300')}
+                  title={v.fileName}
                 >
-                  v{v.number} · {VERSION_KIND[v.kind]}
+                  v{v.number} · {v.kind === 'original' || v.kind === 'revision' ? v.fileName : VERSION_KIND[v.kind]}
                 </button>
               ))}
             </div>
@@ -300,7 +314,7 @@ export default function DocumentPage() {
             </div>
           )}
           {version && shown ? (
-            <PdfViewer key={shown.id} blob={blob === null ? null : blob} minHeight={640} />
+            <PdfViewer key={shown.id} blob={blob} problem={fileProblem} minHeight={640} />
           ) : (
             version && (
               <Card className="p-6">
@@ -308,8 +322,16 @@ export default function DocumentPage() {
                   <FileIcon fileName={version.fileName} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold text-slate-900">{version.fileName}</p>
-                    <p className="text-sm text-slate-500">{fileSize(version.size)} · This file could not be converted for preview. Download it to review it.</p>
+                    <p className="text-sm text-slate-500">
+                      {fileSize(version.size)}
+                      {packetForPart(doc, version) ? ' · This file is included in the combined PDF. Open that PDF to review the packet, or download this original.' : ' · This file could not be converted for preview. Download it to review it.'}
+                    </p>
                   </div>
+                  {packetForPart(doc, version) && (
+                    <Button variant="secondary" onClick={() => setChosen(packetForPart(doc, version)!.id)}>
+                      Combined PDF
+                    </Button>
+                  )}
                   <Button variant="secondary" icon={<Download className="h-4 w-4" />} onClick={() => void download(doc, version)}>
                     Download
                   </Button>
@@ -317,7 +339,7 @@ export default function DocumentPage() {
               </Card>
             )
           )}
-          {blob === null && <p className="text-sm text-red-600">This file is not available in this browser.</p>}
+          {blob === null && <p className="text-sm text-red-600">{fileProblem || 'This file is not available in this browser.'}</p>}
         </div>
 
         <div className="space-y-6">
@@ -345,10 +367,22 @@ export default function DocumentPage() {
                   <dd className="text-slate-900">{fmtDateTime(doc.completedAt)}</dd>
                 </>
               )}
-              <dt className="text-slate-500">Source file</dt>
+              <dt className="text-slate-500">{sourceVersion(doc).kind === 'combined' ? 'Combined file' : 'Source file'}</dt>
               <dd className="break-words text-slate-900">
                 {sourceVersion(doc).fileName} <span className="text-slate-500">(v{sourceVersion(doc).number})</span>
               </dd>
+              {packetParts(doc).length > 0 && (
+                <>
+                  <dt className="text-slate-500">Files included</dt>
+                  <dd className="break-words text-slate-900">
+                    <ol className="list-decimal space-y-0.5 pl-4">
+                      {packetParts(doc).map((part) => (
+                        <li key={part.id}>{part.fileName}</li>
+                      ))}
+                    </ol>
+                  </dd>
+                </>
+              )}
             </dl>
           </Card>
 
@@ -385,7 +419,7 @@ export default function DocumentPage() {
             <ul className="divide-y divide-slate-100">
               {[...doc.versions].reverse().map((v) => (
                 <li key={v.id} className="flex items-center gap-3 py-2.5">
-                  <span className={cx('flex h-8 w-10 shrink-0 items-center justify-center rounded-lg text-xs font-bold', v.kind === 'signed' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600')}>v{v.number}</span>
+                  <span className={cx('flex h-8 w-10 shrink-0 items-center justify-center rounded-lg text-xs font-bold', v.kind === 'signed' ? 'bg-emerald-50 text-emerald-700' : v.kind === 'combined' ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-600')}>v{v.number}</span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-slate-900" title={v.fileName}>
                       {VERSION_KIND[v.kind]}
@@ -393,7 +427,7 @@ export default function DocumentPage() {
                       {v.id === final?.id && <span className="ml-1.5 text-xs font-semibold text-emerald-600">Final</span>}
                     </p>
                     <p className="truncate text-xs text-slate-500">
-                      {userName(v.createdBy)} · {fmtDate(v.createdAt)} · {fileSize(v.size)}
+                      {v.fileName} · {userName(v.createdBy)} · {fmtDate(v.createdAt)} · {fileSize(v.size)}
                     </p>
                     {v.note && <p className="text-xs text-slate-500">{v.note}</p>}
                   </div>
@@ -435,7 +469,7 @@ export default function DocumentPage() {
         <SignAndApproveDialog
           doc={doc}
           step={myStep}
-          signer={{ name: user.name, designation: user.designation, saved: state.signatures[user.id]?.dataUrl ?? null }}
+          signer={{ name: user.name, designation: jobTitleOf(user), saved: state.signatures[user.id]?.dataUrl ?? null }}
           onApprove={async (comment, signature) => {
             await approve(doc.id, comment, signature);
             toast('Approved and signed. Signed copy saved as a new version.');

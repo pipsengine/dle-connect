@@ -296,8 +296,9 @@
 .mh-labour thead th { position: sticky; top: 0; z-index: 4; }
 .mh-labour thead tr:nth-child(2) th { top: 38px; }
 .mh-labour .sticky {
+  /* 0 keeps the label at its text width so spare space goes to the month columns. */
+  width: 0;
   min-width: 188px;
-  max-width: 240px;
   padding-left: 16px;
   font-weight: 650;
   box-shadow: 8px 0 14px -10px rgba(15, 23, 42, 0.45);

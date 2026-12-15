@@ -23,6 +23,32 @@ export function loadPdfjs(): Promise<PdfJs> {
   return pdfjsPromise;
 }
 
+/** Joins PDFs in order into one PDF. Each file keeps its own page size. */
+export async function mergePdfs(parts: Blob[]): Promise<{ pdf: Blob; pages: number }> {
+  if (!parts.length) throw new Error('Choose at least one file to combine.');
+  const { PDFDocument } = await import('pdf-lib');
+  const out = await PDFDocument.create();
+  for (const part of parts) {
+    let src: import('pdf-lib').PDFDocument;
+    try {
+      src = await PDFDocument.load(await part.arrayBuffer());
+    } catch (e) {
+      if (e instanceof Error && /encrypt/i.test(e.name + e.message)) throw new Error('One of the PDFs is password-protected. Remove the password and upload it again.');
+      throw new Error('One of the files could not be read as a PDF. It may be damaged.');
+    }
+    try {
+      const copied = await out.copyPages(src, src.getPageIndices());
+      for (const page of copied) out.addPage(page);
+    } catch {
+      throw new Error('One of the files could not be combined. Save it as a new PDF and try again.');
+    }
+  }
+  const pages = out.getPageCount();
+  if (!pages) throw new Error('The combined PDF has no pages.');
+  const bytes = await out.save();
+  return { pdf: new Blob([bytes as BlobPart], { type: 'application/pdf' }), pages };
+}
+
 /** Returns a reason the PDF cannot be used for signing, or null when it is fine. */
 export async function checkPdf(blob: Blob): Promise<string | null> {
   const { PDFDocument } = await import('pdf-lib');
@@ -78,14 +104,15 @@ function loadImage(src: string): Promise<HTMLImageElement> {
  * The signature block that is stamped: the signature above the signer's name, designation and the
  * date and time of signing. Drawn at the box's aspect ratio so the preview matches the output.
  */
-export async function composeSignatureBlock(signatureDataUrl: string, caption: { name: string; designation: string; signedAt: Date }, aspect: number): Promise<string> {
+export async function composeSignatureBlock(signatureDataUrl: string, caption: { name: string; designation: string; signedAt: Date }, aspect: number, options?: { showName?: boolean }): Promise<string> {
+  const showName = options?.showName !== false && !!caption.name.trim();
   const W = 900;
   const H = Math.max(120, Math.round(W / aspect));
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d')!;
-  const captionH = Math.min(H * 0.36, 150);
+  const captionH = showName ? Math.min(H * 0.36, 150) : Math.min(H * 0.22, 90);
   const sig = await loadImage(signatureDataUrl);
   const areaH = H - captionH - 8;
   const scale = Math.min(W / sig.width, areaH / sig.height);
@@ -100,16 +127,20 @@ export async function composeSignatureBlock(signatureDataUrl: string, caption: {
   ctx.lineTo(W * 0.94, areaH + 4);
   ctx.stroke();
 
-  const line = captionH / 2.6;
-  ctx.fillStyle = '#0f172a';
+  const line = captionH / (showName ? 2.6 : 1.8);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
-  ctx.font = `600 ${Math.round(line)}px Arial, sans-serif`;
-  ctx.fillText(caption.name, W / 2, areaH + 12, W * 0.96);
-  ctx.fillStyle = '#334155';
-  ctx.font = `${Math.round(line * 0.8)}px Arial, sans-serif`;
   const when = caption.signedAt.toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-  ctx.fillText(`${caption.designation} · ${when}`, W / 2, areaH + 14 + line * 1.15, W * 0.96);
+  let textTop = areaH + 12;
+  if (showName) {
+    ctx.fillStyle = '#0f172a';
+    ctx.font = `600 ${Math.round(line)}px Arial, sans-serif`;
+    ctx.fillText(caption.name, W / 2, textTop, W * 0.96);
+    textTop += line * 1.15;
+  }
+  ctx.fillStyle = '#334155';
+  ctx.font = `${Math.round(line * (showName ? 0.8 : 1))}px Arial, sans-serif`;
+  ctx.fillText([caption.designation, when].filter(Boolean).join(' · '), W / 2, textTop, W * 0.96);
   return canvas.toDataURL('image/png');
 }
 

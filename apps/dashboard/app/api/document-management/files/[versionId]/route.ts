@@ -37,6 +37,9 @@ export async function GET(request: NextRequest, context: { params: Promise<{ ver
       },
     });
   } catch (error) {
+    if (!(error instanceof DocumentRuleError) || error.status >= 500) {
+      console.error('[document-management] file read failed', versionId, error instanceof Error ? error.message : error);
+    }
     return fail(error);
   }
 }
@@ -53,6 +56,9 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ ver
     await saveDocumentFile(actor, versionId, { name: entry.name || 'document', type: entry.type || 'application/octet-stream', bytes });
     return NextResponse.json({ status: 'success' });
   } catch (error) {
+    if (!(error instanceof DocumentRuleError) || error.status >= 500) {
+      console.error('[document-management] file store failed', versionId, error instanceof Error ? error.message : error);
+    }
     return fail(error);
   }
 }

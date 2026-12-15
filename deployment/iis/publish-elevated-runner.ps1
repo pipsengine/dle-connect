@@ -9,7 +9,7 @@ Write-Host 'Leave this window open until it finishes.'
 $code = 0
 try {
   & 'F:\Dorman-Long\dle-connect\scripts\Publish-DleDashboardIis.ps1' -SkipInstall
-  if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -gt 7) { $code = $LASTEXITCODE }
+  if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { $code = $LASTEXITCODE }
 } catch {
   Write-Host $_.Exception.Message
   $code = 1

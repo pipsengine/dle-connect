@@ -174,12 +174,16 @@ export const COMMERCIAL_KINDS = ['ITT', 'RFQ', 'EOI'] as const;
 export const COMMERCIAL_REVIEWS = ['Awaiting Review', 'Returned for Correction', 'Reviewed'] as const;
 export const REGISTER_STATUSES = ['Not Started', 'In Progress', 'Submitted', 'Awaiting Proposal Review', 'Awaiting GM Review', 'Awaiting MD Decision', 'Closed', 'Historical'] as const;
 export const PROPOSAL_REGISTER_SOURCE = 'Proposal Register 2026';
+export const ENQUIRY_REGISTER_SOURCE = 'Enquiry Register 2026';
 export const PROPOSAL_REVIEW_STAGE = 'Proposal Review';
 export const GM_COMMERCIAL_REVIEW_STAGE = 'GM Commercial Review';
 
-/** Past proposal-register rows kept for records and trends. They are not live approval work. */
+/** Past proposal/enquiry register rows kept for records and trends. They are not live approval work. */
 export const isHistoricalRegister = (row: { source?: string; stage?: string; status?: string }) =>
-  row.source === PROPOSAL_REGISTER_SOURCE || row.stage === 'Historical Register' || row.status === 'Historical';
+  row.source === PROPOSAL_REGISTER_SOURCE
+  || row.source === ENQUIRY_REGISTER_SOURCE
+  || row.stage === 'Historical Register'
+  || row.status === 'Historical';
 
 export type CommercialKind = (typeof COMMERCIAL_KINDS)[number];
 export type CommercialReview = (typeof COMMERCIAL_REVIEWS)[number];

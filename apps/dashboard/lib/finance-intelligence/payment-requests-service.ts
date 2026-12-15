@@ -59,6 +59,12 @@ import {
 } from '@/lib/finance-intelligence/payment-invoice-category';
 import { applyCostCentreManagerStage, isCostCentreManagerStage, isDlpcAgegePayment, samePaymentPrincipal } from '@/lib/finance-intelligence/payment-cost-centre';
 import { isCorporateOrPlaceholderProjectCode } from '@/lib/finance-intelligence/payment-request-departments';
+import {
+  paymentAmountPaid,
+  paymentBalance,
+  readPaymentDisbursements,
+  roundPaymentMoney,
+} from '@/lib/finance-intelligence/payment-disbursements';
 
 /** Supplier invoice (PO) or expense (no PO) — both pay a vendor/supplier. */
 export const isVendorPaymentType = (paymentType?: string | null) =>
@@ -69,6 +75,7 @@ const OUTSTANDING_CASH_ADVANCE_STATUSES = [
   'Pending Approval',
   'Approved',
   'Ready for Treasury',
+  'Partially Paid',
   'Paid',
   'Awaiting Retirement',
   'Retirement Submitted',
@@ -89,7 +96,7 @@ export const cashAdvanceOpenAllowance = (employeeCode: string) => {
 
 /** Unpaid items sitting with Treasury (or scheduled) that can still be closed without disbursement. */
 export const isUnpaidTreasuryPayable = (row: { status?: string | null; paidAt?: string | null }) =>
-  /^(ready for treasury|approved|payment scheduled|payment processing)$/i.test(compact(row.status))
+  /^(ready for treasury|approved|payment scheduled|payment processing|partially paid)$/i.test(compact(row.status))
   && !compact(row.paidAt);
 
 export type CashAdvanceEligibility = {
@@ -141,6 +148,7 @@ export const CASH_ADVANCE_STATUSES = [
   'Pending Approval',
   'Approved',
   'Ready for Treasury',
+  'Partially Paid',
   'Paid',
   'Awaiting Retirement',
   'Retirement Submitted',
@@ -162,6 +170,7 @@ export const SUPPLIER_PAYMENT_STATUSES = [
   'Ready for Treasury',
   'Payment Scheduled',
   'Payment Processing',
+  'Partially Paid',
   'Paid',
   'Completed',
   'Rejected',
@@ -1718,6 +1727,9 @@ WHERE [RequestId] = @RequestId
  * are pulled back to Pending Approval at Finance Manager.
  */
 export const repairPrematureTreasuryHandoff = async (row: PaymentRequestRow): Promise<PaymentRequestRow> => {
+  if (/^partially paid$/i.test(row.status) || Boolean(row.paidAt) || paymentAmountPaid(row.treasury) > 0) {
+    return row;
+  }
   if (!/ready for treasury/i.test(row.status) && !/^treasury$/i.test(compact(row.currentStage))) {
     return row;
   }
@@ -2827,10 +2839,10 @@ export const buildPaymentRequestsWorkspace = async (input?: {
   const pending = rows.filter((row) => /pending|submitted|finance review/i.test(row.status));
   const returned = rows.filter((row) => /returned/i.test(row.status));
   const approved = rows.filter((row) => /^approved$/i.test(row.status));
-  const ready = rows.filter((row) => /ready for treasury/i.test(row.status));
+  const ready = rows.filter((row) => /ready for treasury|^partially paid$/i.test(row.status));
   const inProgress = rows.filter((row) => /payment scheduled|payment processing|awaiting retirement|retirement submitted|treasury verification|finance verification/i.test(row.status));
   const paidMonth = rows.filter((row) => {
-    if (!/paid|completed|retired|closed/i.test(row.status)) return false;
+    if (!/^(paid|completed|retired|closed)$/i.test(row.status)) return false;
     const paidAt = row.paidAt ? new Date(row.paidAt) : row.updatedAt ? new Date(row.updatedAt) : null;
     return Boolean(paidAt && paidAt.getMonth() === now.getMonth() && paidAt.getFullYear() === now.getFullYear());
   });
@@ -2928,7 +2940,7 @@ export const buildEmployeePaymentDashboard = async (employeeCode: string): Promi
 
   const now = new Date();
   const paidThisMonth = mine.filter((row) => {
-    if (!/paid|completed|retired|closed/i.test(row.status)) return false;
+    if (!/^(paid|completed|retired|closed)$/i.test(row.status)) return false;
     const paidAt = row.paidAt ? new Date(row.paidAt) : row.updatedAt ? new Date(row.updatedAt) : null;
     return Boolean(paidAt && paidAt.getMonth() === now.getMonth() && paidAt.getFullYear() === now.getFullYear());
   });
@@ -3943,7 +3955,8 @@ const isSameDay = (iso: string | null | undefined, now = new Date()) => {
 export const buildTreasuryWorkspace = async (): Promise<TreasuryWorkspace> => {
   const rows = await listRows();
   const sum = (list: PaymentRequestRow[]) => list.reduce((total, row) => total + Number(row.netAmount || 0), 0);
-  const readyToPay = rows.filter((row) => /^(ready for treasury|approved)$/i.test(row.status));
+  const readyToPay = rows.filter((row) => /^(ready for treasury|approved|partially paid)$/i.test(row.status) && !row.paidAt);
+  const readyValue = readyToPay.reduce((total, row) => total + paymentBalance(Number(row.netAmount || 0), row.treasury), 0);
   const paidToday = rows.filter((row) => Boolean(row.paidAt) && isSameDay(row.paidAt));
   const awaitingRetirement = rows.filter((row) => /^awaiting retirement$/i.test(row.status));
   const retirementToVerify = rows.filter((row) =>
@@ -3957,7 +3970,7 @@ export const buildTreasuryWorkspace = async (): Promise<TreasuryWorkspace> => {
     source: 'DLE Enterprise · finance.PaymentRequests · Treasury',
     summary: {
       readyToPay: readyToPay.length,
-      readyValue: sum(readyToPay),
+      readyValue,
       paidToday: paidToday.length,
       paidTodayValue: sum(paidToday),
       awaitingRetirement: awaitingRetirement.length,
@@ -4035,12 +4048,19 @@ export const transitionPaymentRequest = async (input: {
     mimeType?: string;
     contentBase64: string;
   } | null;
+  /** full pays the remaining balance. partial records one transfer and leaves the balance with Treasury. */
+  settlement?: 'full' | 'partial' | string | null;
+  paymentAmount?: number | null;
   /** Cash advance retirement receipts (one or more). */
   retirementEvidenceUploads?: Array<{
     fileName: string;
     mimeType?: string;
     contentBase64: string;
   }> | null;
+  /** Finance Manager may correct the request title when approving. */
+  expenseCode?: string | null;
+  title?: string | null;
+  description?: string | null;
 }) => {
   const pool = await ensureFinanceDb();
   if (!pool) throw new Error('Finance database is unavailable.');
@@ -4089,7 +4109,9 @@ export const transitionPaymentRequest = async (input: {
   let retirementJson: Record<string, unknown> | null = existing.retirement;
   let postingJson: Record<string, unknown> | null = existing.posting;
   let attachmentsJson: PaymentRequestAttachment[] | null = null;
-  let notifyEvent: 'approved' | 'rejected' | 'returned' | 'cancelled' | 'stage-advanced' | 'paid' | 'posted' | 'retirement-submitted' | 'retirement-acknowledged' | null = null;
+  let notifyEvent: 'approved' | 'rejected' | 'returned' | 'cancelled' | 'stage-advanced' | 'paid' | 'partial-paid' | 'posted' | 'retirement-submitted' | 'retirement-acknowledged' | null = null;
+  let actionComment = compact(input.comment);
+  let loggedAction: string = input.action;
   let completedStage = existing.currentStage;
   let advancedTo: string | undefined;
   const skippedDuplicateStages: string[] = [];
@@ -4097,6 +4119,51 @@ export const transitionPaymentRequest = async (input: {
 
   switch (input.action) {
     case 'approve': {
+      if (/finance\s*manager/i.test(compact(existing.currentStage))) {
+        const nextExpenseCode = compact(input.expenseCode).toUpperCase();
+        const nextTitle = compact(input.title);
+        const nextDescription = compact(input.description);
+        if (nextExpenseCode || nextTitle) {
+          if (!nextExpenseCode) {
+            throw new Error('Select a request title before approving.');
+          }
+          const titleChanged = nextExpenseCode !== compact(existing.expenseCode).toUpperCase()
+            || nextTitle !== compact(existing.title)
+            || (nextDescription || nextTitle) !== compact(existing.description);
+          if (titleChanged) {
+            const correctedTitle = nextTitle || nextExpenseCode;
+            const correctedDescription = nextDescription || correctedTitle;
+            await pool.request()
+              .input('RequestId', sql.NVarChar(60), input.requestId)
+              .input('Title', sql.NVarChar(250), correctedTitle)
+              .input('Purpose', sql.NVarChar(sql.MAX), nextExpenseCode)
+              .input('Description', sql.NVarChar(sql.MAX), correctedDescription)
+              .input('ExpenseCode', sql.NVarChar(40), nextExpenseCode)
+              .query(`
+UPDATE [finance].[PaymentRequests]
+SET [Title] = @Title,
+    [Purpose] = @Purpose,
+    [Description] = @Description,
+    [ExpenseCode] = @ExpenseCode,
+    [UpdatedAt] = SYSUTCDATETIME()
+WHERE [RequestId] = @RequestId
+`);
+            await logAction({
+              requestId: input.requestId,
+              actionType: 'title-corrected',
+              stage: existing.currentStage,
+              actorName: input.actor,
+              actorCode: input.actorCode,
+              comment: `Request title corrected from "${existing.title || existing.expenseCode || '—'}" to "${correctedTitle}".`,
+              reason: 'Finance Manager title confirmation',
+            });
+            existing.title = correctedTitle;
+            existing.purpose = nextExpenseCode;
+            existing.description = correctedDescription;
+            existing.expenseCode = nextExpenseCode;
+          }
+        }
+      }
       let stages = await ensureApprovalStages(existing);
       const stageKey = (stage: string) => compact(stage).toLowerCase();
       let currentIdx = stages.findIndex((stage) => stageKey(stage) === stageKey(existing.currentStage));
@@ -4155,6 +4222,9 @@ export const transitionPaymentRequest = async (input: {
       if (!isUnpaidTreasuryPayable(existing)) {
         throw new Error('Only unpaid Approved / Ready for Treasury payments can be closed without paying.');
       }
+      if (paymentAmountPaid(existing.treasury) > 0) {
+        throw new Error('This request already has a partial payment. Record the remaining balance instead of closing it without paying.');
+      }
       const reason = compact(input.reason || input.comment);
       if (reason.length < 10) {
         throw new Error('Provide a reason of at least 10 characters. This request will not be paid and will stay on the audit trail.');
@@ -4172,8 +4242,8 @@ export const transitionPaymentRequest = async (input: {
       break;
     }
     case 'mark-paid': {
-      if (!/^(ready for treasury|approved|payment scheduled|payment processing)$/i.test(existing.status)) {
-        throw new Error('Only Approved / Ready for Treasury payments can be marked paid.');
+      if (!isUnpaidTreasuryPayable(existing)) {
+        throw new Error('Only Approved / Ready for Treasury payments with a balance can be paid.');
       }
       const evidenceUpload = input.paymentEvidenceUpload;
       if (!evidenceUpload?.contentBase64) {
@@ -4188,24 +4258,73 @@ export const transitionPaymentRequest = async (input: {
       attachmentsJson = [...(existing.attachments || []), prepared.meta];
       const reference = compact(input.paymentReference)
         || `Evidence: ${prepared.meta.originalName}`.slice(0, 120);
-      const isAdvance = existing.paymentType === 'Cash Advance Payment';
-      nextStatus = isAdvance ? 'Awaiting Retirement' : 'Paid';
-      nextStage = isAdvance ? 'Awaiting Retirement' : 'Paid';
-      paidAt = new Date();
-      paymentReference = reference;
-      postingStatus = isAdvance ? 'NotReady' : 'ReadyToPost';
+      const payable = roundPaymentMoney(existing.netAmount);
+      const paidSoFar = paymentAmountPaid(existing.treasury);
+      const remaining = paymentBalance(existing.netAmount, existing.treasury);
+      if (payable <= 0) throw new Error('This request has no amount to pay.');
+      if (remaining <= 0) throw new Error('This request is already fully paid.');
+      const settlement = compact(input.settlement).toLowerCase() === 'partial' ? 'partial' : 'full';
+      if (settlement === 'partial' && (input.paymentAmount == null || !Number.isFinite(Number(input.paymentAmount)))) {
+        throw new Error('Enter the partial payment amount.');
+      }
+      const requested = settlement === 'full'
+        ? remaining
+        : roundPaymentMoney(Number(input.paymentAmount));
+      if (!Number.isFinite(requested) || requested <= 0) {
+        throw new Error('Enter a payment amount greater than zero.');
+      }
+      if (requested - remaining > 0.009) {
+        throw new Error(`Amount cannot exceed the balance of ${remaining.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${existing.currencyCode || 'NGN'}.`);
+      }
+      const completes = settlement === 'full' || requested >= remaining - 0.009;
+      const amount = completes ? remaining : requested;
+      const balanceAfter = roundPaymentMoney(remaining - amount);
+      const disbursement = {
+        id: `pay-${Date.now()}`,
+        amount,
+        currencyCode: existing.currencyCode || 'NGN',
+        paidAt: new Date().toISOString(),
+        paidBy: input.actor,
+        paidByCode: input.actorCode || '',
+        note: compact(input.comment),
+        reference,
+        evidenceFileName: prepared.meta.fileName,
+        evidenceOriginalName: prepared.meta.originalName,
+        evidenceId: prepared.meta.id,
+        kind: completes ? 'final' : 'partial',
+      };
+      const amountPaid = roundPaymentMoney(paidSoFar + amount);
       treasuryJson = {
         ...(existing.treasury || {}),
+        disbursements: [...readPaymentDisbursements(existing.treasury), disbursement],
+        amountPaid,
+        balance: balanceAfter,
         paidBy: input.actor,
         paidByCode: input.actorCode || null,
-        paidAt: paidAt.toISOString(),
         paymentReference: reference,
         paymentEvidenceFileName: prepared.meta.fileName,
         paymentEvidenceOriginalName: prepared.meta.originalName,
         paymentEvidenceId: prepared.meta.id,
         channel: compact(input.comment) || 'Treasury disbursement',
       };
-      notifyEvent = 'paid';
+      paymentReference = reference;
+      const moneyLabel = `${amount.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${existing.currencyCode || 'NGN'}`;
+      if (completes) {
+        const isAdvance = existing.paymentType === 'Cash Advance Payment';
+        nextStatus = isAdvance ? 'Awaiting Retirement' : 'Paid';
+        nextStage = isAdvance ? 'Awaiting Retirement' : 'Paid';
+        paidAt = new Date();
+        postingStatus = isAdvance ? 'NotReady' : 'ReadyToPost';
+        treasuryJson.paidAt = paidAt.toISOString();
+        actionComment = `Full payment ${moneyLabel}. ${compact(input.comment)}`.trim();
+        notifyEvent = 'paid';
+      } else {
+        nextStatus = 'Partially Paid';
+        nextStage = 'Treasury';
+        actionComment = `Partial payment ${moneyLabel}. Balance ${balanceAfter.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${existing.currencyCode || 'NGN'}. ${compact(input.comment)}`.trim();
+        loggedAction = 'partial-payment';
+        notifyEvent = 'partial-paid';
+      }
       break;
     }
     case 'submit-retirement': {
@@ -4423,7 +4542,7 @@ WHERE [RequestId] = @RequestId
       supervisorName: existing.supervisorName,
       paymentType: existing.paymentType,
     });
-  } else if (notifyEvent === 'approved' || notifyEvent === 'rejected' || notifyEvent === 'returned' || notifyEvent === 'cancelled' || notifyEvent === 'paid' || notifyEvent === 'retirement-acknowledged') {
+  } else if (notifyEvent === 'approved' || notifyEvent === 'rejected' || notifyEvent === 'returned' || notifyEvent === 'cancelled' || notifyEvent === 'paid' || notifyEvent === 'partial-paid' || notifyEvent === 'retirement-acknowledged') {
     await pool.request()
       .input('RequestId', sql.NVarChar(60), input.requestId)
       .query(`
@@ -4437,11 +4556,11 @@ WHERE [RequestId] = @RequestId
 
   await logAction({
     requestId: input.requestId,
-    actionType: input.action,
+    actionType: loggedAction,
     stage: input.action === 'approve' ? completedStage : nextStage,
     actorName: input.actor,
     actorCode: input.actorCode,
-    comment: input.comment,
+    comment: actionComment || input.comment,
     reason: input.reason,
   });
 
@@ -4472,11 +4591,13 @@ WHERE [RequestId] = @RequestId
       actorName: input.actor,
       stage: completedStage,
       nextStage: advancedTo,
-      reason: input.reason || input.comment || (notifyEvent === 'paid'
-        ? (existing.paymentType === 'Cash Advance Payment'
-          ? `Payment evidence uploaded (${paymentReference}). Please submit retirement with receipts.`
-          : `Payment evidence uploaded (${paymentReference}).`)
-        : undefined),
+      reason: notifyEvent === 'partial-paid'
+        ? (actionComment || input.reason || input.comment)
+        : (input.reason || input.comment || (notifyEvent === 'paid'
+          ? (existing.paymentType === 'Cash Advance Payment'
+            ? `Payment evidence uploaded (${paymentReference}). Please submit retirement with receipts.`
+            : `Payment evidence uploaded (${paymentReference}).`)
+          : undefined)),
       baseUrl: resolveWorkflowLinkOrigin(input.baseUrl),
     }).catch((error) => console.error('[payment-requests] transition notification failed', error));
   }

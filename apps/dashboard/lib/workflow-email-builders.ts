@@ -971,7 +971,7 @@ export const buildPaymentApprovalRequestEmail = (input: {
 export const buildPaymentDecisionEmail = (input: {
   recipientName: string;
   request: PaymentEmailRequest;
-  event: 'approved' | 'rejected' | 'returned' | 'cancelled' | 'stage-advanced' | 'paid' | 'posted';
+  event: 'approved' | 'rejected' | 'returned' | 'cancelled' | 'stage-advanced' | 'paid' | 'partial-paid' | 'posted';
   actorName?: string;
   stage?: string;
   nextStage?: string;
@@ -986,6 +986,7 @@ export const buildPaymentDecisionEmail = (input: {
     cancelled: `Payment will not be paid — ${input.request.requestNumber}`,
     'stage-advanced': `Payment progressed — ${input.request.requestNumber}`,
     paid: `Payment disbursed — ${input.request.requestNumber}`,
+    'partial-paid': `Partial payment recorded — ${input.request.requestNumber}`,
     posted: `Payment marked posted — ${input.request.requestNumber}`,
   } as const;
   const headlineMap = {
@@ -995,6 +996,7 @@ export const buildPaymentDecisionEmail = (input: {
     cancelled: 'Payment will not be paid',
     'stage-advanced': 'Payment approval progressed',
     paid: 'Payment disbursed by Treasury',
+    'partial-paid': 'Partial payment recorded',
     posted: 'Payment marked posted',
   } as const;
   const introMap = {
@@ -1004,6 +1006,7 @@ export const buildPaymentDecisionEmail = (input: {
     cancelled: 'Treasury will not pay this request. It has been closed on the audit trail. Do not reuse this request number — raise a new request if payment is still required.',
     'stage-advanced': `Your payment request cleared ${input.stage || 'a stage'} and is now awaiting ${input.nextStage || 'the next approver'}.`,
     paid: 'Treasury has marked your payment as paid. See the payment reference below.',
+    'partial-paid': 'Treasury recorded a partial payment. The request stays with Treasury until the balance is paid. The amount and remaining balance are in the note below.',
     posted: 'Finance has marked this payment as posted. It is cleared from the Finance Posting Desk.',
   } as const;
   const toneMap = {
@@ -1013,6 +1016,7 @@ export const buildPaymentDecisionEmail = (input: {
     cancelled: 'warning',
     'stage-advanced': 'info',
     paid: 'success',
+    'partial-paid': 'info',
     posted: 'info',
   } as const;
 

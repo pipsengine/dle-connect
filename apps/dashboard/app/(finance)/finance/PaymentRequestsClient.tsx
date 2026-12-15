@@ -503,13 +503,13 @@ const KPI_STATUS_MATCH: Record<Exclude<KpiId, 'total' | 'paid'>, RegExp> = {
   pending: /pending|submitted|finance review/i,
   returned: /returned/i,
   approved: /^approved$/i,
-  ready: /ready for treasury/i,
+  ready: /ready for treasury|^partially paid$/i,
   progress: /payment scheduled|payment processing|awaiting retirement|retirement submitted|treasury verification|finance verification/i,
   rejected: /rejected|cancelled/i,
 };
 
 const isPaidThisMonth = (row: PaymentRequestRow) => {
-  if (!/paid|completed|retired|closed/i.test(row.status)) return false;
+  if (!/^(paid|completed|retired|closed)$/i.test(row.status)) return false;
   const paidAt = row.paidAt ? new Date(row.paidAt) : row.updatedAt ? new Date(row.updatedAt) : null;
   if (!paidAt || Number.isNaN(paidAt.getTime())) return false;
   const now = new Date();
@@ -646,6 +646,10 @@ export default function PaymentRequestsClient({
   const [rowAction, setRowAction] = useState<{
     requestId: string;
     requestNumber: string;
+    title: string;
+    description: string;
+    expenseCode: string;
+    currentStage: string;
     action: 'approve' | 'reject' | 'return';
   } | null>(null);
   const [rowActionReason, setRowActionReason] = useState('');
@@ -857,6 +861,8 @@ export default function PaymentRequestsClient({
     };
   }, [workspace.rows]);
 
+  const searchAcrossStatuses = Boolean(query.trim()) && listMode !== 'inbox';
+
   const listRows = useMemo(() => {
     const actor = String(workspace.viewer?.actorCode || '').trim().toLowerCase();
     return workspace.rows.filter((row) => {
@@ -894,24 +900,24 @@ export default function PaymentRequestsClient({
         if (submittedTo && localDay > submittedTo) return false;
       }
 
-      if (detailFocus) {
+      if (!searchAcrossStatuses && detailFocus) {
         if (detailFocus === 'paid') {
           if (!isPaidThisMonth(row)) return false;
         } else if (detailFocus !== 'total') {
           if (!KPI_STATUS_MATCH[detailFocus].test(row.status)) return false;
         }
-      } else if (listMode === 'inbox') {
+      } else if (!searchAcrossStatuses && listMode === 'inbox') {
         if (tab === 'returned') {
           if (!/returned/i.test(row.status)) return false;
         } else if (!/pending|submitted|finance review/i.test(row.status)) {
           return false;
         }
-      } else if (listMode === 'approved' && tab === 'all') {
+      } else if (!searchAcrossStatuses && listMode === 'approved' && tab === 'all') {
         // Payment Requests hub: keep drafts/returned/approved+; pending lives in Inbox.
         if (/^(pending approval|submitted|finance review)$/i.test(row.status)) return false;
       }
 
-      if (!detailFocus) {
+      if (!searchAcrossStatuses && !detailFocus) {
         if (tab === 'drafts' && !/draft/i.test(row.status)) return false;
         if (tab === 'pending' && !/pending|submitted|finance review/i.test(row.status)) return false;
         if (tab === 'returned' && !/returned/i.test(row.status)) return false;
@@ -922,8 +928,8 @@ export default function PaymentRequestsClient({
             return false;
           }
         }
-        if (tab === 'ready' && !/ready for treasury/i.test(row.status)) return false;
-        if (tab === 'paid' && !/paid|completed|retired|closed/i.test(row.status)) return false;
+        if (tab === 'ready' && !/ready for treasury|^partially paid$/i.test(row.status)) return false;
+        if (tab === 'paid' && !/^(paid|completed|retired|closed)$/i.test(row.status)) return false;
         if (tab === 'retirement' && !/awaiting retirement|retirement submitted|treasury verification|finance verification/i.test(row.status)) return false;
         if (tab === 'rejected' && !/rejected|cancelled/i.test(row.status)) return false;
         if (tab === 'mine' && listMode !== 'mine') {
@@ -951,24 +957,46 @@ export default function PaymentRequestsClient({
     workspace.viewer?.actorCode,
     workspace.viewer?.approvableRequestIds,
     restrictedToOwnPayments,
+    searchAcrossStatuses,
   ]);
 
-  const columnFilterOptions = useMemo(() => ({
-    requestNumber: uniqueColumnValues(listRows, 'requestNumber'),
-    paymentType: uniqueColumnValues(listRows, 'paymentType'),
-    beneficiary: uniqueColumnValues(listRows, 'beneficiary'),
-    description: uniqueColumnValues(listRows, 'description'),
-    currency: uniqueColumnValues(listRows, 'currency'),
-    department: uniqueColumnValues(listRows, 'department'),
-    project: uniqueColumnValues(listRows, 'project'),
-    currentStage: uniqueColumnValues(listRows, 'currentStage'),
-    approver: uniqueColumnValues(listRows, 'approver'),
-    status: uniqueColumnValues(listRows, 'status'),
-    grossAmount: [] as string[],
-    netAmount: [] as string[],
-    amountNgn: [] as string[],
-    submitted: [] as string[],
-  }), [listRows]);
+  const columnFilterOptions = useMemo(() => {
+    const textColumns: PaymentColumnKey[] = [
+      'requestNumber',
+      'paymentType',
+      'beneficiary',
+      'description',
+      'currency',
+      'department',
+      'project',
+      'currentStage',
+      'approver',
+      'status',
+    ];
+    const options: Record<PaymentColumnKey, string[]> = {
+      requestNumber: [],
+      paymentType: [],
+      beneficiary: [],
+      description: [],
+      grossAmount: [],
+      netAmount: [],
+      amountNgn: [],
+      currency: [],
+      department: [],
+      project: [],
+      submitted: [],
+      currentStage: [],
+      approver: [],
+      status: [],
+    };
+    for (const column of textColumns) {
+      const withoutColumn = { ...headerFilters };
+      delete withoutColumn[column];
+      const rows = listRows.filter((row) => matchesHeaderFilters(row, withoutColumn));
+      options[column] = uniqueColumnValues(rows, column);
+    }
+    return options;
+  }, [headerFilters, listRows]);
 
   const filteredRows = useMemo(() => {
     const next = listRows.filter((row) => matchesHeaderFilters(row, headerFilters));
@@ -1601,8 +1629,28 @@ export default function PaymentRequestsClient({
     }
   };
 
-  const openRowAction = (row: { requestId: string; requestNumber: string }, action: 'approve' | 'reject' | 'return') => {
-    setRowAction({ requestId: row.requestId, requestNumber: row.requestNumber, action });
+  const openRowAction = (
+    row: {
+      requestId: string;
+      requestNumber: string;
+      title?: string;
+      description?: string;
+      expenseCode?: string;
+      currentStage?: string;
+    },
+    action: 'approve' | 'reject' | 'return',
+  ) => {
+    const title = String(row.title || '').trim();
+    const description = String(row.description || '').trim();
+    setRowAction({
+      requestId: row.requestId,
+      requestNumber: row.requestNumber,
+      title,
+      description: description && description !== title ? description : '',
+      expenseCode: String(row.expenseCode || '').trim(),
+      currentStage: String(row.currentStage || '').trim(),
+      action,
+    });
     setRowActionReason('');
     setToast('');
   };
@@ -1612,6 +1660,11 @@ export default function PaymentRequestsClient({
     const needsReason = rowAction.action === 'reject' || rowAction.action === 'return';
     if (needsReason && rowActionReason.trim().length < 3) {
       setToast(`Please enter a reason for ${rowAction.action}.`);
+      return;
+    }
+    const fmApprove = rowAction.action === 'approve' && /finance\s*manager/i.test(rowAction.currentStage);
+    if (fmApprove && !rowAction.expenseCode.trim()) {
+      setToast('Select a request title before approving.');
       return;
     }
     setRowActionBusy(true);
@@ -1627,13 +1680,29 @@ export default function PaymentRequestsClient({
           reason: needsReason ? rowActionReason.trim() : undefined,
           comment: rowActionReason.trim() || undefined,
           listScope: listScopeForPost,
+          ...(fmApprove
+            ? {
+              expenseCode: rowAction.expenseCode.trim(),
+              title: rowAction.title.trim() || rowAction.expenseCode.trim(),
+              description: rowAction.description.trim(),
+            }
+            : {}),
         }),
       });
       const json = await res.json().catch(() => ({ status: 'error', error: `Unable to ${rowAction.action}.` }));
       if (!res.ok || json.status !== 'success') {
         throw new Error(json.error || `Unable to ${rowAction.action} request.`);
       }
-      const updated = json.data?.request as { requestId?: string; status?: string; currentStage?: string; currentApproverCode?: string | null; currentApproverName?: string | null } | undefined;
+      const updated = json.data?.request as {
+        requestId?: string;
+        status?: string;
+        currentStage?: string;
+        currentApproverCode?: string | null;
+        currentApproverName?: string | null;
+        title?: string;
+        expenseCode?: string;
+        description?: string;
+      } | undefined;
       if (json.data?.workspace) {
         setWorkspace(json.data.workspace as PaymentRequestsWorkspace);
       } else if (updated?.requestId) {
@@ -1645,6 +1714,9 @@ export default function PaymentRequestsClient({
               currentStage: updated.currentStage || row.currentStage,
               currentApproverCode: updated.currentApproverCode ?? row.currentApproverCode,
               currentApproverName: updated.currentApproverName ?? row.currentApproverName,
+              title: updated.title || row.title,
+              expenseCode: updated.expenseCode || row.expenseCode,
+              description: updated.description || row.description,
             }
             : row);
           const amountOf = (row: PaymentRequestRow) => {
@@ -1657,10 +1729,10 @@ export default function PaymentRequestsClient({
           const pending = rows.filter((row) => /pending|submitted|finance review/i.test(row.status));
           const returned = rows.filter((row) => /returned/i.test(row.status));
           const approved = rows.filter((row) => /^approved$/i.test(row.status));
-          const ready = rows.filter((row) => /ready for treasury/i.test(row.status));
+          const ready = rows.filter((row) => /ready for treasury|^partially paid$/i.test(row.status));
           const inProgress = rows.filter((row) => /payment scheduled|payment processing|awaiting retirement|retirement submitted|treasury verification|finance verification/i.test(row.status));
           const paidMonth = rows.filter((row) => {
-            if (!/paid|completed|retired|closed/i.test(row.status)) return false;
+            if (!/^(paid|completed|retired|closed)$/i.test(row.status)) return false;
             const paidAt = row.paidAt ? new Date(row.paidAt) : row.updatedAt ? new Date(row.updatedAt) : null;
             return Boolean(paidAt && paidAt.getMonth() === now.getMonth() && paidAt.getFullYear() === now.getFullYear());
           });
@@ -1947,6 +2019,12 @@ export default function PaymentRequestsClient({
             </button>
           </div>
         ) : null}
+        {searchAcrossStatuses ? (
+          <div className="border-b border-sky-100 bg-sky-50 px-4 py-2 text-xs font-medium text-sky-900">
+            Search is looking through every status, including pending and paid
+            {headerFilterCount ? '. A column filter is still applied.' : '.'}
+          </div>
+        ) : null}
         <div className="flex gap-1 overflow-x-auto border-b border-slate-100 px-3 pt-3">
           {tabs.map((item) => (
             <button
@@ -2125,7 +2203,13 @@ export default function PaymentRequestsClient({
         {(sortKey || headerFilterCount) ? (
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/80 px-3 py-1.5">
             <p className="text-[11px] font-medium text-slate-600">
-              {sortKey ? `Sorted by ${PAYMENT_COLUMN_LABELS[sortKey]} (${sortDir === 'asc' ? 'A→Z' : 'Z→A'})` : 'Column filters on'}
+              {sortKey ? `Sorted by ${PAYMENT_COLUMN_LABELS[sortKey]} (${
+                isNumericColumn(sortKey)
+                  ? (sortDir === 'asc' ? 'low → high' : 'high → low')
+                  : isDateColumn(sortKey)
+                    ? (sortDir === 'asc' ? 'oldest → newest' : 'newest → oldest')
+                    : (sortDir === 'asc' ? 'A→Z' : 'Z→A')
+              })` : 'Column filters on'}
               {headerFilterCount ? ` · ${headerFilterCount} header filter${headerFilterCount === 1 ? '' : 's'}` : ''}
               <span className="text-slate-400"> · Click a column title to sort, arrow to filter</span>
             </p>
@@ -2230,7 +2314,7 @@ export default function PaymentRequestsClient({
               <p className="mt-2 text-sm font-semibold text-slate-800">
                 {listMode === 'team'
                   ? (workspace.viewer?.teamReportCount ? 'No team payment requests yet' : 'No direct reports')
-                  : 'No payment requests yet'}
+                  : query.trim() ? 'No payments match that search' : 'No payment requests yet'}
               </p>
               {listMode === 'team' ? (
                 <p className="mt-1 text-sm text-slate-500">
@@ -2453,7 +2537,7 @@ export default function PaymentRequestsClient({
                     <p className="mt-3 text-sm font-semibold text-slate-800">
                       {listMode === 'team'
                         ? (workspace.viewer?.teamReportCount ? 'No team payment requests yet' : 'No direct reports')
-                        : 'No payment requests yet'}
+                        : query.trim() ? 'No payments match that search' : 'No payment requests yet'}
                     </p>
                     <p className="mt-1 text-sm text-slate-500">
                       {listMode === 'team'
@@ -3095,11 +3179,13 @@ export default function PaymentRequestsClient({
             <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
               <div>
                 <h3 className="text-base font-semibold text-slate-900">
-                  {rowAction.action === 'approve'
-                    ? 'Approve payment'
-                    : rowAction.action === 'return'
-                      ? 'Return payment'
-                      : 'Reject payment'}
+                  {rowAction.action === 'approve' && /finance\s*manager/i.test(rowAction.currentStage)
+                    ? 'Confirm request title before approving'
+                    : rowAction.action === 'approve'
+                      ? 'Approve payment'
+                      : rowAction.action === 'return'
+                        ? 'Return payment'
+                        : 'Reject payment'}
                 </h3>
                 <p className="mt-1 text-sm text-slate-500">{rowAction.requestNumber}</p>
               </div>
@@ -3113,7 +3199,47 @@ export default function PaymentRequestsClient({
               </button>
             </div>
             <div className="space-y-3 px-5 py-4">
-              {rowAction.action === 'approve' ? (
+              {rowAction.action === 'approve' && /finance\s*manager/i.test(rowAction.currentStage) ? (
+                <>
+                  <p className="text-sm text-slate-600">
+                    Verify or correct the request title if the requester selected the wrong one.
+                  </p>
+                  <label className="block text-sm">
+                    <span className="mb-1 block font-medium text-slate-700">Request title *</span>
+                    <select
+                      value={rowAction.expenseCode}
+                      onChange={(e) => {
+                        const code = e.target.value;
+                        const option = (lookups?.expenseCodes || []).find((item) => item.expenseCode === code);
+                        setRowAction((current) => current
+                          ? {
+                            ...current,
+                            expenseCode: code,
+                            title: option?.label || code,
+                          }
+                          : current);
+                      }}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#DBEAFE]"
+                    >
+                      <option value="">Select request title</option>
+                      {(lookups?.expenseCodes || []).map((item) => (
+                        <option key={item.expenseCode} value={item.expenseCode}>{item.label}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block text-sm">
+                    <span className="mb-1 block font-medium text-slate-700">Request Detail</span>
+                    <input
+                      value={rowAction.description}
+                      onChange={(e) => setRowAction((current) => current
+                        ? { ...current, description: e.target.value }
+                        : current)}
+                      placeholder="Optional correction to request detail"
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#DBEAFE]"
+                    />
+                  </label>
+                </>
+              ) : rowAction.action === 'approve' ? (
                 <p className="text-sm text-slate-600">
                   Confirm approval for this stage. You can add an optional comment below.
                   Need a question answered first? Use Comment on the request instead of returning it.
@@ -3152,7 +3278,12 @@ export default function PaymentRequestsClient({
               </button>
               <button
                 type="button"
-                disabled={rowActionBusy}
+                disabled={
+                  rowActionBusy
+                  || (rowAction.action === 'approve'
+                    && /finance\s*manager/i.test(rowAction.currentStage)
+                    && !rowAction.expenseCode.trim())
+                }
                 onClick={() => void submitRowAction()}
                 className={`rounded-xl px-3.5 py-2 text-sm font-semibold text-white disabled:opacity-60 ${
                   rowAction.action === 'approve'
@@ -3164,11 +3295,13 @@ export default function PaymentRequestsClient({
               >
                 {rowActionBusy
                   ? 'Saving…'
-                  : rowAction.action === 'approve'
-                    ? 'Confirm approve'
-                    : rowAction.action === 'return'
-                      ? 'Confirm return'
-                      : 'Confirm reject'}
+                  : rowAction.action === 'approve' && /finance\s*manager/i.test(rowAction.currentStage)
+                    ? 'Confirm & Approve'
+                    : rowAction.action === 'approve'
+                      ? 'Confirm approve'
+                      : rowAction.action === 'return'
+                        ? 'Confirm return'
+                        : 'Confirm reject'}
               </button>
             </div>
           </div>

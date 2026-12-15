@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { provisionMissingDirectoryAccounts } from '@/lib/auth/auth-store';
 import { AUTH_COOKIE, verifySessionToken } from '@/lib/auth/session';
 import { shouldKeepReservedEmployeeCode } from '@/lib/employee-code-allocator';
 import {
@@ -846,6 +847,11 @@ export async function POST(request: Request) {
   storeOverrides.set(employeeId, override);
   invalidatePayrollEmployeeCache();
   invalidatePayrollEmployeeOptionsCache();
+  try {
+    await provisionMissingDirectoryAccounts();
+  } catch (error) {
+    console.warn('[HRIS] Login account was not created for the new employee:', error instanceof Error ? error.message : error);
+  }
 
   draftRec.status = 'created';
   draftRec.updatedAt = nowIso();

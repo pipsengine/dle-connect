@@ -269,7 +269,7 @@ ORDER BY [UpdatedAt] DESC
   });
   const highValue = pending.filter((row) => Number(row.Amount || 0) >= 10_000_000);
   const awaitingRelease = rows.filter((row) =>
-    /ready for treasury|awaiting release|final release/i.test(`${statusOf(row)} ${String(row.CurrentStage || '')}`));
+    /ready for treasury|partially paid|awaiting release|final release/i.test(`${statusOf(row)} ${String(row.CurrentStage || '')}`));
   const sum = (list: typeof rows) => list.reduce((total, row) => total + Number(row.Amount || 0), 0);
 
   const badges: FinanceBadgeSnapshot = {

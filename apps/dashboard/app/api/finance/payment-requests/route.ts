@@ -652,16 +652,27 @@ export async function POST(request: Request) {
         paymentEvidenceUpload: body.paymentEvidenceUpload && typeof body.paymentEvidenceUpload === 'object'
           ? body.paymentEvidenceUpload
           : undefined,
+        settlement: body.settlement,
+        paymentAmount: body.paymentAmount == null || body.paymentAmount === ''
+          ? null
+          : Number(body.paymentAmount),
         retirementEvidenceUploads: Array.isArray(body.retirementEvidenceUploads)
           ? body.retirementEvidenceUploads
           : undefined,
+        expenseCode: body.expenseCode == null ? undefined : String(body.expenseCode),
+        title: body.title == null ? undefined : String(body.title),
+        description: body.description == null ? undefined : String(body.description),
       });
       const actions = result.request
         ? await listPaymentRequestActions(result.request.requestId)
         : [];
       const message = transition === 'do-not-pay'
         ? `${result.request?.requestNumber || 'Request'} will not be paid and has been cancelled.`
-        : 'Payment request updated.';
+        : /^partially paid$/i.test(String(result.request?.status || ''))
+          ? `${result.request?.requestNumber || 'Request'} partial payment recorded. The balance stays with Treasury.`
+          : transition === 'mark-paid'
+            ? `${result.request?.requestNumber || 'Request'} is fully paid.`
+            : 'Payment request updated.';
       console.info('[perf] POST /api/finance/payment-requests transition', { transition, ms: Date.now() - started });
       return jsonOk({
         ...result,

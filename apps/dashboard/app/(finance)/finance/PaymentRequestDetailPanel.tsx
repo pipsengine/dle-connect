@@ -8,6 +8,7 @@ import {
 } from '@/lib/finance-intelligence/payment-invoice-category';
 import { filterDocumentPaymentActions } from '@/lib/finance-intelligence/payment-action-visibility';
 import { paymentProjectDetailFields } from '@/lib/finance-intelligence/payment-request-departments';
+import { paymentAmountPaid, paymentBalance, readPaymentDisbursements } from '@/lib/finance-intelligence/payment-disbursements';
 import PaymentAttachmentLinks from '@/app/(finance)/finance/PaymentAttachmentLinks';
 import PaymentRequestCommentsThread from '@/app/(finance)/finance/PaymentRequestCommentsThread';
 import { MessageSquare } from 'lucide-react';
@@ -57,8 +58,11 @@ export default function PaymentRequestDetailPanel({
   const retirementNote = String(request.retirement?.note || '');
   const visibleActions = [
     ...filterDocumentPaymentActions(actions),
-    ...actions.filter((item) => /^do-not-pay$/i.test(String(item.actionType || ''))),
+    ...actions.filter((item) => /^(do-not-pay|partial-payment|mark-paid)$/i.test(String(item.actionType || ''))),
   ];
+  const amountPaid = paymentAmountPaid(request.treasury);
+  const balance = paymentBalance(request.netAmount, request.treasury);
+  const disbursements = readPaymentDisbursements(request.treasury);
 
   const fields: Array<[string, string]> = [
     ['Request #', request.requestNumber],
@@ -68,6 +72,12 @@ export default function PaymentRequestDetailPanel({
     ['Beneficiary', request.beneficiaryName || '—'],
     ['Bank', request.beneficiaryBankSummary || '—'],
     ['Net amount', money(request.netAmount, request.currencyCode)],
+    ...(amountPaid > 0
+      ? [
+          ['Amount paid', money(amountPaid, request.currencyCode)] as [string, string],
+          ['Balance', money(balance, request.currencyCode)] as [string, string],
+        ]
+      : []),
     ['Site', request.paymentSiteName || request.paymentSiteCode || '—'],
     ['Expense code', request.expenseCode || '—'],
     ['Department', request.department || '—'],
@@ -119,6 +129,27 @@ export default function PaymentRequestDetailPanel({
           </div>
         ))}
       </dl>
+
+      {disbursements.length ? (
+        <section>
+          <h4 className="mb-2 text-sm font-semibold text-slate-900">Payments made</h4>
+          <ul className="space-y-2">
+            {disbursements.map((item) => (
+              <li key={item.id || `${item.paidAt}-${item.amount}`} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+                <div className="flex justify-between gap-3">
+                  <span className="font-semibold text-slate-800">{item.kind === 'final' ? 'Final payment' : 'Partial payment'}</span>
+                  <span className="tabular-nums">{money(item.amount, item.currencyCode || request.currencyCode)}</span>
+                </div>
+                <p className="mt-1 text-xs text-slate-500">
+                  {fmtDate(item.paidAt)} · {item.paidBy || 'Treasury'}
+                  {item.evidenceOriginalName ? ` · ${item.evidenceOriginalName}` : ''}
+                </p>
+                {item.note ? <p className="mt-1 text-xs text-slate-600">{item.note}</p> : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <section>
         <h4 className="mb-2 text-sm font-semibold text-slate-900">Payment evidence</h4>

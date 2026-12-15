@@ -293,7 +293,7 @@ export const canCancelOwnPaymentRequest = (
 /** Fully approved (or later) payment document may be downloaded as PDF. */
 export const canDownloadPaymentDocumentPdf = (
   request: Pick<PaymentRequestRow, 'status'>,
-) => /ready for treasury|approved|payment scheduled|payment processing|paid|awaiting retirement|retirement submitted|treasury verification|retired|completed|closed|posted/i.test(
+) => /ready for treasury|approved|payment scheduled|payment processing|partially paid|paid|awaiting retirement|retirement submitted|treasury verification|retired|completed|closed|posted/i.test(
   String(request.status || ''),
 );
 
