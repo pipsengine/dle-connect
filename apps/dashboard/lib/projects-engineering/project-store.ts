@@ -20,6 +20,7 @@ type PmRow = {
   ProjectManagerUsername: string | null;
   RegistryId: string | null;
   ContractValue: number;
+  BudgetedValue: number | null;
   Currency: string;
   Location: string | null;
   PlannedStart: Date | string;
@@ -85,6 +86,7 @@ const fromTimesheet = (row: TimesheetProject): Project => {
     manager: row.projectManager || 'Unassigned',
     managerEmployeeCode: '',
     contractValue: 0,
+    budgetedValue: 0,
     currency: 'NGN',
     start: toDateOnly(created, 0),
     finish: toDateOnly(created, 365),
@@ -113,6 +115,7 @@ const fromPmRow = (row: PmRow): Project => ({
   managerEmployeeCode: row.ProjectManagerEmployeeCode || undefined,
   managerUsername: row.ProjectManagerUsername || undefined,
   contractValue: Number(row.ContractValue || 0),
+  budgetedValue: Number(row.BudgetedValue || 0),
   currency: row.Currency || 'NGN',
   start: toDateOnly(row.PlannedStart),
   finish: toDateOnly(row.PlannedFinish, 365),
@@ -150,7 +153,7 @@ const readPmRows = async (): Promise<PmRow[]> => {
       CONVERT(nvarchar(36), [ProjectId]) AS [ProjectId],
       [ProjectCode], [ProjectName], [ProjectType], [ClientName], [BusinessUnit],
       [ProjectManagerName], [ProjectManagerEmployeeCode], [ProjectManagerUsername], [RegistryId],
-      [ContractValue], [Currency], [Location], [PlannedStart], [PlannedFinish],
+      [ContractValue], [BudgetedValue], [Currency], [Location], [PlannedStart], [PlannedFinish],
       [Phase], [Status], [Health], [PlannedProgress], [ActualProgress],
       [SchedulePerformanceIndex], [CostPerformanceIndex], [Description], [CreatedAt]
     FROM [pm].[Projects]
@@ -178,6 +181,7 @@ const upsertPmProfile = async (
     .input('ProjectManagerUsername', sql.NVarChar(120), project.managerUsername || null)
     .input('RegistryId', sql.NVarChar(80), project.registryId || project.id || null)
     .input('ContractValue', sql.Decimal(19, 4), Number(project.contractValue || 0))
+    .input('BudgetedValue', sql.Decimal(19, 4), Number(project.budgetedValue || 0))
     .input('Currency', sql.Char(3), (project.currency || 'NGN').slice(0, 3).toUpperCase())
     .input('Location', sql.NVarChar(200), project.location || null)
     .input('PlannedStart', sql.Date, project.start)
@@ -206,6 +210,7 @@ WHEN MATCHED THEN UPDATE SET
   [ProjectManagerUsername]=@ProjectManagerUsername,
   [RegistryId]=@RegistryId,
   [ContractValue]=@ContractValue,
+  [BudgetedValue]=@BudgetedValue,
   [Currency]=@Currency,
   [Location]=@Location,
   [PlannedStart]=@PlannedStart,
@@ -223,13 +228,13 @@ WHEN MATCHED THEN UPDATE SET
 WHEN NOT MATCHED THEN INSERT (
   [ProjectCode],[ProjectName],[ProjectType],[ClientName],[BusinessUnit],
   [ProjectManagerName],[ProjectManagerEmployeeCode],[ProjectManagerUsername],[RegistryId],
-  [ContractValue],[Currency],[Location],[PlannedStart],[PlannedFinish],
+  [ContractValue],[BudgetedValue],[Currency],[Location],[PlannedStart],[PlannedFinish],
   [Phase],[Status],[Health],[PlannedProgress],[ActualProgress],
   [SchedulePerformanceIndex],[CostPerformanceIndex],[Description],[CreatedBy]
 ) VALUES (
   @ProjectCode,@ProjectName,@ProjectType,@ClientName,@BusinessUnit,
   @ProjectManagerName,@ProjectManagerEmployeeCode,@ProjectManagerUsername,@RegistryId,
-  @ContractValue,@Currency,@Location,@PlannedStart,@PlannedFinish,
+  @ContractValue,@BudgetedValue,@Currency,@Location,@PlannedStart,@PlannedFinish,
   @Phase,@Status,@Health,@PlannedProgress,@ActualProgress,
   @SchedulePerformanceIndex,@CostPerformanceIndex,@Description,@CreatedBy
 );
@@ -309,6 +314,7 @@ export const createProjectRecord = async (
     managerEmployeeId: input.projectManagerId,
     managerUsername: input.projectManagerUsername,
     contractValue: input.contractValue,
+    budgetedValue: Number(input.budgetedValue || 0),
     currency: input.currency,
     start: input.plannedStart.slice(0, 10),
     finish: input.plannedFinish.slice(0, 10),
@@ -358,6 +364,7 @@ export const updateProjectRecord = async (
     projectType: input.projectType ?? existing.projectType,
     currency: input.currency ?? existing.currency,
     contractValue: input.contractValue ?? existing.contractValue,
+    budgetedValue: input.budgetedValue ?? existing.budgetedValue ?? 0,
     start: input.plannedStart?.slice(0, 10) ?? existing.start,
     finish: input.plannedFinish?.slice(0, 10) ?? existing.finish,
     manager: input.projectManagerName ?? existing.manager,

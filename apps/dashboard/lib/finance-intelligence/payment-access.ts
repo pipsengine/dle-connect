@@ -40,6 +40,13 @@ export const isGlobalSuperAdminActor = (actor: PaymentAccessActor) => {
   return (actor.roles || []).some((role) => /^super administrator$/i.test(String(role || '').trim()));
 };
 
+/** Project cost analysis (Budgeted / Actual / Variance) — FM, CFO, Global Super Admin only. */
+export const canViewProjectCostAnalysis = (actor: PaymentAccessActor) => {
+  if (isGlobalSuperAdminActor(actor)) return true;
+  return (actor.roles || []).some((role) =>
+    /^(cfo|finance manager)$/i.test(String(role || '').trim()));
+};
+
 /** Finance department membership or core Finance specialist role. */
 export const isFinanceDepartmentActor = (actor: PaymentAccessActor) => {
   const text = `${actor.department || ''} ${actor.unit || ''}`.trim().toLowerCase();

@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Button, Card, DataTable, KpiCard, MiniBar, PageHeading, Progress, Status, Toolbar } from '@/components/projects-engineering/UI';
 import { ManHourUtilizationPanel } from '@/components/projects-engineering/ManHourUtilizationPanel';
 import { CostControlOverviewFigma } from '@/components/projects-engineering/CostControlOverviewFigma';
-import { deriveProjectCostSnapshot } from '@/lib/projects-engineering/cost-control';
+import { deriveProjectCostSnapshot, projectBudgetSourceLabel } from '@/lib/projects-engineering/cost-control';
 import { useProjectPaymentMap, useProjectPaymentPosition } from '@/lib/projects-engineering/use-project-payment-costs';
 import { money } from '@/lib/projects-engineering/format';
 import type { Project } from '@/lib/projects-engineering/types';
@@ -305,7 +305,7 @@ export function CostControlWorkbench() {
             {!portfolio.snaps.some((x) => x.snap.vac < 0) ? (
               <div>
                 <b>No forecast overruns on current profiles</b>
-                <p>Disbursed and open project payments are within the contract value.</p>
+                <p>Disbursed and open project payments are within the budgeted value (BAC).</p>
               </div>
             ) : null}
           </div>
@@ -326,7 +326,7 @@ export function BudgetBaseline({ project }: ProjectProps) {
   return (
     <>
       <div className="kpi-grid five">
-        <KpiCard label="Current BAC" value={money(snap.bac, project.currency)} delta="Live contract value" />
+        <KpiCard label="Current BAC" value={money(snap.bac, project.currency)} delta={projectBudgetSourceLabel(project)} />
         <KpiCard label="Status" value={project.status} delta={project.phase} tone="indigo" />
         <KpiCard label="Health" value={snap.health} delta={`CPI ${snap.cpi.toFixed(2)}`} tone="amber" />
         <KpiCard label="Actual" value={money(snap.actual, project.currency)} delta={snap.fromPayments ? 'Disbursed payments' : 'Loading payments'} tone="cyan" />
@@ -369,7 +369,7 @@ export function Commitments({ project }: ProjectProps) {
     <>
       <div className="kpi-grid five">
         <KpiCard label="Total Commitments" value={money(snap.commitments, project.currency)} delta={snap.fromPayments ? 'Open project payments' : 'Loading payments'} />
-        <KpiCard label="BAC" value={money(snap.bac, project.currency)} delta="Contract value" tone="indigo" />
+        <KpiCard label="BAC" value={money(snap.bac, project.currency)} delta={projectBudgetSourceLabel(project)} tone="indigo" />
         <KpiCard label="Available" value={money(Math.max(0, snap.bac - snap.commitments - snap.actual), project.currency)} delta="BAC − actual − open" tone="cyan" />
         <KpiCard label="Status" value={project.status} delta={project.health} tone="amber" />
         <KpiCard label="Open items" value={String(rows.length)} delta="Not yet disbursed" tone="purple" />
@@ -467,7 +467,7 @@ export function Forecast({ project }: ProjectProps) {
   return (
     <>
       <div className="kpi-grid five">
-        <KpiCard label="BAC" value={money(snap.bac, project.currency)} delta="Approved baseline proxy" />
+        <KpiCard label="BAC" value={money(snap.bac, project.currency)} delta={projectBudgetSourceLabel(project)} />
         <KpiCard label="Actual" value={money(snap.actual, project.currency)} delta={snap.fromPayments ? 'Disbursed payments' : 'Loading payments'} tone="cyan" />
         <KpiCard label="ETC (cost)" value={money(snap.etc, project.currency)} delta="Money remaining proxy" tone="purple" />
         <KpiCard label="EAC" value={money(snap.eac, project.currency)} delta="Forecast final cost" tone="amber" />

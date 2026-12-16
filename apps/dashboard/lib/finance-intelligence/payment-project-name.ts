@@ -3,25 +3,45 @@ import { isCorporateOrPlaceholderProjectCode } from '@/lib/finance-intelligence/
 
 const compact = (value: unknown) => String(value ?? '').trim();
 
-let cache: { at: number; names: Map<string, string> } | null = null;
+type ProjectMeta = { name: string; client: string; budgetedValue: number };
 
-const loadNames = async () => {
+let cache: { at: number; byCode: Map<string, ProjectMeta> } | null = null;
+
+const normalizeClient = (value: unknown) => {
+  const client = compact(value);
+  if (!client || /^client\s*tbd$/i.test(client)) return '';
+  return client;
+};
+
+const emptyMeta = (): ProjectMeta => ({ name: '', client: '', budgetedValue: 0 });
+
+const loadMeta = async () => {
   const now = Date.now();
-  if (cache && now - cache.at < 60_000) return cache.names;
+  if (cache && now - cache.at < 60_000) return cache.byCode;
   const projects = await listAllProjects().catch(() => []);
-  const names = new Map<string, string>();
+  const byCode = new Map<string, ProjectMeta>();
   for (const project of projects) {
     const code = compact(project.code).toUpperCase();
-    const name = compact(project.name);
-    if (code && name) names.set(code, name);
+    if (!code) continue;
+    byCode.set(code, {
+      name: compact(project.name),
+      client: normalizeClient(project.client),
+      budgetedValue: Number(project.budgetedValue || 0),
+    });
   }
-  cache = { at: now, names };
-  return names;
+  cache = { at: now, byCode };
+  return byCode;
 };
 
-export const lookupPaymentProjectName = async (projectCode?: string | null) => {
+export const lookupPaymentProjectMeta = async (projectCode?: string | null): Promise<ProjectMeta> => {
   const code = compact(projectCode);
-  if (!code || isCorporateOrPlaceholderProjectCode(code)) return '';
-  const names = await loadNames();
-  return names.get(code.toUpperCase()) || '';
+  if (!code || isCorporateOrPlaceholderProjectCode(code)) return emptyMeta();
+  const byCode = await loadMeta();
+  return byCode.get(code.toUpperCase()) || emptyMeta();
 };
+
+export const lookupPaymentProjectName = async (projectCode?: string | null) =>
+  (await lookupPaymentProjectMeta(projectCode)).name;
+
+export const lookupPaymentProjectClient = async (projectCode?: string | null) =>
+  (await lookupPaymentProjectMeta(projectCode)).client;

@@ -28,7 +28,8 @@ import {
   paymentUsesProcurementHat,
   resolvePaymentDepartmentHat,
 } from '@/lib/finance-intelligence/payment-department-hats';
-import { lookupPaymentProjectName } from '@/lib/finance-intelligence/payment-project-name';
+import { lookupPaymentProjectMeta } from '@/lib/finance-intelligence/payment-project-name';
+import { paymentPositionForProject } from '@/lib/projects-engineering/payment-cost-store';
 
 export const ALLOWED_PAYMENT_CURRENCIES = ['NGN', 'USD', 'EUR', 'GBP'] as const;
 export const PAYMENT_TYPES = [
@@ -211,6 +212,12 @@ export type PaymentRequestRow = {
   projectCode: string;
   /** Resolved from the project register for payment details. Not stored on the request. */
   projectName?: string;
+  /** Resolved from the project register for payment details. Not stored on the request. */
+  projectClient?: string;
+  /** Resolved from the project register for financial context. Not stored on the request. */
+  projectBudgetedValue?: number;
+  /** Live disbursed payment spend for the project. Not stored on the request. */
+  projectActualSpend?: number;
   priority: string;
   requiredDate: string | null;
   requesterCode: string;
@@ -743,7 +750,16 @@ WHERE [RequestId] = @RequestId OR [RequestNumber] = @RequestId
     const row = result.recordset?.[0] as Record<string, unknown> | undefined;
     if (!row) return null;
     const mapped = mapRow(row);
-    mapped.projectName = await lookupPaymentProjectName(mapped.projectCode);
+    const projectMeta = await lookupPaymentProjectMeta(mapped.projectCode);
+    mapped.projectName = projectMeta.name;
+    mapped.projectClient = projectMeta.client;
+    mapped.projectBudgetedValue = projectMeta.budgetedValue;
+    if (mapped.projectCode && !isCorporateOrPlaceholderProjectCode(mapped.projectCode)) {
+      const position = await paymentPositionForProject(mapped.projectCode).catch(() => null);
+      mapped.projectActualSpend = Number(position?.actual || 0);
+    } else {
+      mapped.projectActualSpend = undefined;
+    }
     return mapped;
   } catch {
     return null;
@@ -4625,6 +4641,19 @@ WHERE [RequestId] = @RequestId
   }
 
   refreshProjectPaymentCosts();
-  request.projectName = request.projectName || await lookupPaymentProjectName(request.projectCode);
+  if (!request.projectName || !request.projectClient || request.projectBudgetedValue == null) {
+    const projectMeta = await lookupPaymentProjectMeta(request.projectCode);
+    request.projectName = request.projectName || projectMeta.name;
+    request.projectClient = request.projectClient || projectMeta.client;
+    if (request.projectBudgetedValue == null) request.projectBudgetedValue = projectMeta.budgetedValue;
+  }
+  if (
+    request.projectActualSpend == null
+    && request.projectCode
+    && !isCorporateOrPlaceholderProjectCode(request.projectCode)
+  ) {
+    const position = await paymentPositionForProject(request.projectCode).catch(() => null);
+    request.projectActualSpend = Number(position?.actual || 0);
+  }
   return { request };
 };

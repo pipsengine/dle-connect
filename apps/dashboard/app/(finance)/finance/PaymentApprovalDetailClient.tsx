@@ -9,16 +9,21 @@ import {
   Ban,
   CheckCircle2,
   Clock3,
+  Coins,
   Download,
   FileText,
   FileUp,
   Loader2,
   MessageSquare,
   Paperclip,
+  Scale,
+  Target,
+  TrendingDown,
+  TrendingUp,
   XCircle,
 } from 'lucide-react';
 import type { PaymentRequestActionRow, PaymentRequestAttachment, PaymentRequestCommentRow, PaymentRequestRow } from '@/lib/finance-intelligence/payment-requests-service';
-import { paymentProjectDetailFields } from '@/lib/finance-intelligence/payment-request-departments';
+import { isCorporateOrPlaceholderProjectCode, paymentProjectDetailFields } from '@/lib/finance-intelligence/payment-request-departments';
 import { paymentAmountPaid, paymentBalance } from '@/lib/finance-intelligence/payment-disbursements';
 import {
   isExpenseNoPoPayment,
@@ -88,6 +93,7 @@ type DetailPayload = {
     canDownloadPdf?: boolean;
     canSubmitRetirement?: boolean;
     canDoNotPay?: boolean;
+    canViewProjectCostAnalysis?: boolean;
   };
 };
 
@@ -224,6 +230,11 @@ export default function PaymentApprovalDetailClient({ returnTo = '' }: { returnT
           request: {
             ...(json.data.request as PaymentRequestRow),
             projectName: (json.data.request as PaymentRequestRow).projectName || prev?.request.projectName,
+            projectClient: (json.data.request as PaymentRequestRow).projectClient || prev?.request.projectClient,
+            projectBudgetedValue: (json.data.request as PaymentRequestRow).projectBudgetedValue
+              ?? prev?.request.projectBudgetedValue,
+            projectActualSpend: (json.data.request as PaymentRequestRow).projectActualSpend
+              ?? prev?.request.projectActualSpend,
           },
           actions: (json.data.actions as PaymentRequestActionRow[]) || prev?.actions || [],
           comments: prev?.comments || [],
@@ -342,6 +353,11 @@ export default function PaymentApprovalDetailClient({ returnTo = '' }: { returnT
           request: {
             ...(json.data.request as PaymentRequestRow),
             projectName: (json.data.request as PaymentRequestRow).projectName || prev?.request.projectName,
+            projectClient: (json.data.request as PaymentRequestRow).projectClient || prev?.request.projectClient,
+            projectBudgetedValue: (json.data.request as PaymentRequestRow).projectBudgetedValue
+              ?? prev?.request.projectBudgetedValue,
+            projectActualSpend: (json.data.request as PaymentRequestRow).projectActualSpend
+              ?? prev?.request.projectActualSpend,
           },
           actions: (json.data.actions as PaymentRequestActionRow[]) || prev?.actions || [],
           comments: prev?.comments || [],
@@ -414,6 +430,11 @@ export default function PaymentApprovalDetailClient({ returnTo = '' }: { returnT
           request: {
             ...(json.data.request as PaymentRequestRow),
             projectName: (json.data.request as PaymentRequestRow).projectName || prev?.request.projectName,
+            projectClient: (json.data.request as PaymentRequestRow).projectClient || prev?.request.projectClient,
+            projectBudgetedValue: (json.data.request as PaymentRequestRow).projectBudgetedValue
+              ?? prev?.request.projectBudgetedValue,
+            projectActualSpend: (json.data.request as PaymentRequestRow).projectActualSpend
+              ?? prev?.request.projectActualSpend,
           },
           actions: (json.data.actions as PaymentRequestActionRow[]) || prev?.actions || [],
           comments: prev?.comments || [],
@@ -632,7 +653,7 @@ export default function PaymentApprovalDetailClient({ returnTo = '' }: { returnT
               ['Payment site', request.paymentSiteName || request.paymentSiteCode || '—'],
               ['Department', request.department || '—'],
               ['Location', request.location || '—'],
-              ...paymentProjectDetailFields(request.projectCode, request.projectName),
+              ...paymentProjectDetailFields(request.projectCode, request.projectName, request.projectClient),
               ['Invoice', request.invoiceNumber || '—'],
               ['Category', supplierInvoiceCategoryLabel(request) || '—'],
               ...(isExpenseNoPoPayment(request) && request.payload?.expenseNature
@@ -712,6 +733,140 @@ export default function PaymentApprovalDetailClient({ returnTo = '' }: { returnT
               </li>
             ))}
           </ul>
+          {detail.viewer?.canViewProjectCostAnalysis ? (() => {
+            const hasProject = Boolean(request.projectCode)
+              && !isCorporateOrPlaceholderProjectCode(request.projectCode);
+            const budgeted = hasProject ? Number(request.projectBudgetedValue || 0) : null;
+            const actual = hasProject ? Number(request.projectActualSpend || 0) : null;
+            const variance = budgeted != null && actual != null ? budgeted - actual : null;
+            const utilisation = budgeted != null && budgeted > 0 && actual != null
+              ? Math.min(999, (actual / budgeted) * 100)
+              : null;
+            const barPct = utilisation == null ? 0 : Math.min(100, utilisation);
+            const overBudget = variance != null && variance < 0;
+            const underBudget = variance != null && variance > 0;
+            const noBudget = hasProject && (budgeted == null || budgeted <= 0);
+            const statusLabel = !hasProject
+              ? 'No project'
+              : noBudget
+                ? 'Budget not set'
+                : overBudget
+                  ? 'Over budget'
+                  : underBudget
+                    ? 'Under budget'
+                    : 'On budget';
+            const statusTone = !hasProject || noBudget
+              ? 'border-slate-200 bg-slate-50 text-slate-600'
+              : overBudget
+                ? 'border-rose-200 bg-rose-50 text-rose-700'
+                : underBudget
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                  : 'border-sky-200 bg-sky-50 text-sky-700';
+            const barTone = overBudget || (utilisation != null && utilisation >= 100)
+              ? 'bg-rose-500'
+              : utilisation != null && utilisation >= 85
+                ? 'bg-amber-500'
+                : 'bg-[#008FD5]';
+            const VarianceIcon = overBudget ? TrendingDown : TrendingUp;
+
+            return (
+              <div className="mt-5 overflow-hidden rounded-xl border border-slate-200/90 bg-gradient-to-b from-slate-50/80 to-white">
+                <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-3.5 py-3">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
+                      Project cost analysis
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      {hasProject ? request.projectCode : 'Corporate / no project'}
+                      {hasProject && request.projectName ? ` · ${request.projectName}` : ''}
+                    </p>
+                  </div>
+                  <span className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${statusTone}`}>
+                    {statusLabel}
+                  </span>
+                </div>
+
+                {hasProject ? (
+                  <div className="space-y-3 px-3.5 py-3.5">
+                    <div>
+                      <div className="mb-1.5 flex items-center justify-between text-[11px] text-slate-500">
+                        <span>Budget utilisation</span>
+                        <span className="font-semibold text-slate-700">
+                          {utilisation == null ? '—' : `${utilisation.toFixed(utilisation >= 100 ? 0 : 1)}%`}
+                        </span>
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-full bg-slate-200/80">
+                        <div
+                          className={`h-full rounded-full transition-all ${barTone}`}
+                          style={{ width: `${noBudget ? 0 : barPct}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid gap-2">
+                      <div className="flex items-center gap-3 rounded-lg border border-slate-100 bg-white px-3 py-2.5">
+                        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EAF6FF] text-[#008FD5]">
+                          <Target className="h-4 w-4" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Budgeted Value</p>
+                          <p className="truncate text-sm font-semibold tabular-nums text-slate-900">
+                            {budgeted == null ? '—' : fmtMoney(budgeted, 'NGN')}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-3 rounded-lg border border-slate-100 bg-white px-3 py-2.5">
+                        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+                          <Coins className="h-4 w-4" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Actual</p>
+                          <p className="truncate text-sm font-semibold tabular-nums text-slate-900">
+                            {actual == null ? '—' : fmtMoney(actual, 'NGN')}
+                          </p>
+                        </div>
+                      </div>
+                      <div className={`flex items-center gap-3 rounded-lg border px-3 py-2.5 ${
+                        overBudget
+                          ? 'border-rose-100 bg-rose-50/60'
+                          : underBudget
+                            ? 'border-emerald-100 bg-emerald-50/60'
+                            : 'border-slate-100 bg-white'
+                      }`}
+                      >
+                        <span className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                          overBudget
+                            ? 'bg-rose-100 text-rose-700'
+                            : underBudget
+                              ? 'bg-emerald-100 text-emerald-700'
+                              : 'bg-slate-100 text-slate-600'
+                        }`}
+                        >
+                          {variance == null ? <Scale className="h-4 w-4" /> : <VarianceIcon className="h-4 w-4" />}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Variance</p>
+                          <p className={`truncate text-sm font-semibold tabular-nums ${
+                            overBudget ? 'text-rose-700' : underBudget ? 'text-emerald-700' : 'text-slate-900'
+                          }`}
+                          >
+                            {variance == null ? '—' : fmtMoney(variance, 'NGN')}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            {overBudget ? 'Spend exceeds budget' : underBudget ? 'Remaining vs budget' : 'Budgeted − Actual'}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="px-3.5 py-4 text-xs leading-relaxed text-slate-500">
+                    No project linked — cost analysis is not applicable for corporate / overhead payments.
+                  </p>
+                )}
+              </div>
+            );
+          })() : null}
         </section>
 
         <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">

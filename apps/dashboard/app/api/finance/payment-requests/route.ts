@@ -11,6 +11,7 @@ import {
   canEditReturnedPaymentRequest,
   canSubmitCashAdvanceRetirement,
   canViewAllPaymentRequests,
+  canViewProjectCostAnalysis,
   isAssignedPaymentApprover,
   isMdCeoActor,
   isPaymentRequesterOnly,
@@ -206,6 +207,14 @@ export async function GET(request: Request) {
         return jsonErr(403, 'You do not have access to this payment request.');
       }
       const hasApprovalAction = actions.some((item) => /approve/i.test(item.actionType));
+      const showProjectCost = canViewProjectCostAnalysis(actor);
+      if (!showProjectCost) {
+        paymentRequest = {
+          ...paymentRequest,
+          projectBudgetedValue: undefined,
+          projectActualSpend: undefined,
+        };
+      }
       return jsonOk({
         request: paymentRequest,
         actions,
@@ -220,6 +229,7 @@ export async function GET(request: Request) {
           canDownloadPdf: canDownloadPaymentDocumentPdf(paymentRequest),
           canSubmitRetirement: canSubmitCashAdvanceRetirement(actor, paymentRequest),
           canDoNotPay: canOperateTreasury(actor) && isUnpaidTreasuryPayable(paymentRequest),
+          canViewProjectCostAnalysis: showProjectCost,
         },
       });
     }

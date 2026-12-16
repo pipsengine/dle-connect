@@ -10,17 +10,20 @@ import { formatPaymentProjectLabel, paymentProjectDetailFields, CORPORATE_PROJEC
 assert.equal(formatPaymentProjectLabel(''), CORPORATE_PROJECT_LABEL);
 assert.equal(formatPaymentProjectLabel(null), CORPORATE_PROJECT_LABEL);
 assert.equal(formatPaymentProjectLabel('DL0001'), 'DL0001');
-assert.deepEqual(paymentProjectDetailFields('DL2610', 'Total Energies'), [
+assert.deepEqual(paymentProjectDetailFields('DL2610', 'Total Energies', 'TotalEnergies'), [
   ['Project Code', 'DL2610'],
   ['Project Name', 'Total Energies'],
+  ['Client Name', 'TotalEnergies'],
 ]);
 assert.deepEqual(paymentProjectDetailFields('', ''), [
   ['Project Code', CORPORATE_PROJECT_LABEL],
   ['Project Name', '—'],
+  ['Client Name', '—'],
 ]);
-assert.deepEqual(paymentProjectDetailFields('DL2610', ''), [
+assert.deepEqual(paymentProjectDetailFields('DL2610', '', ''), [
   ['Project Code', 'DL2610'],
   ['Project Name', '—'],
+  ['Client Name', '—'],
 ]);
 assert.equal(isCorporateOrPlaceholderProjectCode(''), false);
 assert.equal(isCorporateOrPlaceholderProjectCode('[Corporate]'), true);

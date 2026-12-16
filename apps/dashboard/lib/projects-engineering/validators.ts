@@ -13,6 +13,7 @@ export type ProjectCreateInput = {
   projectType: 'EPC' | 'ENGINEERING' | 'FABRICATION' | 'CONSTRUCTION' | 'MAINTENANCE';
   currency: 'NGN' | 'USD' | 'EUR' | 'GBP';
   contractValue: number;
+  budgetedValue?: number;
   plannedStart: string;
   plannedFinish: string;
   projectManagerId: string;
@@ -78,6 +79,7 @@ export const parseProjectCreate = (body: unknown): { data?: ProjectCreateInput; 
   const plannedStart = String(input.plannedStart || '').trim();
   const plannedFinish = String(input.plannedFinish || '').trim();
   const contractValue = Number(input.contractValue);
+  const budgetedValue = parseOptionalNumber(input.budgetedValue);
   const clientName = String(input.clientName || input.client || '').trim();
   const businessUnit = String(input.businessUnit || '').trim();
   const location = String(input.location || '').trim();
@@ -96,6 +98,9 @@ export const parseProjectCreate = (body: unknown): { data?: ProjectCreateInput; 
   }
   if (!['NGN', 'USD', 'EUR', 'GBP'].includes(currency)) return { error: 'Unsupported currency' };
   if (!Number.isFinite(contractValue) || contractValue < 0) return { error: 'Contract value must be non-negative' };
+  if (budgetedValue !== undefined && (!Number.isFinite(budgetedValue) || budgetedValue < 0)) {
+    return { error: 'Budgeted value must be non-negative' };
+  }
   if (!plannedStart || !plannedFinish) return { error: 'Planned start and finish are required' };
   if (Number.isNaN(Date.parse(plannedStart)) || Number.isNaN(Date.parse(plannedFinish))) {
     return { error: 'Planned dates must be valid' };
@@ -126,6 +131,7 @@ export const parseProjectCreate = (body: unknown): { data?: ProjectCreateInput; 
       projectType: projectType as ProjectCreateInput['projectType'],
       currency: currency as ProjectCreateInput['currency'],
       contractValue,
+      budgetedValue: budgetedValue ?? 0,
       plannedStart,
       plannedFinish,
       projectManagerId: projectManagerId || projectManagerEmployeeCode || projectManagerName,
@@ -163,6 +169,7 @@ export const parseProjectUpdate = (body: unknown): { data?: ProjectUpdateInput; 
     data.currency = String(input.currency || 'NGN').trim().toUpperCase() as ProjectCreateInput['currency'];
   }
   if (input.contractValue !== undefined) data.contractValue = Number(input.contractValue);
+  if (input.budgetedValue !== undefined) data.budgetedValue = parseOptionalNumber(input.budgetedValue);
   if (input.plannedStart !== undefined) data.plannedStart = String(input.plannedStart || '').trim();
   if (input.plannedFinish !== undefined) data.plannedFinish = String(input.plannedFinish || '').trim();
   if (input.projectManagerId !== undefined) data.projectManagerId = String(input.projectManagerId || '').trim();
@@ -216,6 +223,9 @@ export const parseProjectUpdate = (body: unknown): { data?: ProjectUpdateInput; 
   }
   if (data.contractValue !== undefined && (!Number.isFinite(data.contractValue) || data.contractValue < 0)) {
     return { error: 'Contract value must be non-negative' };
+  }
+  if (data.budgetedValue !== undefined && (!Number.isFinite(data.budgetedValue) || data.budgetedValue < 0)) {
+    return { error: 'Budgeted value must be non-negative' };
   }
   if (data.plannedStart && Number.isNaN(Date.parse(data.plannedStart))) return { error: 'Planned start must be valid' };
   if (data.plannedFinish && Number.isNaN(Date.parse(data.plannedFinish))) return { error: 'Planned finish must be valid' };

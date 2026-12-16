@@ -12,6 +12,7 @@ import {
   PROJECT_STATUS_OPTIONS,
   type Project,
 } from '@/lib/projects-engineering/types';
+import { useProjectPaymentPosition } from '@/lib/projects-engineering/use-project-payment-costs';
 
 export type ProjectFormValues = {
   code: string;
@@ -22,6 +23,7 @@ export type ProjectFormValues = {
   location: string;
   description: string;
   contractValue: number;
+  budgetedValue: number;
   currency: string;
   plannedStart: string;
   plannedFinish: string;
@@ -47,6 +49,7 @@ const emptyForm = (): ProjectFormValues => ({
   location: '',
   description: '',
   contractValue: 0,
+  budgetedValue: 0,
   currency: 'NGN',
   plannedStart: '',
   plannedFinish: '',
@@ -72,6 +75,7 @@ export const projectToFormValues = (project: Project): ProjectFormValues => ({
   location: project.location || '',
   description: project.description || '',
   contractValue: Number(project.contractValue || 0),
+  budgetedValue: Number(project.budgetedValue || 0),
   currency: project.currency || 'NGN',
   plannedStart: (project.start || '').slice(0, 10),
   plannedFinish: (project.finish || '').slice(0, 10),
@@ -100,6 +104,10 @@ export function ProjectFormModal({ open, mode, project, onClose, onSaved }: Prop
   const [form, setForm] = useState<ProjectFormValues>(emptyForm);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const paymentCode = open
+    ? (mode === 'edit' ? project?.code : form.code) || form.code || project?.code || ''
+    : '';
+  const payments = useProjectPaymentPosition(paymentCode);
 
   useEffect(() => {
     if (!open) return;
@@ -367,6 +375,31 @@ export function ProjectFormModal({ open, mode, project, onClose, onSaved }: Prop
                 value={form.actualProgress}
                 onChange={(e) => setField('actualProgress', Number(e.target.value || 0))}
               />
+            </label>
+            <label className="field">
+              <span>Budgeted Value</span>
+              <input
+                type="number"
+                min={0}
+                step="0.01"
+                value={form.budgetedValue}
+                onChange={(e) => setField('budgetedValue', Number(e.target.value || 0))}
+              />
+              <small className="field-hint">Internal cost budget ({form.currency || 'NGN'}). Separate from Contract Value.</small>
+            </label>
+            <label className="field">
+              <span>Actual</span>
+              <input
+                type="number"
+                readOnly
+                disabled
+                value={payments.ready ? payments.position.actual : 0}
+              />
+              <small className="field-hint">
+                {payments.ready
+                  ? 'Disbursed project payments (NGN) — not editable'
+                  : 'Loading disbursed project payments…'}
+              </small>
             </label>
             <label className="field">
               <span>SPI</span>

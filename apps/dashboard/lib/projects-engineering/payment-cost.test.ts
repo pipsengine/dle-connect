@@ -3,7 +3,7 @@
  * Run: npx tsx lib/projects-engineering/payment-cost.test.ts
  */
 import assert from 'node:assert/strict';
-import { deriveProjectCostSnapshot } from './cost-control';
+import { deriveProjectCostSnapshot, projectBudgetAtCompletion, projectBudgetSourceLabel } from './cost-control';
 import {
   classifyProjectPayment,
   groupPaymentLines,
@@ -62,7 +62,13 @@ const project = {
   health: 'Healthy',
 };
 
+assert.equal(projectBudgetAtCompletion(project), 100);
+assert.equal(projectBudgetAtCompletion({ ...project, budgetedValue: 80 }), 80);
+assert.equal(projectBudgetSourceLabel({ ...project, budgetedValue: 80 }), 'Budgeted value');
+assert.equal(projectBudgetSourceLabel(project), 'Fallback · contract value');
+
 const fromPayments = deriveProjectCostSnapshot(project, { actual: 40, commitments: 10 });
+assert.equal(fromPayments.bac, 100);
 assert.equal(fromPayments.actual, 40);
 assert.equal(fromPayments.commitments, 10);
 assert.equal(fromPayments.ev, 50);
@@ -70,6 +76,13 @@ assert.equal(fromPayments.cpi, 1.25);
 assert.equal(fromPayments.etc, 40);
 assert.equal(fromPayments.eac, 80);
 assert.equal(fromPayments.fromPayments, true);
+
+const budgetedBac = deriveProjectCostSnapshot(
+  { ...project, budgetedValue: 80 },
+  { actual: 40, commitments: 10 },
+);
+assert.equal(budgetedBac.bac, 80);
+assert.equal(budgetedBac.ev, 40);
 
 const overrun = deriveProjectCostSnapshot(
   { ...project, actual: 0, costPerformance: 1 },

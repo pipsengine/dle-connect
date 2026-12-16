@@ -134,6 +134,25 @@ const healthFromCpi = (projectHealth: string, cpi: number) =>
       ? 'Watch'
       : 'Healthy';
 
+/** Cost BAC prefers Budgeted Value; falls back to Contract Value when budget is unset. */
+export function projectBudgetAtCompletion(project: {
+  contractValue?: number | null;
+  budgetedValue?: number | null;
+}) {
+  const budgeted = Number(project.budgetedValue || 0);
+  if (budgeted > 0) return budgeted;
+  return Number(project.contractValue || 0);
+}
+
+export function projectBudgetSourceLabel(project: {
+  contractValue?: number | null;
+  budgetedValue?: number | null;
+}) {
+  return Number(project.budgetedValue || 0) > 0
+    ? 'Budgeted value'
+    : 'Fallback · contract value';
+}
+
 /**
  * Cost KPIs for a project.
  * Pass a payment ledger to use disbursed and open finance payments.
@@ -141,6 +160,7 @@ const healthFromCpi = (projectHealth: string, cpi: number) =>
  */
 export function deriveProjectCostSnapshot(project: {
   contractValue: number;
+  budgetedValue?: number | null;
   actual: number;
   planned: number;
   costPerformance: number;
@@ -148,7 +168,7 @@ export function deriveProjectCostSnapshot(project: {
   health: string;
   currency?: string;
 }, ledger?: ProjectCostLedger | null) {
-  const bac = Number(project.contractValue || 0);
+  const bac = projectBudgetAtCompletion(project);
   const actualPct = Math.min(100, Math.max(0, Number(project.actual || 0))) / 100;
   const plannedPct = Math.min(100, Math.max(0, Number(project.planned || 0))) / 100;
   const spi = Number(project.schedulePerformance || 1) || 1;

@@ -31,6 +31,8 @@ export type Project = {
   managerEmployeeId?: string;
   managerUsername?: string;
   contractValue: number;
+  /** Internal cost budget (BAC). Separate from commercial contract value. */
+  budgetedValue?: number;
   currency: string;
   start: string;
   finish: string;

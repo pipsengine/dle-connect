@@ -24,6 +24,7 @@ BEGIN
     [ExecutiveSponsorEmployeeId] uniqueidentifier NULL,
     [ContractNumber] nvarchar(80) NULL,
     [ContractValue] decimal(19,4) NOT NULL CONSTRAINT [DF_pm_Projects_ContractValue] DEFAULT 0,
+    [BudgetedValue] decimal(19,4) NOT NULL CONSTRAINT [DF_pm_Projects_BudgetedValue] DEFAULT 0,
     [Currency] char(3) NOT NULL CONSTRAINT [DF_pm_Projects_Currency] DEFAULT N'NGN',
     [CostCentre] nvarchar(40) NULL,
     [CommercialModel] nvarchar(30) NULL,
@@ -61,6 +62,8 @@ IF COL_LENGTH(N'pm.Projects', N'ProjectManagerEmployeeCode') IS NULL
   ALTER TABLE [pm].[Projects] ADD [ProjectManagerEmployeeCode] nvarchar(80) NULL;
 IF COL_LENGTH(N'pm.Projects', N'ProjectManagerUsername') IS NULL
   ALTER TABLE [pm].[Projects] ADD [ProjectManagerUsername] nvarchar(120) NULL;
+IF COL_LENGTH(N'pm.Projects', N'BudgetedValue') IS NULL
+  ALTER TABLE [pm].[Projects] ADD [BudgetedValue] decimal(19,4) NOT NULL CONSTRAINT [DF_pm_Projects_BudgetedValue] DEFAULT 0;
 
 IF OBJECT_ID(N'[pm].[ManHourBudgets]', N'U') IS NULL
 BEGIN

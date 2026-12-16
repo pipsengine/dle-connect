@@ -13,13 +13,15 @@ export const CORPORATE_PROJECT_LABEL = '[Corporate]';
 export const formatPaymentProjectLabel = (projectCode?: string | null) =>
   compact(projectCode) ? compact(projectCode) : CORPORATE_PROJECT_LABEL;
 
-/** Payment details show the code and the register name on separate rows. */
+/** Payment details show the code, register name, and client on separate rows. */
 export const paymentProjectDetailFields = (
   projectCode?: string | null,
   projectName?: string | null,
+  projectClient?: string | null,
 ): Array<[string, string]> => [
   ['Project Code', formatPaymentProjectLabel(projectCode)],
   ['Project Name', compact(projectName) || '—'],
+  ['Client Name', compact(projectClient) || '—'],
 ];
 
 export const paymentProjectSelectOptions = (projects?: Array<{ code: string; label: string }>) => [

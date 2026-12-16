@@ -82,7 +82,7 @@ export default function PaymentRequestDetailPanel({
     ['Expense code', request.expenseCode || '—'],
     ['Department', request.department || '—'],
     ['Cost centre', request.costCentre || '—'],
-    ...paymentProjectDetailFields(request.projectCode, request.projectName),
+    ...paymentProjectDetailFields(request.projectCode, request.projectName, request.projectClient),
     ['Requester', request.requesterName || '—'],
     ['Invoice #', request.invoiceNumber || '—'],
     ['Invoice category', supplierInvoiceCategoryLabel(request) || '—'],

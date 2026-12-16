@@ -2267,6 +2267,9 @@ export default function PaymentRequestsClient({
                         {row.requesterName || row.requesterCode}{row.department ? ` · ${row.department}` : ''}
                       </p>
                     ) : null}
+                <p className="mt-0.5 truncate text-xs text-slate-500">
+                  {row.department || '—'} · {formatPaymentProjectLabel(row.projectCode)}
+                </p>
                 <p className="mt-0.5 line-clamp-2 text-xs text-slate-500">{row.description || row.title}</p>
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2">
                   <div>
@@ -2328,7 +2331,7 @@ export default function PaymentRequestsClient({
         </MobileCardList>
 
         <DesktopOnlyTable>
-          <ScrollTable minWidth={showFxColumn ? 1080 : 960} maxHeight="min(58vh, 640px)">
+          <ScrollTable minWidth={showFxColumn ? 1180 : 1060} maxHeight="min(58vh, 640px)">
             <table className="w-full border-separate border-spacing-0 text-left text-xs [&_td]:border-b [&_td]:border-slate-100 [&_th]:border-b [&_th]:border-slate-200">
             <thead className="text-slate-500">
               <tr>
@@ -2341,7 +2344,7 @@ export default function PaymentRequestsClient({
                 {showFxColumn ? renderColumnHeader('amountNgn', 'Amount (NGN)', 'sticky top-0 z-20 bg-slate-50 text-right', 'right') : null}
                 {renderColumnHeader('currency', 'Currency', 'sticky top-0 z-20 hidden bg-slate-50 2xl:table-cell')}
                 {renderColumnHeader('department', 'Department', 'sticky top-0 z-20 bg-slate-50')}
-                {renderColumnHeader('project', 'Project', 'sticky top-0 z-20 hidden bg-slate-50 2xl:table-cell')}
+                {renderColumnHeader('project', 'Project', 'sticky top-0 z-20 bg-slate-50')}
                 {renderColumnHeader('submitted', 'Submitted', 'sticky top-0 z-20 bg-slate-50')}
                 {renderColumnHeader('currentStage', 'Current Stage', 'sticky top-0 z-20 hidden bg-slate-50 2xl:table-cell')}
                 {renderColumnHeader('approver', 'Approver', 'sticky top-0 z-20 hidden bg-slate-50 2xl:table-cell')}
@@ -2414,7 +2417,9 @@ export default function PaymentRequestsClient({
                     ) : null}
                     <td className="hidden px-2.5 py-2 2xl:table-cell">{row.currencyCode}</td>
                     <td className="max-w-[120px] truncate px-2.5 py-2">{row.department || '—'}</td>
-                    <td className="hidden px-2.5 py-2 2xl:table-cell">{formatPaymentProjectLabel(row.projectCode)}</td>
+                    <td className="max-w-[110px] truncate px-2.5 py-2 font-medium text-slate-700" title={formatPaymentProjectLabel(row.projectCode)}>
+                      {formatPaymentProjectLabel(row.projectCode)}
+                    </td>
                     <td className="whitespace-nowrap px-2.5 py-2">{fmtDateTime(row.submittedAt || row.createdAt)}</td>
                     <td className="hidden px-2.5 py-2 2xl:table-cell">
                       <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">{row.currentStage}</span>

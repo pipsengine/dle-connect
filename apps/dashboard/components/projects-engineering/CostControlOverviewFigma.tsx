@@ -28,7 +28,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { deriveProjectCostSnapshot } from '@/lib/projects-engineering/cost-control';
+import { deriveProjectCostSnapshot, projectBudgetSourceLabel } from '@/lib/projects-engineering/cost-control';
 import { useProjectPaymentPosition } from '@/lib/projects-engineering/use-project-payment-costs';
 import { money } from '@/lib/projects-engineering/format';
 import type { ProjectManHourUtilization } from '@/lib/projects-engineering/man-hour-types';
@@ -241,7 +241,7 @@ export function CostControlOverviewFigma({ project }: Props) {
       </div>
 
       <div className="cc-kpi-grid">
-        <OverviewKpi label="Project Budget (BAC)" value={money(snap.bac, project.currency)} meta="Live contract value" tone="blue" fill={100} icon={Layers3} />
+        <OverviewKpi label="Project Budget (BAC)" value={money(snap.bac, project.currency)} meta={projectBudgetSourceLabel(project)} tone="blue" fill={100} icon={Layers3} />
         <OverviewKpi label="Total Commitments" value={money(snap.commitments, project.currency)} meta={snap.fromPayments ? 'Open project payments' : 'Loading payments'} tone="purple" fill={pct(snap.commitments, snap.bac)} icon={ShoppingCart} />
         <OverviewKpi label="Actual Cost" value={money(snap.actual, project.currency)} meta={snap.fromPayments ? `${pct(snap.actual, snap.bac)}% of Budget · disbursed` : 'Loading payments'} tone="green" fill={pct(snap.actual, snap.bac)} icon={Coins} />
         <OverviewKpi label="Estimate to Complete (ETC)" value={money(snap.etc, project.currency)} meta={`${pct(snap.etc, snap.bac)}% of Budget`} tone="orange" fill={pct(snap.etc, snap.bac)} icon={TrendingUp} />
