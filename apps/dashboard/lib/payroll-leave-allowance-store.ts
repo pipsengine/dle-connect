@@ -394,6 +394,10 @@ export const reconcilePayrollLeaveAllowanceEvents = async (
     const eligible = isLeaveAllowanceEligibleForYear(applications, keys, event.leaveYear);
     const linkedApplication = primaryAnnualLeaveApplicationForAllowance(applications, keys, event.leaveYear);
 
+    const payrollAuthorizedYearEnd = (event.audit || []).some((entry) =>
+      /payroll authorized year-end leave allowance/i.test(String(entry.action || '')),
+    );
+
     if (eligible) {
       if (isOutsideCollectedLeaveAllowance(event)) return event;
       // Clear stale "reversed ineligible" audits once leave days qualify again; otherwise
@@ -418,6 +422,14 @@ export const reconcilePayrollLeaveAllowanceEvents = async (
         changed = true;
       }
       return next;
+    }
+
+    if (payrollAuthorizedYearEnd && ['Approved', 'Posted', 'Paid'].includes(event.status)) {
+      if (event.days !== approvedDays) {
+        changed = true;
+        return { ...event, days: approvedDays, updatedAt: now };
+      }
+      return event;
     }
 
     if (['Approved', 'Posted', 'Paid'].includes(event.status)) {

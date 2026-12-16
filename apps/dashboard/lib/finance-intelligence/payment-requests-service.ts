@@ -1388,7 +1388,13 @@ const ensureApprovalStages = async (row: PaymentRequestRow): Promise<string[]> =
  */
 export const repairMissingCostCentreGm = async (row: PaymentRequestRow): Promise<PaymentRequestRow> => {
   if (!compact(row.costCentre)) return row;
+  // Never rewind paid, retired, treasury, or retirement-cycle requests into GM approval.
+  if (row.paidAt) return row;
   if (!/pending|submitted|finance review|returned/i.test(compact(row.status))) return row;
+  if (/ready for treasury|awaiting retirement|retirement|treasury verification|paid|retired|closed|cancelled/i.test(compact(row.status))) {
+    return row;
+  }
+  if (/treasury|awaiting retirement|retirement|paid|retired/i.test(compact(row.currentStage))) return row;
 
   const existing = stagesFromPayload(row.payload);
   const stages = await ensureApprovalStages(row);
@@ -1397,6 +1403,7 @@ export const repairMissingCostCentreGm = async (row: PaymentRequestRow): Promise
   }
 
   const refreshed = (await getPaymentRequestById(row.requestId)) || { ...row, payload: { ...row.payload, stages } };
+  if (refreshed.paidAt) return refreshed;
   if (/returned/i.test(compact(refreshed.status))) return refreshed;
 
   const actions = await listPaymentRequestActions(row.requestId);
@@ -4196,6 +4203,21 @@ WHERE [RequestId] = @RequestId
         nextStatus = 'Pending Approval';
         notifyEvent = 'stage-advanced';
         advancedTo = nextStage;
+      } else if (existing.paidAt && existing.paymentType === 'Cash Advance Payment') {
+        // Already disbursed — never send back to Ready for Treasury after a late chain repair.
+        if (existing.retirement?.submittedAt || existing.retirement?.evidenceCount) {
+          nextStatus = 'Retirement Submitted';
+          nextStage = 'Treasury Verification';
+          notifyEvent = 'retirement-submitted';
+          actionComment = compact(input.comment)
+            || 'Approval completed after disbursement; request restored to retirement verification.';
+        } else {
+          nextStatus = 'Awaiting Retirement';
+          nextStage = 'Awaiting Retirement';
+          notifyEvent = 'paid';
+          actionComment = compact(input.comment)
+            || 'Approval completed after disbursement; request restored to awaiting retirement.';
+        }
       } else if (/pending|submitted|finance review|approved/i.test(existing.status) || stages.length > 0) {
         // Final approval hands off directly to Treasury queue.
         nextStatus = 'Ready for Treasury';
