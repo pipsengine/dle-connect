@@ -821,7 +821,11 @@ export const calculateTimesheetPeriodForMonth = (year: number, month: number): T
   return calculateTimesheetPeriod(endDate);
 };
 
-/** Everyone on an offshore timesheet is Offshore for the payment schedule, including crew the sheet had left as Active on Crew. */
+/**
+ * Offshore for the payment schedule: booked on an offshore timesheet on a day the employee
+ * had an open mobilization. Yard crew on an OFFSHORE-header sheet, or lines stamped
+ * Mobilized Offshore without a mobilization, stay Onshore.
+ */
 export const loadOffshoreEmployeeCodesForPayrollPeriod = async (period: string): Promise<Set<string>> => {
   const token = String(period || '').trim().replace(/^per-/i, '');
   const match = /^(\d{4})-(\d{2})$/.exec(token);
@@ -850,6 +854,15 @@ export const loadOffshoreEmployeeCodesForPayrollPeriod = async (period: string):
             OR l.LocationName LIKE N'%OFFSHORE%'
             OR l.WorkCenterName LIKE N'%OFFSHORE%'
             OR l.OperationalStatus = N'Mobilized Offshore'
+          )
+          AND EXISTS (
+            SELECT 1
+            FROM [tsmgmt].[MobilizationEmployees] e
+            WHERE e.[EmployeeCode] = l.[EmployeeCode]
+              AND e.[Status] IN (N'Planned', N'Mobilized', N'Extended', N'Returned', N'Demobilized', N'Transferred')
+              AND e.[EffectiveFrom] <= t.[WorkDate]
+              AND (e.[ActualReturn] IS NULL OR e.[ActualReturn] >= t.[WorkDate])
+              AND (e.[ActualDemobilization] IS NULL OR e.[ActualDemobilization] >= t.[WorkDate])
           )
       `);
     const codes = new Set<string>();

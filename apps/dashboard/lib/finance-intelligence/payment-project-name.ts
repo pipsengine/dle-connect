@@ -3,7 +3,20 @@ import { isCorporateOrPlaceholderProjectCode } from '@/lib/finance-intelligence/
 
 const compact = (value: unknown) => String(value ?? '').trim();
 
-type ProjectMeta = { name: string; client: string; budgetedValue: number };
+type ProjectMeta = {
+  name: string;
+  client: string;
+  budgetedValue: number;
+  currency: string;
+  contractValue: number;
+  contractValueUsd?: number;
+  contractValueNgn?: number;
+  budgetValueUsd?: number;
+  budgetValueNgn?: number;
+  budgetRate?: number | null;
+  budgetRateDate?: string | null;
+  dualCurrencySet?: boolean;
+};
 
 let cache: { at: number; byCode: Map<string, ProjectMeta> } | null = null;
 
@@ -13,7 +26,7 @@ const normalizeClient = (value: unknown) => {
   return client;
 };
 
-const emptyMeta = (): ProjectMeta => ({ name: '', client: '', budgetedValue: 0 });
+const emptyMeta = (): ProjectMeta => ({ name: '', client: '', budgetedValue: 0, currency: 'NGN', contractValue: 0 });
 
 const loadMeta = async () => {
   const now = Date.now();
@@ -27,6 +40,15 @@ const loadMeta = async () => {
       name: compact(project.name),
       client: normalizeClient(project.client),
       budgetedValue: Number(project.budgetedValue || 0),
+      currency: project.currency || 'NGN',
+      contractValue: Number(project.contractValue || 0),
+      contractValueUsd: project.contractValueUsd,
+      contractValueNgn: project.contractValueNgn,
+      budgetValueUsd: project.budgetValueUsd,
+      budgetValueNgn: project.budgetValueNgn,
+      budgetRate: project.budgetRate,
+      budgetRateDate: project.budgetRateDate,
+      dualCurrencySet: project.dualCurrencySet,
     });
   }
   cache = { at: now, byCode };

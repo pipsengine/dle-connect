@@ -6,10 +6,12 @@ import {
   classifyProjectPayment,
   emptyPaymentPosition,
   groupPaymentLines,
+  mergeLabourActuals,
   paymentAmountNgn,
   type ProjectPaymentLine,
   type ProjectPaymentPosition,
 } from '@/lib/projects-engineering/payment-cost';
+import { loadProjectLabourActuals } from '@/lib/projects-engineering/project-labour-actuals-store';
 
 const CACHE_MS = 15_000;
 
@@ -56,8 +58,13 @@ const toLine = (row: Record<string, unknown>): ProjectPaymentLine | null => {
     paidAt: row.PaidAt ? String(row.PaidAt) : null,
   });
   if (!kind) return null;
-  const amountNgn = paymentAmountNgn(Number(row.NetAmount || 0), compact(row.CurrencyCode), compact(row.PayloadJson) || null);
-  if (amountNgn <= 0) return null;
+  const currencyCode = (compact(row.CurrencyCode) || 'NGN').slice(0, 10).toUpperCase();
+  const net = Number(row.NetAmount || 0);
+  const payloadNgn = paymentAmountNgn(net, currencyCode, compact(row.PayloadJson) || null);
+  const fxKnown = currencyCode === 'NGN' || (Number.isFinite(payloadNgn) && payloadNgn > 0 && payloadNgn !== net);
+  const amountNgn = currencyCode === 'NGN' ? payloadNgn : fxKnown ? payloadNgn : 0;
+  const amountNative = currencyCode === 'NGN' ? amountNgn : net;
+  if (amountNgn <= 0 && amountNative <= 0) return null;
   return {
     requestId: compact(row.RequestId),
     requestNumber: compact(row.RequestNumber),
@@ -67,7 +74,9 @@ const toLine = (row: Record<string, unknown>): ProjectPaymentLine | null => {
     description: clip(row.Description, 300),
     expenseCode: clip(row.ExpenseCode, 40),
     amountNgn,
-    currencyCode: (compact(row.CurrencyCode) || 'NGN').slice(0, 10).toUpperCase(),
+    amountNative,
+    fxKnown,
+    currencyCode,
     status: clip(row.Status, 40),
     kind,
     paidAt: isoOrNull(row.PaidAt),
@@ -121,7 +130,11 @@ WHERE NULLIF(LTRIM(RTRIM([ProjectCode])), N'') IS NOT NULL
   } catch (error) {
     console.error('[project-payments] ledger persist failed', error);
   }
-  const map = groupPaymentLines(lines);
+  const labour = await loadProjectLabourActuals().catch((error) => {
+    console.error('[project-payments] labour actuals failed', error);
+    return [];
+  });
+  const map = mergeLabourActuals(groupPaymentLines(lines), labour);
   cached = { at: Date.now(), map };
   return map;
 };

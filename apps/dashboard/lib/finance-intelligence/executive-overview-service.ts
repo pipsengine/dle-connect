@@ -10,6 +10,8 @@ import {
   type ResolvedExecutiveFilters,
 } from '@/lib/finance-intelligence/executive-overview';
 import { buildFinanceBadges, ensureFinanceDb } from '@/lib/finance-intelligence/store';
+import { addLabourToActuals } from '@/lib/projects-engineering/project-labour-actuals';
+import { loadProjectLabourActuals } from '@/lib/projects-engineering/project-labour-actuals-store';
 
 const LINE_CTE = `
 WITH lines AS (
@@ -263,7 +265,11 @@ export const buildFinanceExecutiveOverview = async (input?: Partial<ExecutiveFil
   const [badges, payments, projects, payroll, readyForTreasury] = await Promise.all([
     safe('badges', () => buildFinanceBadges(), null),
     safe('payments', () => readPayments(pool, filters), { opexYtd: 0, opexLy: 0, paidYtd: 0, months: [] }),
-    safe('projects', () => readProjects(pool), []),
+    safe('projects', async () => {
+      const rows = await readProjects(pool);
+      const labour = await loadProjectLabourActuals().catch(() => []);
+      return addLabourToActuals(rows, labour);
+    }, []),
     safe('payroll', () => readPayroll(pool, filters), []),
     safe('treasury', () => readReady(pool), 0),
   ]);

@@ -65,10 +65,15 @@ const notificationsCandidatePaths = () => {
   if (override) return [override];
   const cwd = process.cwd();
   const dashboardRoot = /[\\/]apps[\\/]dashboard$/i.test(cwd) ? cwd : path.join(cwd, 'apps', 'dashboard');
-  return [
+  const sharedDataDir = compact(process.env.DLE_DATA_DIR);
+  const iisSiteMatch = dashboardRoot.match(/^(.*?)[\\/]deployment[\\/]iis[\\/][^\\/]+[\\/]apps[\\/]dashboard$/i);
+  const candidates = [
+    ...(sharedDataDir ? [path.join(sharedDataDir, 'enterprise', 'notifications.json')] : []),
+    ...(iisSiteMatch ? [path.join(iisSiteMatch[1], 'data', 'enterprise', 'notifications.json')] : []),
     path.join(dashboardRoot, 'data', 'enterprise', 'notifications.json'),
     path.join(cwd, 'data', 'enterprise', 'notifications.json'),
   ];
+  return [...new Set(candidates)];
 };
 
 const isStorageAccessError = (error: unknown) => {

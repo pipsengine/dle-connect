@@ -212,7 +212,8 @@ export async function GET(request: Request) {
         paymentRequest = {
           ...paymentRequest,
           projectBudgetedValue: undefined,
-          projectActualSpend: undefined,
+          projectCommittedSpend: undefined,
+          projectCostAnalysis: undefined,
         };
       }
       return jsonOk({

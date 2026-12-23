@@ -19,17 +19,33 @@ type BrandedInput = Parameters<typeof buildDleEmail>[0];
 const withBrand = (input: BrandedInput, baseUrl?: string | null) =>
   buildDleEmail({ logoUrl: resolveEmailLogoUrl(baseUrl), ...input });
 
+const isUsdPayrollRun = (run: { id?: string; scheduleId?: string | null; periodLabel?: string }) =>
+  run.scheduleId === 'dle-usd'
+  || /-usd$/i.test(String(run.id || ''))
+  || /\bUSD\b/i.test(String(run.periodLabel || ''));
+
+const payrollRunMoney = (amount: number, usd: boolean) => (
+  usd
+    ? `$${Number(amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    : moneyNgn(amount)
+);
+
 const payrollRunDetails = (run: {
+  id?: string;
+  scheduleId?: string | null;
   periodLabel: string;
   grossPay: number;
   netPay: number;
   employeeCount: number;
-}) => [
-  { label: 'Payroll period', value: run.periodLabel },
-  { label: 'Employees', value: String(run.employeeCount) },
-  { label: 'Gross pay', value: moneyNgn(run.grossPay) },
-  { label: 'Net pay', value: moneyNgn(run.netPay) },
-];
+}) => {
+  const usd = isUsdPayrollRun(run);
+  return [
+    { label: 'Payroll period', value: run.periodLabel },
+    { label: 'Employees', value: String(run.employeeCount) },
+    { label: 'Gross pay', value: payrollRunMoney(run.grossPay, usd) },
+    { label: 'Net pay', value: payrollRunMoney(run.netPay, usd) },
+  ];
+};
 
 const leaveDetails = (request: EssLeaveRequest) => [
   { label: 'Reference', value: String(request.id || '—') },
@@ -332,6 +348,32 @@ export const buildPayrollRevisionRequestedEmail = (input: {
     ...(input.reason ? [{ label: 'Comment', value: input.reason }] : []),
   ],
   actions: [{ href: input.workspaceUrl, label: 'Revise Payroll Run', tone: 'primary' }],
+}, input.baseUrl);
+
+export const buildPayrollApprovalsResetEmail = (input: {
+  recipientName: string;
+  run: { periodLabel: string; grossPay: number; netPay: number; employeeCount: number };
+  actorName: string;
+  reason: string;
+  previousStatus: string;
+  clearedSignoffs: string[];
+  workspaceUrl: string;
+  baseUrl?: string | null;
+}) => withBrand({
+  recipientName: input.recipientName,
+  subject: `Payroll re-run — approvals cleared — ${input.run.periodLabel}`,
+  module: 'Payroll Management',
+  headline: 'Payroll re-run: approvals cleared',
+  intro: 'This payroll pack was re-run while it was in approval, so every approval on it has been cleared. Payroll will resubmit it, and you will receive a new approval request when it reaches your stage.',
+  tone: 'warning',
+  details: [
+    ...payrollRunDetails(input.run),
+    { label: 'Re-run by', value: input.actorName },
+    { label: 'Status before re-run', value: input.previousStatus },
+    ...(input.clearedSignoffs.length ? [{ label: 'Approvals cleared', value: input.clearedSignoffs.join('; ') }] : []),
+    { label: 'Reason', value: input.reason },
+  ],
+  actions: [{ href: input.workspaceUrl, label: 'Open Payroll Approval', tone: 'primary' }],
 }, input.baseUrl);
 
 export const buildPayrollReleasedEmail = (input: {

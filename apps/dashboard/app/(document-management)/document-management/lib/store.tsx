@@ -2,11 +2,12 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { deleteFiles, getFile, putFile, saveBlob } from './files';
+import type { DocumentAccess } from '@/lib/auth/document-portal-access';
 import { EXTERNAL_LINK_DAYS, combinedFileName, externalActor, externalId, fmtDate, isExternalId, isPdfName, setDirectory, userById, userName } from './meta';
-import { stampImage } from './pdf';
+import { rotatePdf, stampImage } from './pdf';
 import type { ApprovalStep, AuditEvent, DcDocument, DcNotification, DcState, DcUser, DocVersion, OutboxEmail, Placement, SignMethod, UserSignature, WorkflowType } from './types';
 import { convertedFileName } from './convert';
-import { PACKET_PART_NOTE, canView, findByToken, isPdfDoc, linkProblem, outstandingSteps, pdfBase, pendingStepFor, routeProblem, sourceVersion, stepName, workingVersion } from './workflow';
+import { PACKET_PART_NOTE, canEdit, canView, findByToken, isPdfDoc, linkProblem, outstandingSteps, pdfBase, pendingStepFor, routeProblem, sourceVersion, workingVersion } from './workflow';
 
 /**
  * Document Management store. Workflow rules stay in the browser; every document, file, audit entry,
@@ -55,6 +56,8 @@ interface Store {
   state: DcState | null;
   loadError: string;
   user: DcUser;
+  /** Pages and actions granted in Access Control. Null until the workspace has loaded. */
+  access: DocumentAccess | null;
   setUser: (id: string) => void;
   /** Documents within the current user's permitted scope. */
   visible: DcDocument[];
@@ -70,11 +73,13 @@ interface Store {
   withdrawDocument: (id: string) => void;
   deleteDraft: (id: string) => void;
   uploadRevision: (id: string, packet: PacketUpload, note: string) => Promise<void>;
+  /** Saves a turned copy of the PDF that is previewed and signed. Signature positions are cleared. */
+  rotateDocument: (id: string, page: number, delta: 90 | -90, allPages: boolean) => Promise<string>;
 
   approve: (id: string, comment: string, signature?: SignatureInput) => Promise<void>;
   reject: (id: string, comment: string) => void;
   requestChanges: (id: string, comment: string) => void;
-  remind: (id: string) => void;
+  remind: (id: string) => Promise<string[]>;
 
   /** External approvers, identified by the token in their emailed link. */
   externalAccess: (token: string, code: string) => string | null;
@@ -239,8 +244,8 @@ const deltaEmpty = (delta: Delta) =>
 
 type EmailDelivery = { id: string; delivery: 'sent' | 'failed'; deliveryError?: string };
 
-async function postDelta(delta: Delta): Promise<EmailDelivery[]> {
-  if (deltaEmpty(delta)) return [];
+async function postDelta(delta: Delta): Promise<{ deliveries: EmailDelivery[]; refs: Record<string, string> }> {
+  if (deltaEmpty(delta)) return { deliveries: [], refs: {} };
   const res = await fetch('/api/document-management', {
     method: 'POST',
     credentials: 'same-origin',
@@ -249,10 +254,32 @@ async function postDelta(delta: Delta): Promise<EmailDelivery[]> {
   });
   const body = await res.json().catch(() => null);
   if (!res.ok) throw new Error(body?.error || 'Could not save to DLE Enterprise.');
-  return Array.isArray(body?.deliveries) ? body.deliveries : [];
+  const refs = body?.refs && typeof body.refs === 'object' ? body.refs as Record<string, string> : {};
+  return { deliveries: Array.isArray(body?.deliveries) ? body.deliveries : [], refs };
 }
 
-type Boot = { state: DcState; me: DcUser; directory: DcUser[] };
+function applyAssignedRefs(state: DcState, refs: Record<string, string>): DcState {
+  const previous = new Map(state.documents.filter((doc) => refs[doc.id] && refs[doc.id] !== doc.ref).map((doc) => [doc.id, doc.ref]));
+  if (!previous.size) return state;
+  const swap = (docId: string | undefined, value: string) => {
+    const from = docId ? previous.get(docId) : undefined;
+    const to = docId ? refs[docId] : undefined;
+    return from && to && value.includes(from) ? value.split(from).join(to) : value;
+  };
+  return {
+    ...state,
+    documents: state.documents.map((doc) => (refs[doc.id] ? { ...doc, ref: refs[doc.id] } : doc)),
+    audit: state.audit.map((event) => (event.docId && refs[event.docId] ? { ...event, docRef: refs[event.docId], detail: swap(event.docId, event.detail) } : event)),
+    emails: state.emails.map((email) => (email.docId && refs[email.docId] ? {
+      ...email,
+      subject: swap(email.docId, email.subject),
+      body: swap(email.docId, email.body),
+      details: email.details?.map((item) => ({ ...item, value: swap(email.docId, item.value) })),
+    } : email)),
+  };
+}
+
+type Boot = { state: DcState; me: DcUser; directory: DcUser[]; access?: DocumentAccess };
 
 async function loadBoot(): Promise<Boot> {
   const res = await fetch('/api/document-management', { cache: 'no-store', credentials: 'same-origin' });
@@ -266,6 +293,7 @@ const EMPTY_USER: DcUser = { id: '', name: 'DLE user', designation: '', departme
 export function DocumentControlProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<DcState | null>(null);
   const [userId, setUserId] = useState('');
+  const [access, setAccess] = useState<DocumentAccess | null>(null);
   const [loadError, setLoadError] = useState('');
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastId = useRef(0);
@@ -282,6 +310,7 @@ export function DocumentControlProvider({ children }: { children: ReactNode }) {
   const applyBoot = useCallback((boot: Boot) => {
     setDirectory(boot.directory);
     setUserId(boot.me.id);
+    setAccess(boot.access ?? null);
     const next = normalise(boot.state);
     stateRef.current = next;
     setState(next);
@@ -311,19 +340,24 @@ export function DocumentControlProvider({ children }: { children: ReactNode }) {
     setState(next);
     const delta = diffState(prev, next);
     const task = tail.current.then(async () => {
-      const deliveries = await postDelta(delta);
-      if (!deliveries.length || !stateRef.current) return;
-      const byId = new Map(deliveries.map((item) => [item.id, item]));
-      const merged: DcState = {
-        ...stateRef.current,
-        emails: stateRef.current.emails.map((email) => {
-          const result = byId.get(email.id);
-          return result ? { ...email, delivery: result.delivery, deliveryError: result.deliveryError } : email;
-        }),
-      };
-      stateRef.current = merged;
-      setState(merged);
-      const failed = deliveries.find((item) => item.delivery === 'failed');
+      const saved = await postDelta(delta);
+      if (!stateRef.current) return;
+      let merged = applyAssignedRefs(stateRef.current, saved.refs);
+      if (saved.deliveries.length) {
+        const byId = new Map(saved.deliveries.map((item) => [item.id, item]));
+        merged = {
+          ...merged,
+          emails: merged.emails.map((email) => {
+            const result = byId.get(email.id);
+            return result ? { ...email, delivery: result.delivery, deliveryError: result.deliveryError } : email;
+          }),
+        };
+      }
+      if (merged !== stateRef.current) {
+        stateRef.current = merged;
+        setState(merged);
+      }
+      const failed = saved.deliveries.find((item) => item.delivery === 'failed');
       if (failed) toast(failed.deliveryError || 'The approval email could not be sent.', 'error');
     });
     tail.current = task.then(
@@ -669,6 +703,7 @@ export function DocumentControlProvider({ children }: { children: ReactNode }) {
       state,
       loadError,
       user,
+      access,
       setUser: (id) => setUserId(id),
       visible,
       toasts,
@@ -706,7 +741,7 @@ export function DocumentControlProvider({ children }: { children: ReactNode }) {
           requestApprovals(d, me, o);
         }
         await commit(d, o);
-        return d;
+        return stateRef.current?.documents.find((item) => item.id === d.id) ?? d;
       },
 
       updateDocument: (id, details, route) => {
@@ -814,6 +849,38 @@ export function DocumentControlProvider({ children }: { children: ReactNode }) {
         await commit(d, o);
       },
 
+      rotateDocument: async (id, page, delta, allPages) => {
+        const old = find(id);
+        if (!old || !canEdit(old, user)) throw new Error('This document can be rotated only while it is a draft or has been sent back for changes.');
+        const base = pdfBase(old);
+        if (!base) throw new Error('This document has no PDF to rotate.');
+        const blob = await getFile(base.id);
+        if (!blob) throw new Error('The PDF could not be loaded.');
+        const rotated = await rotatePdf(blob, allPages ? 'all' : page, delta);
+        const source = sourceVersion(old);
+        const version: DocVersion = {
+          id: uid('v'),
+          number: old.versions.length + 1,
+          kind: 'converted',
+          fileName: base.fileName,
+          mimeType: 'application/pdf',
+          size: rotated.size,
+          createdAt: now(),
+          createdBy: user.id,
+          round: old.workflow?.round ?? 1,
+          basedOn: source.number,
+          note: allPages ? 'Rotated every page.' : `Rotated page ${page}.`,
+        };
+        await putFile(version.id, rotated, version.fileName);
+        const latest = find(id) ?? old;
+        const workflow = latest.workflow ? { ...latest.workflow, steps: latest.workflow.steps.map((step) => ({ ...step, placement: undefined })) } : null;
+        const d: DcDocument = { ...latest, versions: [...latest.versions, version], workflow, updatedAt: now() };
+        const o = out();
+        o.events.push(docEvent(me, d, 'rotated', version.note ?? 'Rotated the PDF.', version.number));
+        await commit(d, o);
+        return version.id;
+      },
+
       approve: async (id, comment, signature) => {
         const d = find(id);
         const step = d && pendingStepFor(d, user.id);
@@ -831,14 +898,17 @@ export function DocumentControlProvider({ children }: { children: ReactNode }) {
         if (step) declineStep(id, step.id, me, 'changes', comment);
       },
 
-      remind: (id) => {
-        const old = find(id);
-        if (!old) return;
-        const d: DcDocument = { ...old };
-        const o = out();
-        o.events.push(docEvent(me, d, 'reminder_sent', `Reminder sent to ${outstandingSteps(old).map(stepName).join(', ')}.`));
-        requestApprovals(d, me, o, true);
-        commit(d, o);
+      remind: async (id) => {
+        const res = await fetch('/api/document-management/remind', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ documentId: id }),
+        });
+        const body = await res.json().catch(() => null);
+        if (!res.ok) throw new Error(body?.error || 'The reminder could not be sent.');
+        applyBoot(await loadBoot());
+        return Array.isArray(body?.data?.reminded) ? body.data.reminded as string[] : [];
       },
 
       externalAccess: (t, code) => {
@@ -899,7 +969,7 @@ export function DocumentControlProvider({ children }: { children: ReactNode }) {
       markRead: (nid) => update((s) => ({ ...s, notifications: s.notifications.map((n) => (n.id === nid ? { ...n, read: true } : n)) })),
       markAllRead: () => update((s) => ({ ...s, notifications: s.notifications.map((n) => (n.userId === user.id ? { ...n, read: true } : n)) })),
     };
-  }, [state, loadError, userId, toasts, toast, dismissToast, update]);
+  }, [state, loadError, userId, access, toasts, toast, dismissToast, update]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

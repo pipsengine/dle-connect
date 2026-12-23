@@ -13,6 +13,7 @@ import {
   Files,
   Hourglass,
   LayoutDashboard,
+  Lock,
   Mail,
   Menu,
   PanelLeftClose,
@@ -24,24 +25,26 @@ import {
   XCircle,
   type LucideIcon,
 } from 'lucide-react';
+import { documentPageForPath, type DocumentPageKey } from '@/lib/auth/document-portal-access';
 import { EnterpriseHomeButton } from '@/components/layout/enterprise-home-button';
 import { EnterpriseUserProfile } from '@hris/components/layout/enterprise-user-profile';
 import { useViewportRailCollapsed } from '@/lib/use-viewport-sidebar';
 import { DocumentNotifications } from './components/ModuleBar';
+import { EmptyState } from './components/ui';
 import { useDocumentControl } from './lib/store';
 
-const NAV: { href: string; label: string; icon: LucideIcon }[] = [
-  { href: '/document-management/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { href: '/document-management/documents', label: 'All documents', icon: FileStack },
-  { href: '/document-management/upload', label: 'Upload', icon: FileUp },
-  { href: '/document-management/my-uploads', label: 'My uploads', icon: Upload },
-  { href: '/document-management/pending-my-approval', label: 'Pending my approval', icon: Clock },
-  { href: '/document-management/awaiting-approval', label: 'Awaiting approval', icon: Hourglass },
-  { href: '/document-management/completed', label: 'Completed', icon: CheckCircle2 },
-  { href: '/document-management/rejected', label: 'Rejected', icon: XCircle },
-  { href: '/document-management/signatures', label: 'Signatures', icon: PenLine },
-  { href: '/document-management/email-outbox', label: 'Email outbox', icon: Mail },
-  { href: '/document-management/audit-log', label: 'Audit log', icon: ScrollText },
+const NAV: { href: string; label: string; icon: LucideIcon; page: DocumentPageKey }[] = [
+  { href: '/document-management/dashboard', label: 'Dashboard', icon: LayoutDashboard, page: 'dashboard' },
+  { href: '/document-management/documents', label: 'All documents', icon: FileStack, page: 'documents' },
+  { href: '/document-management/upload', label: 'Upload', icon: FileUp, page: 'upload' },
+  { href: '/document-management/my-uploads', label: 'My uploads', icon: Upload, page: 'myUploads' },
+  { href: '/document-management/pending-my-approval', label: 'Pending my approval', icon: Clock, page: 'pending' },
+  { href: '/document-management/awaiting-approval', label: 'Awaiting approval', icon: Hourglass, page: 'awaiting' },
+  { href: '/document-management/completed', label: 'Completed', icon: CheckCircle2, page: 'completed' },
+  { href: '/document-management/rejected', label: 'Rejected', icon: XCircle, page: 'rejected' },
+  { href: '/document-management/signatures', label: 'Signatures', icon: PenLine, page: 'signatures' },
+  { href: '/document-management/email-outbox', label: 'Email outbox', icon: Mail, page: 'emailOutbox' },
+  { href: '/document-management/audit-log', label: 'Audit log', icon: ScrollText, page: 'audit' },
 ];
 
 function activeItem(pathname: string, href: string) {
@@ -51,7 +54,10 @@ function activeItem(pathname: string, href: string) {
 
 export function DocumentPortalShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { loadError, user } = useDocumentControl();
+  const { loadError, user, access } = useDocumentControl();
+  const nav = NAV.filter((item) => !access || access[item.page]);
+  const page = documentPageForPath(pathname);
+  const allowed = !access || !page || (page === 'record' ? access.enter : access[page]);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [railCollapsed, setRailCollapsed] = useViewportRailCollapsed();
   const widthClass = railCollapsed ? 'w-[72px]' : 'w-[278px]';
@@ -71,7 +77,7 @@ export function DocumentPortalShell({ children }: { children: ReactNode }) {
         ) : null}
       </div>
       <nav className="flex-1 space-y-1 overflow-y-auto px-2.5 py-3">
-        {NAV.map((item) => {
+        {nav.map((item) => {
           const active = activeItem(pathname, item.href);
           return (
             <Link
@@ -177,8 +183,10 @@ export function DocumentPortalShell({ children }: { children: ReactNode }) {
                 <h2 className="text-lg font-semibold text-slate-900">Document Management could not open DLE Enterprise</h2>
                 <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">{loadError}</p>
               </div>
-            ) : (
+            ) : allowed ? (
               children
+            ) : (
+              <EmptyState icon={<Lock className="h-6 w-6" />} title="This page is not available to you" description="An administrator can grant it from Access Control. You still see the documents your role and profile allow." />
             )}
           </div>
         </main>

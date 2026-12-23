@@ -16,6 +16,7 @@ import {
   canActorModifyRole,
   isSuperActor,
 } from '@/lib/auth/role-delegation';
+import { applyDocumentPageChoice } from '@/lib/auth/document-portal-access';
 import { enterpriseRoles, permissionsForRoles, roleDefinitions } from '@/lib/auth/rbac';
 import { isProtectedGlobalSuperAdminIdentity } from '@/lib/auth/protected-global-admin';
 import type { SessionPayload } from '@/lib/auth/session';
@@ -270,6 +271,18 @@ export const permissionCatalog: PermissionNode[] = [
   node('IT & Support', 'Infrastructure', 'Infrastructure', 'Infrastructure Controls', 'Module', 'L3 - IT Admin', 'Global', 'infrastructure'),
   node('IT & Support', 'Application Support', 'Application Support', 'Application Controls', 'Module', 'L2 - IT Admin', 'Global', 'application-support'),
   node('Document Management', 'Documents', 'Documents', 'Document Workflow', 'Workflow', 'L2 - Document Controller', 'Company', 'documents'),
+  node('Document Management', 'Portal', 'Dashboard', 'Document dashboard', 'Dashboard', 'L1 - User', 'Own', 'page.document-management.dashboard'),
+  node('Document Management', 'Portal', 'All documents', 'Documents this person is allowed to see', 'Page', 'L1 - User', 'Own', 'page.document-management.documents'),
+  node('Document Management', 'Portal', 'Upload', 'Upload and combine documents', 'Page', 'L1 - User', 'Own', 'page.document-management.upload'),
+  node('Document Management', 'Portal', 'My uploads', 'Documents uploaded by this person', 'Page', 'L1 - User', 'Own', 'page.document-management.my-uploads'),
+  node('Document Management', 'Portal', 'Pending my approval', 'Documents waiting for this person to sign or approve', 'Page', 'L1 - User', 'Own', 'page.document-management.pending'),
+  node('Document Management', 'Portal', 'Awaiting approval', 'Documents this person has sent for approval', 'Page', 'L1 - User', 'Own', 'page.document-management.awaiting'),
+  node('Document Management', 'Portal', 'Completed', 'Completed documents', 'Page', 'L1 - User', 'Own', 'page.document-management.completed'),
+  node('Document Management', 'Portal', 'Rejected', 'Rejected documents', 'Page', 'L1 - User', 'Own', 'page.document-management.rejected'),
+  node('Document Management', 'Portal', 'Signatures', 'Saved signature', 'Page', 'L1 - User', 'Own', 'page.document-management.signatures'),
+  node('Document Management', 'Administration', 'Email outbox', 'Approval and completion emails', 'Page', 'L2 - Document Controller', 'Company', 'page.document-management.email-outbox'),
+  node('Document Management', 'Administration', 'Audit log', 'Document audit trail', 'Page', 'L2 - Document Controller', 'Company', 'page.document-management.audit'),
+  node('Document Management', 'Records', 'All company documents', 'View every document in the company', 'Module', 'L3 - Super Admin', 'Company', 'page.document-management.company'),
   node('Employee Self Service', 'ESS', 'Workforce Portal', 'Employee Self Service', 'Module', 'L1 - User', 'Own', 'ess'),
   node('Employee Self Service', 'Profile', 'Employee Profile', 'Profile Access', 'Module', 'L1 - User', 'Own', 'profile'),
   node('Workflow', 'Approvals', 'Approval Engine', 'Workflow Approval', 'Workflow', 'L2 - Manager', 'Team', 'workflow'),
@@ -854,10 +867,10 @@ export const effectivePermissionsForRoles = async (roles: string[]) => {
   const published = state.published
     .filter((item) => item.subjectType === 'role' && roles.includes(item.subjectId) && item.status === 'published')
     .flatMap((item) => item.permissions);
-  return applyHrisExclusionForRoles(unique([...base, ...published]), roles);
+  return applyHrisExclusionForRoles(applyDocumentPageChoice(unique([...base, ...published]), published), roles);
 };
 
-const resolveEffectivePermissions = (state: AccessControlState, userId: string, roles: string[]) => {
+const resolveEffectivePermissions = (state: AccessControlState, userId: string, roles: string[], extras: string[] = []) => {
   if (roles.includes('Super Administrator') || userId === 'global-admin' || isProtectedGlobalSuperAdminIdentity(userId)) {
     return ['*'];
   }
@@ -868,15 +881,14 @@ const resolveEffectivePermissions = (state: AccessControlState, userId: string, 
   const userGrants = state.published
     .filter((item) => item.subjectType === 'user' && userAssignmentMatches(item.subjectId, userId) && item.status === 'published')
     .flatMap((item) => item.permissions);
-  return applyHrisExclusionForRoles(unique([...base, ...roleGrants, ...userGrants]), roles);
+  const grants = [...roleGrants, ...userGrants];
+  return applyHrisExclusionForRoles(applyDocumentPageChoice(unique([...base, ...grants, ...extras]), grants), roles);
 };
 
 export const effectivePermissionsForUser = async (userId: string, roles: string[]) => {
   const state = await readState();
-  const resolved = resolveEffectivePermissions(state, userId, roles);
   const stored = await userFilePermissionsFor(userId);
-  if (!stored.length) return resolved;
-  return applyHrisExclusionForRoles(unique([...resolved, ...stored]), roles);
+  return resolveEffectivePermissions(state, userId, roles, stored);
 };
 
 export const effectivePermissionsForUsers = async (entries: Array<{ id: string; roles: string[] }>) => {

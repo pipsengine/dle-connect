@@ -30,6 +30,7 @@ import {
   buildExitClearanceSectionDecisionEmail,
   buildExitClearanceFinalReadyEmail,
   buildPayrollApprovalRequestEmail,
+  buildPayrollApprovalsResetEmail,
   buildPayrollFullyApprovedEmail,
   buildPayrollRejectedEmail,
   buildPayrollReleasedEmail,
@@ -205,31 +206,50 @@ export const sendTransactionalEmail = async (input: {
   ];
 
   if (provider === 'graph') {
-    try {
-      const result = await sendGraphMail({
-        to,
-        cc: input.cc,
-        subject: input.subject,
-        text: input.text,
-        html: input.html,
-        replyTo,
-        inlineAttachments: graphInline,
-        fileAttachments: fileAttachments.map((attachment) => ({
-          name: attachment.filename,
-          contentType: attachment.contentType,
-          contentBytes: Buffer.isBuffer(attachment.content)
-            ? attachment.content.toString('base64')
-            : Buffer.from(String(attachment.content), 'utf8').toString('base64'),
-        })),
-      });
-      if (!result.sent) {
-        console.error('[mail-service] Graph send failed.', { to, subject: input.subject, reason: result.reason });
+    const graphPayload = {
+      to,
+      cc: input.cc,
+      subject: input.subject,
+      text: input.text,
+      html: input.html,
+      replyTo,
+      inlineAttachments: graphInline,
+      fileAttachments: fileAttachments.map((attachment) => ({
+        name: attachment.filename,
+        contentType: attachment.contentType,
+        contentBytes: Buffer.isBuffer(attachment.content)
+          ? attachment.content.toString('base64')
+          : Buffer.from(String(attachment.content), 'utf8').toString('base64'),
+      })),
+    };
+    const isTransientGraphError = (reason: string) =>
+      /fetch failed|econnreset|etimedout|socket|network|503|502|504|429/i.test(reason);
+
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      try {
+        const result = await sendGraphMail(graphPayload);
+        if (result.sent) {
+          console.info('[mail-service] Graph send ok.', { to, subject: input.subject, attempt });
+          return { sent: true, reason: result.reason, provider: 'graph' };
+        }
+        const reason = result.reason || 'Graph send failed.';
+        if (attempt === 1 && isTransientGraphError(reason)) {
+          console.warn('[mail-service] Graph send transient failure; retrying.', { to, subject: input.subject, reason });
+          await new Promise((resolve) => setTimeout(resolve, 800));
+          continue;
+        }
+        console.error('[mail-service] Graph send failed.', { to, subject: input.subject, reason, attempt });
+        return { sent: false, reason, provider: 'graph' };
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : 'Graph send failed.';
+        if (attempt === 1 && isTransientGraphError(reason)) {
+          console.warn('[mail-service] Graph send threw transient error; retrying.', { to, subject: input.subject, reason });
+          await new Promise((resolve) => setTimeout(resolve, 800));
+          continue;
+        }
+        console.error('[mail-service] Graph send threw.', { to, subject: input.subject, reason, attempt });
+        return { sent: false, reason, provider: 'graph' };
       }
-      return { sent: result.sent, reason: result.reason, provider: 'graph' };
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : 'Graph send failed.';
-      console.error('[mail-service] Graph send threw.', { to, subject: input.subject, reason });
-      return { sent: false, reason, provider: 'graph' };
     }
   }
 
@@ -467,6 +487,31 @@ export const sendPayrollRevisionRequestedEmail = async (input: {
     run: input.run,
     actorName: input.actorName,
     reason: input.reason,
+    workspaceUrl: input.workspaceUrl,
+    baseUrl: input.baseUrl,
+  });
+  return sendTransactionalEmail({ to: resolved.to, subject: email.subject, text: email.text, html: email.html });
+};
+
+export const sendPayrollApprovalsResetEmail = async (input: {
+  recipient: { fullName: string; email: string };
+  run: { periodLabel: string; grossPay: number; netPay: number; employeeCount: number };
+  actorName: string;
+  reason: string;
+  previousStatus: string;
+  clearedSignoffs: string[];
+  workspaceUrl: string;
+  baseUrl?: string | null;
+}) => {
+  const resolved = payrollRecipientEmail(input.recipient);
+  if (!resolved.sent) return resolved;
+  const email = buildPayrollApprovalsResetEmail({
+    recipientName: input.recipient.fullName,
+    run: input.run,
+    actorName: input.actorName,
+    reason: input.reason,
+    previousStatus: input.previousStatus,
+    clearedSignoffs: input.clearedSignoffs,
     workspaceUrl: input.workspaceUrl,
     baseUrl: input.baseUrl,
   });

@@ -40,9 +40,15 @@ export const isGlobalSuperAdminActor = (actor: PaymentAccessActor) => {
   return (actor.roles || []).some((role) => /^super administrator$/i.test(String(role || '').trim()));
 };
 
-/** Project cost analysis (Budgeted / Actual / Variance) — FM, CFO, Global Super Admin only. */
+/** Explicit employee codes granted Project Cost Analysis access (Samson Adelowo — Snr Project Cost Controller). */
+const PROJECT_COST_ANALYSIS_EMPLOYEE_CODES = ['P0433'];
+
+/** Project cost analysis (Budgeted / Committed / Variance) — FM, CFO, Global Super Admin, and Samson Adelowo. */
 export const canViewProjectCostAnalysis = (actor: PaymentAccessActor) => {
   if (isGlobalSuperAdminActor(actor)) return true;
+  if (PROJECT_COST_ANALYSIS_EMPLOYEE_CODES.some((code) => paymentEmployeeCodesMatch(actor.actorCode, code))) {
+    return true;
+  }
   return (actor.roles || []).some((role) =>
     /^(cfo|finance manager)$/i.test(String(role || '').trim()));
 };

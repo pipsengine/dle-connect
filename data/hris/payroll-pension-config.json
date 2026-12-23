@@ -27,9 +27,15 @@
       },
       "providers": [
         { "id": "unassigned", "name": "Unassigned PFA", "status": "Review", "custodian": "Unassigned PFC" },
-        { "id": "leadway", "name": "Leadway Pensure PFA", "status": "Active", "custodian": "First Pension Custodian" },
-        { "id": "stanbic", "name": "Stanbic IBTC Pension Managers", "status": "Active", "custodian": "Stanbic IBTC Pension Custodian" },
-        { "id": "arm", "name": "ARM Pension Managers", "status": "Active", "custodian": "Pension Alliance Custodian" }
+        { "id": "021", "name": "Stanbic IBTC Pension Managers Limited", "status": "Active", "custodian": "Stanbic IBTC Pension Custodian" },
+        { "id": "023", "name": "Leadway Pensure PFA Limited", "status": "Active", "custodian": "First Pension Custodian" },
+        { "id": "024", "name": "Access ARM Pensions Limited", "status": "Active", "custodian": "" },
+        { "id": "026", "name": "ARM Pension Managers (PFA) Limited", "status": "Active", "custodian": "Pension Alliance Custodian" },
+        { "id": "028", "name": "Trustfund Pensions Limited", "status": "Active", "custodian": "" },
+        { "id": "030", "name": "FCMB Pensions Limited", "status": "Active", "custodian": "" },
+        { "id": "031", "name": "NLPC Pension Fund Administrators Limited", "status": "Active", "custodian": "" },
+        { "id": "032", "name": "Crusader Sterling Pensions Limited", "status": "Active", "custodian": "" },
+        { "id": "043", "name": "Fidelity Pension Managers Limited", "status": "Active", "custodian": "" }
       ],
       "regulatoryChanges": [
         { "id": "pra-2014-minimum-rate", "title": "Minimum Contribution Rate", "effectiveDate": "2014-07-01", "impact": "Employee contributes 8%, employer contributes 10%, combined minimum is 18%." },
@@ -42,6 +48,12 @@
       "at": "2026-06-14T00:00:00.000Z",
       "actor": "System",
       "action": "Seed Nigeria PRA pension configuration",
+      "versionId": "ng-pra-2014-current"
+    },
+    {
+      "at": "2026-12-17T08:40:00.000Z",
+      "actor": "Payroll",
+      "action": "Load PenCom PFA codes from the December 2026 pension schedule",
       "versionId": "ng-pra-2014-current"
     }
   ]

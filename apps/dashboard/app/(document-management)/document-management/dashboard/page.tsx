@@ -27,7 +27,7 @@ function DocRow({ d, note }: { d: DcDocument; note?: string }) {
 }
 
 export default function DashboardPage() {
-  const { state, visible, user } = useDocumentControl();
+  const { state, visible, user, access } = useDocumentControl();
   if (!state) return <PageSkeleton />;
 
   const pendingMine = visible.filter((d) => pendingStepFor(d, user.id));
@@ -46,7 +46,7 @@ export default function DashboardPage() {
         title="Document Management"
         description={`Welcome, ${givenName(user.name)}. Documents and approvals within your scope.`}
         actions={
-          canUpload(user) && (
+          (access ? access.upload : canUpload(user)) && (
             <ButtonLink href="/document-management/upload" icon={<FileUp className="h-4 w-4" />}>
               Upload document
             </ButtonLink>
@@ -54,7 +54,7 @@ export default function DashboardPage() {
         }
       />
 
-      {canSign(user) && !hasSignature && (
+      {(access ? access.signatures || access.approve : canSign(user)) && !hasSignature && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
           <p className="flex items-center gap-2">
             <PenLine className="h-4 w-4 text-blue-600" /> Register your signature so you can sign documents in one step.

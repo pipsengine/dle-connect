@@ -350,6 +350,9 @@ export async function buildEssDashboardContext(input: {
 }): Promise<EssDashboardContext> {
   const { employee, employees, session, requests, netPay, payslipIdentity } = input;
   const lookupKeys = buildEssEmployeeLookupKeys(employee, payslipIdentity);
+  await import('@/lib/leave-workflow-service')
+    .then(({ reconcileLeavePendingBalance }) => reconcileLeavePendingBalance(employee))
+    .catch((error) => console.warn('[ess-dashboard] pending leave reconciliation skipped', error));
   const [leaveSummary, applications, attendance, documents, notificationFeed] = await Promise.all([
     ensureEmployeeLeaveFromHris(employee),
     readLeaveApplicationsForKeys(lookupKeys),

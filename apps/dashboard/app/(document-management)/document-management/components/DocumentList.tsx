@@ -72,7 +72,7 @@ export function WhereIsIt({ d }: { d: DcDocument }) {
 }
 
 export function DocumentList({ view }: { view: ListView }) {
-  const { state, visible, user } = useDocumentControl();
+  const { state, visible, user, access } = useDocumentControl();
   const router = useRouter();
   const cfg = VIEWS[view];
   const [q, setQ] = useState('');
@@ -103,7 +103,7 @@ export function DocumentList({ view }: { view: ListView }) {
         description={cfg.description}
         breadcrumb={[{ label: 'Document Management', href: '/document-management/dashboard' }, { label: cfg.title }]}
         actions={
-          user.roles.some((r) => r === 'submitter' || r === 'controller') && (
+          (access ? access.upload : user.roles.some((r) => r === 'submitter' || r === 'controller')) && (
             <ButtonLink href="/document-management/upload" icon={<FileUp className="h-4 w-4" />}>
               Upload document
             </ButtonLink>

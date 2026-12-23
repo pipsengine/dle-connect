@@ -29,6 +29,7 @@ import {
   type PayrollCompany,
   type PayrollScheduleScopeId,
 } from '@/lib/payroll-schedule-scope';
+import { PAYROLL_IN_APPROVAL_STATUSES, PAYROLL_RERUN_REASON_MIN_LENGTH } from '@/lib/payroll-approval-workflow';
 import { currencyCode, formatPayrollMoney, resolvePayCurrency } from '@/lib/payroll-currency';
 import { convertPayrollMoney } from '@/lib/payroll-fx-display';
 import type { PayrollMonthOverMonth, PayrollMomMetricKey } from '@/lib/payroll-month-over-month';
@@ -102,6 +103,7 @@ type PayrollLine = {
 type PayrollRecord = {
   employeeId: string;
   fullName: string;
+  accountName?: string;
   department: string;
   payrollGroup: string;
   employmentType?: string;
@@ -317,6 +319,7 @@ const primaryRoleFromSession = (user: SessionUser | null): Role => {
 function searchEmployees<T extends {
   employeeId?: string | null;
   fullName?: string | null;
+  accountName?: string | null;
   department?: string | null;
   payrollGroup?: string | null;
   employmentType?: string | null;
@@ -329,6 +332,7 @@ function searchEmployees<T extends {
     const haystack = [
       record.employeeId,
       record.fullName,
+      record.accountName,
       record.department,
       record.payrollGroup,
       record.employmentType,
@@ -755,6 +759,18 @@ export default function ProcessPayrollWorkspace({
       setToast(`This action requires ${selectedScope.label} to finish loading. Reload the schedule and try again.`);
       return;
     }
+    let reason: string | undefined;
+    if (['calculate', 'create-run', 'validate-payroll'].includes(actionName) && PAYROLL_IN_APPROVAL_STATUSES.includes(status as never)) {
+      const entered = window.prompt(
+        `${selectedScope.label} is ${status}. Re-running it clears every approval and sends it back for resubmission; the approvers will be emailed.\n\nWhy are you re-running it? (at least ${PAYROLL_RERUN_REASON_MIN_LENGTH} characters)`,
+      );
+      if (entered === null) return;
+      reason = entered.trim();
+      if (reason.length < PAYROLL_RERUN_REASON_MIN_LENGTH) {
+        setToast(`Re-run cancelled. Enter a reason of at least ${PAYROLL_RERUN_REASON_MIN_LENGTH} characters.`);
+        return;
+      }
+    }
     setPosting(actionName);
     setToast('');
     try {
@@ -768,6 +784,7 @@ export default function ProcessPayrollWorkspace({
           company: selectedScope.company,
           scheduleId: selectedScope.id,
           runId: run?.id || undefined,
+          reason,
           note: `${actionName} from process payroll workspace (${selectedScope.label})`,
         }),
       });
@@ -777,6 +794,7 @@ export default function ProcessPayrollWorkspace({
       await load(period, role, selectedScope.pack, selectedScope.company, selectedScope.id);
     } catch (event) {
       setToast(event instanceof Error ? event.message : 'Unable to update payroll run');
+      void load(period, role, selectedScope.pack, selectedScope.company, selectedScope.id);
     } finally {
       setPosting('');
     }
@@ -1103,7 +1121,7 @@ export default function ProcessPayrollWorkspace({
               <input
                 value={salaryQuery}
                 onChange={(event) => setSalaryQuery(event.target.value)}
-                placeholder="Search by name, ID, department..."
+                placeholder="Search by name, ID, account name, department..."
               />
               <select value={deptFilter} onChange={(event) => setDeptFilter(event.target.value)}>
                 <option value="all">All Departments</option>

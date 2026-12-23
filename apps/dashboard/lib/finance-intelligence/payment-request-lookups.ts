@@ -92,11 +92,58 @@ export const FALLBACK_EXPENSE_CODES: ExpenseCodeOption[] = [
   ['SND', 'Sundry Admin Expenses'],
   ['SPG', 'Safety and Protective Gear'],
   ['TLE', 'Telephone Expenses'],
+  ['SUB', 'Subscription'],
+  ['CERT', 'Certification & License'],
+  ['ITE', 'IT Expense'],
+  ['PCF', 'Professional & Consultancy Fee'],
 ].map(([expenseCode, description]) => ({
   expenseCode,
   description,
   label: `${expenseCode} – ${description}`,
 }));
+
+const mergeExpenseCodes = (rows: ExpenseCodeOption[]): ExpenseCodeOption[] => {
+  const byCode = new Map<string, ExpenseCodeOption>();
+  for (const row of rows) {
+    const expenseCode = compact(row.expenseCode);
+    if (!expenseCode) continue;
+    byCode.set(expenseCode.toUpperCase(), {
+      expenseCode,
+      description: compact(row.description),
+      label: compact(row.label) || `${expenseCode} – ${compact(row.description)}`,
+    });
+  }
+  for (const fallback of FALLBACK_EXPENSE_CODES) {
+    byCode.set(fallback.expenseCode.toUpperCase(), fallback);
+  }
+  return Array.from(byCode.values());
+};
+
+let canonicalExpenseCodesReady = false;
+
+const persistCanonicalExpenseCodes = async (pool: NonNullable<Awaited<ReturnType<typeof ensureFinanceDb>>>) => {
+  if (canonicalExpenseCodesReady) return;
+  const values = FALLBACK_EXPENSE_CODES.map((item, index) => {
+    const code = item.expenseCode.replace(/'/g, "''");
+    const description = item.description.replace(/'/g, "''");
+    return `(N'${code}', N'${description}', ${index + 1})`;
+  }).join(',\n  ');
+  await pool.request().query(`
+MERGE [finance].[ExpenseCodes] AS target
+USING (VALUES
+  ${values}
+) AS source ([ExpenseCode], [Description], [SortOrder])
+ON target.[ExpenseCode] = source.[ExpenseCode]
+WHEN MATCHED THEN UPDATE SET
+  [Description] = source.[Description],
+  [SortOrder] = source.[SortOrder],
+  [IsActive] = 1,
+  [UpdatedAt] = SYSUTCDATETIME()
+WHEN NOT MATCHED THEN INSERT ([ExpenseCode], [Description], [SortOrder], [IsActive])
+VALUES (source.[ExpenseCode], source.[Description], source.[SortOrder], 1);
+`);
+  canonicalExpenseCodesReady = true;
+};
 
 export const listPaymentSites = async (): Promise<PaymentSite[]> => {
   const pool = await ensureFinanceDb().catch(() => null);
@@ -142,6 +189,9 @@ export const listExpenseCodes = async (): Promise<ExpenseCodeOption[]> => {
   const pool = await ensureFinanceDb().catch(() => null);
   if (!pool) return FALLBACK_EXPENSE_CODES;
   try {
+    await persistCanonicalExpenseCodes(pool).catch(() => {
+      canonicalExpenseCodesReady = false;
+    });
     const result = await pool.request().query(`
 SELECT [ExpenseCode], [Description]
 FROM [finance].[ExpenseCodes]
@@ -157,7 +207,7 @@ ORDER BY [SortOrder], [ExpenseCode]
         label: `${expenseCode} – ${description}`,
       };
     }).filter((row) => row.expenseCode);
-    return rows.length ? rows : FALLBACK_EXPENSE_CODES;
+    return rows.length ? mergeExpenseCodes(rows) : FALLBACK_EXPENSE_CODES;
   } catch {
     return FALLBACK_EXPENSE_CODES;
   }

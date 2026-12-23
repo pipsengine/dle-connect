@@ -809,8 +809,8 @@ export const notifyPaymentDecision = async (input: {
       } as DleEmployeeDirectoryRow);
     }
     if (mailbox) {
-      await safeNotify('requester email', () =>
-        sendPaymentDecisionEmail({
+      await safeNotify('requester email', async () => {
+        const result = await sendPaymentDecisionEmail({
           recipientName: compact(requester?.fullName) || input.request.requesterName,
           recipientEmail: mailbox,
           request: input.request,
@@ -824,11 +824,26 @@ export const notifyPaymentDecision = async (input: {
           reason: input.reason || body,
           detailUrl: paymentRequestDetailUrl(input.request.requestId, input.baseUrl),
           baseUrl: input.baseUrl,
-        }));
-    } else if (input.event === 'rejected' || input.event === 'returned' || input.event === 'cancelled') {
+        });
+        console.info('[payment-approval] requester email result', {
+          requestId: input.request.requestId,
+          requestNumber: input.request.requestNumber,
+          event: input.event,
+          to: mailbox,
+          sent: result.sent,
+          provider: result.provider || 'unknown',
+          reason: result.reason || null,
+        });
+        if (!result.sent) {
+          throw new Error(result.reason || 'Payment decision email was not sent.');
+        }
+      });
+    } else {
       console.warn('[payment-approval] requester email skipped — no mailbox', {
         requestId: input.request.requestId,
+        requestNumber: input.request.requestNumber,
         requesterCode: input.request.requesterCode,
+        requesterName: input.request.requesterName,
         event: input.event,
       });
     }

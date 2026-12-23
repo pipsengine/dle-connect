@@ -3,7 +3,7 @@
  */
 import assert from 'node:assert/strict';
 import { isPCodePayrollEmployee, isPensionEligibleStaff } from './payroll-employee-classification';
-import { calculatePension, pensionInputFromEmployee, shouldUsePensionSnapshot, type PensionVersion } from './payroll-pension-engine';
+import { calculatePension, matchPensionProviderId, pensionInputFromEmployee, pensionRemittanceCoversBothCurrencyLegs, shouldUsePensionSnapshot, type PensionVersion } from './payroll-pension-engine';
 import { calculateStatutoryFunds, type StatutoryFundsVersion } from './payroll-statutory-funds-engine';
 import { buildSalarySetupExportReport } from './payroll-salary-setup-export';
 
@@ -156,5 +156,24 @@ const dollarRow = { usdPayroll: true, rank: 2 };
 assert.equal(shouldUsePensionSnapshot(nairaRow, dollarRow), false, 'dollar payroll must not replace naira pension');
 assert.equal(shouldUsePensionSnapshot(dollarRow, nairaRow), true, 'naira payroll replaces a dollar pension row');
 assert.equal(shouldUsePensionSnapshot(undefined, dollarRow), true);
+
+const providers = [
+  { id: '021', name: 'Stanbic IBTC Pension Managers Limited' },
+  { id: '023', name: 'Leadway Pensure PFA Limited' },
+  { id: '024', name: 'Access ARM Pensions Limited' },
+  { id: '026', name: 'ARM Pension Managers (PFA) Limited' },
+  { id: '030', name: 'FCMB Pensions Limited' },
+];
+assert.equal(matchPensionProviderId(['21'], providers), '021');
+assert.equal(matchPensionProviderId(['FCMB Pensions Limited'], providers), '030');
+assert.equal(matchPensionProviderId(['Access ARM Pensions Limited'], providers), '024');
+assert.equal(matchPensionProviderId(['ARM Pension Managers (PFA) Limited'], providers), '026');
+assert.equal(matchPensionProviderId(['Pension Fund'], providers), '');
+assert.equal(pensionRemittanceCoversBothCurrencyLegs({ employeeCode: 'P0364', fullName: 'MGBEOJI NKEIRU' }, '2026-12'), true);
+assert.equal(pensionRemittanceCoversBothCurrencyLegs({ employeeCode: 'P0442', fullName: 'ODULATE TEMITOPE' }, '2026-12'), true);
+assert.equal(pensionRemittanceCoversBothCurrencyLegs({ employeeCode: 'P0457', fullName: 'AINA' }, '2026-12'), false);
+assert.equal(Math.round(223999.28 * 2 * 100) / 100, 447998.56);
+assert.equal(Math.round(236211.71 * 2 * 100) / 100, 472423.42);
+assert.equal(Math.round(295264.64 * 2 * 100) / 100, 590529.28);
 
 console.log('payroll-pension-eligibility.test.ts ok');

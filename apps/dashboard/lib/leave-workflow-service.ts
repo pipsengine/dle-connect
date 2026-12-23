@@ -704,21 +704,11 @@ SET [StatusName]=N'Terminated',[WorkflowStage]=N'Closed',[ApprovalStatus]=N'Term
     [WorkflowJson]=@WorkflowJson,[CommentsJson]=@CommentsJson,[UpdatedAt]=SYSUTCDATETIME()
 OUTPUT deleted.[EmployeeId],deleted.[LeaveType],deleted.[BalanceImpact],deleted.[StartDate],deleted.[PolicyComplianceStatus]
 WHERE [Id]=@Id AND [StatusName] IN (N'Submitted',N'Under Review',N'Line Manager Review',N'HR Review');`);
-  const row = updated.recordset?.[0] as
-    | { EmployeeId?: string; LeaveType?: string; BalanceImpact?: number; StartDate?: Date; PolicyComplianceStatus?: string }
-    | undefined;
+  const row = updated.recordset?.[0] as { EmployeeId?: string; LeaveType?: string } | undefined;
   if (!row) return;
-  // Leave balances only hold pending days for the current leave year and for non-blocked requests.
-  const startYear = row.StartDate ? new Date(row.StartDate).getUTCFullYear() : 0;
-  if (startYear !== new Date().getUTCFullYear() || compact(row.PolicyComplianceStatus) === 'Blocked') return;
   const requester = resolveEmployeeReference(employees, compact(row.EmployeeId) || item.employeeId);
   if (!requester) return;
-  await applyLeaveBalanceImpact({
-    employee: requester,
-    leaveType: compact(row.LeaveType) || item.leaveType,
-    days: Number(row.BalanceImpact || 0),
-    mode: 'release-pending',
-  });
+  await reconcileLeavePendingBalance(requester, compact(row.LeaveType) || item.leaveType);
 };
 
 export const expireStaleLeaveRequests = async (requests: EssLeaveRequest[]) => {
@@ -2101,6 +2091,40 @@ const blockingLeaveStatusSql = [...blockingLeaveStatuses]
   .map((status) => `N'${status.replace(/'/g, "''")}'`)
   .join(', ');
 
+const OPEN_LEAVE_STATUS_SQL = `N'Submitted',N'Under Review',N'Line Manager Review',N'HR Review',N'Finance Review'`;
+
+/**
+ * Set PendingBalance to the days of applications that are still open.
+ * Days reserved by requests that were terminated, rejected, cancelled or withdrawn are returned.
+ */
+export const reconcileLeavePendingBalance = async (employee: DleEmployeeDirectoryRow, leaveType?: string) => {
+  const pool = await getDleEnterpriseDbPool();
+  if (!pool) return;
+  const keys = [...employeeLeaveLookupKeys(employee)];
+  if (!keys.length) return;
+  const request = pool.request();
+  keys.forEach((key, index) => request.input(`EmployeeKey${index}`, sql.NVarChar(120), key));
+  const keySql = keys.map((_, index) => `@EmployeeKey${index}`).join(', ');
+  const normalizedType = clean(leaveType) ? normalizeLeaveTypeName(clean(leaveType)) : '';
+  if (normalizedType) request.input('LeaveType', sql.NVarChar(120), normalizedType);
+  await request.query(`
+UPDATE b
+SET b.[PendingBalance] = ISNULL(open_leave.[Days], 0),
+    b.[UpdatedAt] = SYSUTCDATETIME()
+FROM [hris].[LeaveBalances] b
+OUTER APPLY (
+  SELECT SUM(la.[BalanceImpact]) AS [Days]
+  FROM [hris].[LeaveApplications] la
+  WHERE la.[EmployeeId] IN (${keySql})
+    AND la.[LeaveType] = b.[LeaveType]
+    AND la.[StatusName] IN (${OPEN_LEAVE_STATUS_SQL})
+    AND la.[Id] NOT LIKE N'sage-leave-tx-%'
+) open_leave
+WHERE b.[EmployeeId] IN (${keySql})
+  ${normalizedType ? 'AND b.[LeaveType] = @LeaveType' : ''}
+  AND ISNULL(b.[PendingBalance], 0) <> ISNULL(open_leave.[Days], 0);`);
+};
+
 const readEmployeeLeaveBalanceForValidation = async (
   employee: DleEmployeeDirectoryRow,
   leaveType: string,
@@ -2109,6 +2133,9 @@ const readEmployeeLeaveBalanceForValidation = async (
   if (!pool) return null;
   const keys = [...employeeLeaveLookupKeys(employee)];
   if (!keys.length) return null;
+  await reconcileLeavePendingBalance(employee, leaveType).catch((error) => {
+    console.warn('[leave-workflow] pending leave reconciliation skipped', error);
+  });
   const request = pool.request();
   request.input('LeaveType', sql.NVarChar(120), normalizeLeaveTypeName(leaveType));
   keys.forEach((key, index) => request.input(`EmployeeKey${index}`, sql.NVarChar(120), key));
@@ -2839,6 +2866,11 @@ SET [StatusName]=N'Cancelled',
     [ApprovalStatus]=N'Cancelled',
     [UpdatedAt]=SYSUTCDATETIME()
 WHERE [Id]=@Id;`);
+    if (input.employee) {
+      await reconcileLeavePendingBalance(input.employee, found?.leaveType).catch((error) => {
+        console.error('[leave-workflow] failed to reconcile pending leave on cancel', error);
+      });
+    }
   }
   invalidateEssPortalCache();
   return { requestId: input.requestId, status: 'Cancelled' as const };
@@ -3206,6 +3238,11 @@ WHERE [Id]=@Id;`);
   if (synced) await upsertEssLeaveRequestToDb(synced, employees);
 
   const snapshot = await loadLeaveRequestSnapshot(input.applicationId, employees);
+  if (snapshot?.requester) {
+    await reconcileLeavePendingBalance(snapshot.requester, snapshot.request.leaveType).catch((error) => {
+      console.error('[leave-workflow] failed to reconcile pending leave after HRIS action', error);
+    });
+  }
   if (snapshot) {
     const refreshedRequest = (await readAllEssRequests()).find((item) => item.id === input.applicationId) || snapshot.request;
     if (nextEssStatus === 'Approved') {

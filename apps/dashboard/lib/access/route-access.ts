@@ -595,6 +595,16 @@ export const canAccessRoute = (session: SessionLike, pathname: string) => {
     // The portal page and API decide. Selected correspondence participants are not in the role pack.
     return Boolean(session);
   }
+  if (path.startsWith('/document-management') || path.startsWith('/api/document-management')) {
+    if (path.includes('/external')) return true;
+    if (session.isGlobalAdmin || (session.roles || []).includes('Super Administrator')) return true;
+    return hasAnyPermission(session.permissions || [], [
+      'documents.view',
+      'view_document_management',
+      'documents.*',
+      'page.document-management.view',
+    ]);
+  }
   if (path.startsWith('/procurement') || path.startsWith('/api/procurement')) {
     if (session.isGlobalAdmin || (session.roles || []).includes('Super Administrator')) return true;
     return hasAnyPermission(session.permissions || [], [

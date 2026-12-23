@@ -1,3 +1,4 @@
+import { DOCUMENT_PAGE, DOCUMENT_PORTAL_VIEW, DOCUMENT_PORTAL_WORK } from '@/lib/auth/document-portal-access';
 import { PLATFORM_WITHOUT_HRIS_PERMISSIONS } from '@/lib/auth/platform-access';
 
 export const actions = ['view', 'create', 'edit', 'delete', 'submit', 'approve', 'reject', 'export', 'import', 'configure', 'audit'] as const;
@@ -307,18 +308,32 @@ export const roleDefinitions: RoleDefinition[] = [
   role('Application Support Officer', 'IT Support', ['application-support.view', 'application-support.edit', 'timesheet.period.view', 'timesheet.period.manage', 'page.timesheet.management.periods.view'], 'Application support.'),
   role('Visitor Reception', 'Visitor Management', ['view_security', 'security.view', 'security.visitor.view', 'visitor.view'], 'Front desk visitor registration and check-in. Not an employee-directory account.'),
   role('Visitor Security', 'Visitor Management', ['view_security', 'security.view', 'security.visitor.view', 'visitor.view'], 'Site security visitor operations. Not an employee-directory account.'),
-  role('Document Administrator', 'Document Management', ['documents.*'], 'Document management administration.'),
-  role('Document Controller', 'Document Management', ['documents.view', 'documents.create', 'documents.edit', 'documents.configure'], 'Document control.'),
+  role('Document Administrator', 'Document Management', ['documents.*', 'view_document_management', DOCUMENT_PAGE.company, DOCUMENT_PAGE.audit, DOCUMENT_PAGE.emailOutbox], 'Document management administration, including every record, the audit log, and the email outbox.'),
+  role('Document Controller', 'Document Management', ['documents.view', 'documents.create', 'documents.edit', 'documents.configure', DOCUMENT_PAGE.audit, DOCUMENT_PAGE.emailOutbox], 'Document control, including the audit log and the email outbox.'),
   role('Document Reviewer', 'Document Management', ['documents.view', 'documents.approve', 'documents.reject'], 'Document review.'),
   role('Document Approver', 'Document Management', ['documents.view', 'documents.approve'], 'Document approval.'),
   role('Document Viewer', 'Document Management', ['documents.view'], 'Document viewing.'),
 ];
 
+const NO_DOCUMENT_PORTAL = new Set(['Visitor Reception', 'Visitor Security']);
+const DOCUMENT_VIEW_ONLY = new Set(['Read-Only User', 'Auditor', 'Document Viewer']);
+
 const roleMap = new Map(roleDefinitions.map((item) => [item.name, item]));
 
 export const permissionsForRoles = (roles: string[]) => {
   if (roles.includes('Super Administrator')) return ['*'];
-  return Array.from(new Set(['enterprise.view', ...roles.flatMap((item) => roleMap.get(item as EnterpriseRole)?.permissions || [])]));
+  const seeded = Array.from(new Set(['enterprise.view', ...roles.flatMap((item) => roleMap.get(item as EnterpriseRole)?.permissions || [])]));
+  const working = roles.filter((role) => role && !NO_DOCUMENT_PORTAL.has(role));
+  if (!working.length) return seeded;
+  const pack = working.every((role) => DOCUMENT_VIEW_ONLY.has(role)) ? DOCUMENT_PORTAL_VIEW : DOCUMENT_PORTAL_WORK;
+  const audit = working.some((role) => role === 'Auditor' || role === 'Audit Administrator' || role === 'Document Controller' || role === 'Document Administrator');
+  const outbox = working.some((role) => role === 'Document Controller' || role === 'Document Administrator');
+  return Array.from(new Set([
+    ...seeded,
+    ...pack,
+    ...(audit ? [DOCUMENT_PAGE.audit] : []),
+    ...(outbox ? [DOCUMENT_PAGE.emailOutbox] : []),
+  ]));
 };
 
 export const roleCategory = (roleName: string) => roleMap.get(roleName as EnterpriseRole)?.category || 'Custom';

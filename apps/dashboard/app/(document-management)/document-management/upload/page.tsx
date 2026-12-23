@@ -19,7 +19,7 @@ const titleFromFile = (name: string) =>
     .trim();
 
 export default function UploadPage() {
-  const { state, user, createDocument, toast } = useDocumentControl();
+  const { state, user, access, createDocument, toast } = useDocumentControl();
   const router = useRouter();
   const packet = usePacketUpload();
   /** The title last filled in from a file name, replaced when the first file changes. */
@@ -48,7 +48,7 @@ export default function UploadPage() {
   if (!state) return <PageSkeleton />;
 
   const header = <PageHeader title="Upload Document" description="Add one or more files. Several files are combined into a single PDF and sent for approval." breadcrumb={[{ label: 'Document Management', href: '/document-management/dashboard' }, { label: 'Upload Document' }]} />;
-  if (!canUpload(user))
+  if (!canUpload(user) || (access && !access.upload))
     return (
       <div className="space-y-6">
         {header}
@@ -94,7 +94,12 @@ export default function UploadPage() {
         <div className="space-y-6">
           <Card className="space-y-4 p-5 sm:p-6">
             <h2 className="font-semibold text-slate-900">1. Files</h2>
-            <PacketPicker packet={packet} error={fileError} />
+            <PacketPicker
+              packet={packet}
+              error={fileError}
+              preview={!showPositions}
+              onRotated={() => setRoute((r) => ({ ...r, steps: r.steps.map((s) => ({ ...s, placement: undefined })) }))}
+            />
           </Card>
           <Card className="space-y-4 p-5 sm:p-6">
             <h2 className="font-semibold text-slate-900">2. Details</h2>
@@ -113,7 +118,15 @@ export default function UploadPage() {
                 <h2 className="font-semibold text-slate-900">4. Signature positions</h2>
                 <p className="mt-0.5 text-sm text-slate-500">{packet.items.length > 1 ? 'Set where each approver signs on the combined PDF. They sign at exactly this spot.' : 'Set where each approver signs. They sign at exactly this spot.'}</p>
               </div>
-              <PlacementEditor blob={signPdf} route={route} onChange={setRoute} />
+              <PlacementEditor
+                blob={signPdf}
+                route={route}
+                onChange={setRoute}
+                onRotate={async (page, delta, allPages) => {
+                  await packet.rotateSignPdf(page, delta, allPages);
+                  setRoute((r) => ({ ...r, steps: r.steps.map((s) => ({ ...s, placement: undefined })) }));
+                }}
+              />
             </Card>
           )}
           <div className="flex flex-wrap justify-end gap-2">

@@ -25,6 +25,53 @@ const employeeKeys = (code?: string | null, id?: string | null, name?: string | 
   return [...keys];
 };
 
+const digits = (value: unknown) => String(value || '').replace(/\D/g, '');
+
+type SettlementIdentityRow = {
+  employeeId?: string | null;
+  employeeCode?: string | null;
+  accountNo?: string | null;
+  primaryPhone?: string | null;
+  phone?: string | null;
+  dateJoined?: string | null;
+};
+
+const identityKeys = (employee: SettlementIdentityRow) => {
+  const keys: string[] = [];
+  const account = digits(employee.accountNo);
+  const phone = digits(employee.primaryPhone || employee.phone);
+  if (account.length >= 8) keys.push(`acct:${account}`);
+  if (phone.length >= 10) keys.push(`phone:${phone}`);
+  return keys;
+};
+
+const directoryCode = (employee: SettlementIdentityRow) =>
+  compact(employee.employeeCode || employee.employeeId).toUpperCase();
+
+/** Old codes stay off payroll once the same person has a later employee record. */
+export const settlementSupersededByLaterIdentity = (
+  settlement: Pick<FinalPayrollSettlement, 'employeeCode' | 'employeeId'>,
+  directory: SettlementIdentityRow[],
+) => {
+  const code = compact(settlement.employeeCode || settlement.employeeId).toUpperCase();
+  if (!code) return false;
+  const current = directory.find((employee) =>
+    employeeKeys(employee.employeeCode, employee.employeeId).includes(code)
+    || employeeKeys(employee.employeeCode, employee.employeeId).includes(code.replace(/^P/, '')),
+  );
+  if (!current) return false;
+  const keys = new Set(identityKeys(current));
+  const joined = compact(current.dateJoined);
+  if (!keys.size || !joined) return false;
+  return directory.some((other) => {
+    const otherCode = directoryCode(other);
+    if (!otherCode || otherCode === directoryCode(current)) return false;
+    if (!identityKeys(other).some((key) => keys.has(key))) return false;
+    const otherJoined = compact(other.dateJoined);
+    return Boolean(otherJoined && otherJoined > joined);
+  });
+};
+
 /** Leave allowance is taxed once. Gratuity, severance, and other leave payments stay outside PAYE. */
 const isTaxableSettlementEarning = (line: Pick<FinalPayrollLine, 'id' | 'label'>) => {
   const text = `${line.id} ${line.label}`;
@@ -191,7 +238,11 @@ export const applyApprovedFinalSettlementsToRecords = async (
   period: string,
 ): Promise<PayrollCalculationRecord[]> => {
   const { listApprovedFinalSettlementsForPeriod } = await import('@/lib/final-payroll-settlement-store');
-  const settlements = await listApprovedFinalSettlementsForPeriod(period).catch(() => [] as FinalPayrollSettlement[]);
+  const approved = await listApprovedFinalSettlementsForPeriod(period).catch(() => [] as FinalPayrollSettlement[]);
+  if (!approved.length) return records;
+  const { readDirectoryEmployees } = await import('@/lib/payroll-employee-source');
+  const directory = await readDirectoryEmployees().catch(() => ({ employees: [] as SettlementIdentityRow[] }));
+  const settlements = approved.filter((settlement) => !settlementSupersededByLaterIdentity(settlement, directory.employees));
   if (!settlements.length) return records;
 
   const used = new Set<string>();

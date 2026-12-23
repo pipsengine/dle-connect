@@ -26,8 +26,12 @@ export function packetForPart(d: DcDocument, part: DocVersion): DocVersion | nul
   return d.versions.filter((v) => v.kind === 'combined' && v.number > part.number).sort((a, b) => a.number - b.number)[0] ?? null;
 }
 
-/** The PDF shown for a version: itself when it is a PDF, else the PDF converted from it (if any). */
-export const pdfFor = (d: DcDocument, v: DocVersion): DocVersion | null => (isPdfName(v.fileName) ? v : (d.versions.find((x) => x.kind === 'converted' && x.basedOn === v.number) ?? null));
+/** The PDF shown for a version: a later rotated or converted PDF when there is one, otherwise the file itself when it is a PDF. */
+export const pdfFor = (d: DcDocument, v: DocVersion): DocVersion | null => {
+  const derived = d.versions.filter((x) => x.kind === 'converted' && x.basedOn === v.number).sort((a, b) => b.number - a.number)[0];
+  if (derived) return derived;
+  return isPdfName(v.fileName) ? v : null;
+};
 
 /** The PDF that is previewed and signed: the source itself, or the PDF converted from a Word / Excel source. */
 export const pdfBase = (d: DcDocument) => pdfFor(d, sourceVersion(d));

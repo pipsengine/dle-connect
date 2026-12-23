@@ -5,6 +5,7 @@ import { deriveProjectCostSnapshot } from '@/lib/projects-engineering/cost-contr
 import { useProjectPaymentPosition } from '@/lib/projects-engineering/use-project-payment-costs';
 import { ActiveProjectOverviewFigma } from '@/components/projects-engineering/ActiveProjectOverviewFigma';
 import { ManHourUtilizationPanel } from '@/components/projects-engineering/ManHourUtilizationPanel';
+import { contractDetail, contractLabel } from '@/lib/projects-engineering/dual-currency';
 import { money, dmy } from '@/lib/projects-engineering/format';
 import type { Project } from '@/lib/projects-engineering/types';
 
@@ -55,9 +56,9 @@ export function Cost({ project }: ProjectProps) {
   return (
     <>
       <div className="kpi-grid four">
-        <KpiCard label="Contract Value" value={money(project.contractValue, project.currency)} delta="Approved contract" href={`/projects-engineering/projects/${project.id}/cost-control/overview`} />
-        <KpiCard label="CPI" value={snap.cpi.toFixed(2)} delta={snap.fromPayments ? 'From project payments' : 'Loading payments'} tone="indigo" href={`/projects-engineering/projects/${project.id}/cost-control/earned-value`} />
-        <KpiCard label="Actual Cost" value={money(snap.actual, 'NGN')} delta={snap.fromPayments ? 'Disbursed payments' : 'Loading payments'} href={`/projects-engineering/projects/${project.id}/cost-control/actuals`} />
+        <KpiCard label="Contract Value" value={contractLabel(project)} delta={contractDetail(project)} href={`/projects-engineering/projects/${project.id}/cost-control/overview`} />
+        <KpiCard label="CPI" value={snap.cpi.toFixed(2)} delta={snap.fromPayments ? 'Earned value ÷ actual cost' : 'Loading payments'} tone="indigo" href={`/projects-engineering/projects/${project.id}/cost-control/earned-value`} />
+        <KpiCard label="Actual Cost" value={money(snap.actual, 'NGN')} delta={snap.fromPayments ? 'Payments and payroll labour' : 'Loading payments'} href={`/projects-engineering/projects/${project.id}/cost-control/actuals`} />
         <KpiCard label="Status" value={project.status} delta={snapNote} tone="amber" href={`/projects-engineering/projects/${project.id}/cost-control/overview`} />
       </div>
       <Card title="Cost Control Unit" subtitle="Full budget, commitments, actuals, forecast and EVM workspaces">
@@ -122,7 +123,7 @@ export function ProgressPage({ project }: ProjectProps) {
       <div className="kpi-grid five">
         <KpiCard label="Overall Progress" value={`${Number(project.actual || 0).toFixed(1)}%`} delta={`${Number(project.planned || 0).toFixed(1)}% planned`} />
         <KpiCard label="SPI" value={Number(project.schedulePerformance || 0).toFixed(2)} delta="Schedule performance" tone="amber" />
-        <KpiCard label="CPI" value={snap.cpi.toFixed(2)} delta={snap.fromPayments ? 'From project payments' : 'Loading payments'} tone="indigo" />
+        <KpiCard label="CPI" value={snap.cpi.toFixed(2)} delta={snap.fromPayments ? 'Earned value ÷ actual cost' : 'Loading payments'} tone="indigo" />
         <KpiCard label="Health" value={project.health} delta={project.status} tone={project.health === 'Critical' ? 'rose' : 'blue'} />
         <KpiCard label="Finish" value={dmy(project.finish)} delta={`Start ${dmy(project.start)}`} />
       </div>

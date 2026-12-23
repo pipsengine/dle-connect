@@ -1327,7 +1327,11 @@ export const resolveTimesheetEntry = async (input: { periodId: string; workDate:
   }
   if (timesheet) {
     if (timesheetLocationsMatch(location || timesheet.location, 'OFFSHORE')) {
-      timesheet.lines = timesheet.lines.filter((line) => !endedOffshoreCodes.has(text(line.employeeCode).toUpperCase()));
+      timesheet.lines = timesheet.lines.filter((line) => {
+        if (!endedOffshoreCodes.has(text(line.employeeCode).toUpperCase())) return true;
+        const booked = (line.allocations || []).some((item) => Number(item.regularHours || 0) + Number(item.ovtHours || 0) > 0);
+        return booked || text(line.operationalStatus) === 'Approved Leave' || text(line.attendanceStatus) === 'Approved Leave';
+      });
     }
     const coveringRows = await loadCoveringCrewAssignments(connection, workDate, supervisor, supervisorCode);
     const assignmentByCode = new Map<string, Record<string, unknown>>();

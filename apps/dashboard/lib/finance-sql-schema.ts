@@ -542,7 +542,11 @@ USING (VALUES
   (N'PTC', N'Postage and Courier', 25),
   (N'SND', N'Sundry Admin Expenses', 26),
   (N'SPG', N'Safety and Protective Gear', 27),
-  (N'TLE', N'Telephone Expenses', 28)
+  (N'TLE', N'Telephone Expenses', 28),
+  (N'SUB', N'Subscription', 29),
+  (N'CERT', N'Certification & License', 30),
+  (N'ITE', N'IT Expense', 31),
+  (N'PCF', N'Professional & Consultancy Fee', 32)
 ) AS source ([ExpenseCode], [Description], [SortOrder])
 ON target.[ExpenseCode] = source.[ExpenseCode]
 WHEN MATCHED THEN UPDATE SET

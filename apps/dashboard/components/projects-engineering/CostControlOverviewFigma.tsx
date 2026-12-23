@@ -29,6 +29,7 @@ import {
   YAxis,
 } from 'recharts';
 import { deriveProjectCostSnapshot, projectBudgetSourceLabel } from '@/lib/projects-engineering/cost-control';
+import { nairaReport, normalizeAmounts, spendByCurrency } from '@/lib/projects-engineering/dual-currency';
 import { useProjectPaymentPosition } from '@/lib/projects-engineering/use-project-payment-costs';
 import { money } from '@/lib/projects-engineering/format';
 import type { ProjectManHourUtilization } from '@/lib/projects-engineering/man-hour-types';
@@ -85,10 +86,29 @@ function OverviewKpi({
 
 export function CostControlOverviewFigma({ project }: Props) {
   const payments = useProjectPaymentPosition(project.code);
-  const snap = useMemo(
-    () => deriveProjectCostSnapshot(project, payments.ready ? payments.ledger : undefined),
-    [project, payments.ready, payments.ledger],
-  );
+  const { snap, reportCurrency } = useMemo(() => {
+    const amounts = normalizeAmounts(project);
+    const spend = spendByCurrency(payments.position.lines);
+    const report = nairaReport(amounts, spend);
+    const dollarSide = amounts.contractValueUsd > 0 || amounts.budgetValueUsd > 0 || spend.actualUsd > 0;
+    const display = report.translated
+      ? { ...project, currency: 'NGN', contractValue: report.contractNgn || 0, budgetedValue: report.budgetNgn || 0 }
+      : {
+          ...project,
+          currency: dollarSide ? 'USD' : project.currency || 'NGN',
+          contractValue: dollarSide ? amounts.contractValueUsd : amounts.contractValueNgn || project.contractValue,
+          budgetedValue: dollarSide ? amounts.budgetValueUsd : amounts.budgetValueNgn || project.budgetedValue,
+        };
+    const ledger = payments.ready
+      ? report.translated
+        ? { actual: report.performanceActualNgn || 0, commitments: report.performanceCommitmentNgn || 0 }
+        : {
+            actual: dollarSide ? spend.actualUsd : spend.actualNgn,
+            commitments: dollarSide ? spend.commitmentUsd : spend.commitmentNgn,
+          }
+      : undefined;
+    return { snap: deriveProjectCostSnapshot(display, ledger), reportCurrency: display.currency };
+  }, [project, payments.ready, payments.position.lines]);
   const [utilization, setUtilization] = useState<ProjectManHourUtilization | null>(null);
   const [loadingMh, setLoadingMh] = useState(true);
 
@@ -199,7 +219,7 @@ export function CostControlOverviewFigma({ project }: Props) {
 
   const costCodes = pieData.map((s) => ({
     code: s.name,
-    description: s.name === 'No payments' ? 'No disbursed project payments yet' : 'Finance payment type',
+    description: s.name === 'No payments' ? 'No disbursed project payments yet' : s.name === 'Employee labour' ? 'Payroll allocated from timesheets' : 'Finance payment type',
     actual: money(s.naira, 'NGN'),
     pct: `${s.share}%`,
   }));
@@ -207,7 +227,7 @@ export function CostControlOverviewFigma({ project }: Props) {
   const queueCount = utilization?.labourQueue?.length || 0;
   const alerts = [
     snap.vac < 0
-      ? { kind: 'critical' as const, title: `Forecast EAC exceeds BAC by ${money(Math.abs(snap.vac), project.currency)}`, meta: `Cost · ${project.code}`, status: 'Open' }
+      ? { kind: 'critical' as const, title: `Forecast EAC exceeds BAC by ${money(Math.abs(snap.vac), reportCurrency)}`, meta: `Cost · ${project.code}`, status: 'Open' }
       : null,
     snap.cpi < 1
       ? { kind: 'warning' as const, title: `CPI below target (${snap.cpi.toFixed(2)})`, meta: `Performance · ${project.code}`, status: 'Open' }
@@ -241,12 +261,12 @@ export function CostControlOverviewFigma({ project }: Props) {
       </div>
 
       <div className="cc-kpi-grid">
-        <OverviewKpi label="Project Budget (BAC)" value={money(snap.bac, project.currency)} meta={projectBudgetSourceLabel(project)} tone="blue" fill={100} icon={Layers3} />
-        <OverviewKpi label="Total Commitments" value={money(snap.commitments, project.currency)} meta={snap.fromPayments ? 'Open project payments' : 'Loading payments'} tone="purple" fill={pct(snap.commitments, snap.bac)} icon={ShoppingCart} />
-        <OverviewKpi label="Actual Cost" value={money(snap.actual, project.currency)} meta={snap.fromPayments ? `${pct(snap.actual, snap.bac)}% of Budget · disbursed` : 'Loading payments'} tone="green" fill={pct(snap.actual, snap.bac)} icon={Coins} />
-        <OverviewKpi label="Estimate to Complete (ETC)" value={money(snap.etc, project.currency)} meta={`${pct(snap.etc, snap.bac)}% of Budget`} tone="orange" fill={pct(snap.etc, snap.bac)} icon={TrendingUp} />
-        <OverviewKpi label="Estimate at Completion (EAC)" value={money(snap.eac, project.currency)} meta={`${snap.vac >= 0 ? '' : '+ '}${money(Math.abs(snap.eac - snap.bac), project.currency)} vs BAC`} tone="purple" fill={pct(snap.eac, snap.bac || snap.eac)} icon={Calculator} />
-        <OverviewKpi label="Cost Performance Index (CPI)" value={snap.cpi.toFixed(2)} meta={snap.fromPayments ? (snap.cpi >= 1 ? 'Payments vs earned value' : 'Payments ahead of progress') : 'Loading payments'} tone="blue" fill={Math.min(100, snap.cpi * 86)} icon={Gauge} />
+        <OverviewKpi label="Project Budget (BAC)" value={money(snap.bac, reportCurrency)} meta={projectBudgetSourceLabel(project)} tone="blue" fill={100} icon={Layers3} />
+        <OverviewKpi label="Total Commitments" value={money(snap.commitments, reportCurrency)} meta={snap.fromPayments ? 'Open project payments' : 'Loading payments'} tone="purple" fill={pct(snap.commitments, snap.bac)} icon={ShoppingCart} />
+        <OverviewKpi label="Actual Cost" value={money(snap.actual, reportCurrency)} meta={snap.fromPayments ? `${pct(snap.actual, snap.bac)}% of Budget · payments and payroll` : 'Loading payments'} tone="green" fill={pct(snap.actual, snap.bac)} icon={Coins} />
+        <OverviewKpi label="Estimate to Complete (ETC)" value={money(snap.etc, reportCurrency)} meta={`${pct(snap.etc, snap.bac)}% of Budget`} tone="orange" fill={pct(snap.etc, snap.bac)} icon={TrendingUp} />
+        <OverviewKpi label="Estimate at Completion (EAC)" value={money(snap.eac, reportCurrency)} meta={`${snap.vac >= 0 ? '' : '+ '}${money(Math.abs(snap.eac - snap.bac), reportCurrency)} vs BAC`} tone="purple" fill={pct(snap.eac, snap.bac || snap.eac)} icon={Calculator} />
+        <OverviewKpi label="Cost Performance Index (CPI)" value={snap.cpi.toFixed(2)} meta={snap.fromPayments ? (snap.cpi >= 1 ? 'Actual cost vs earned value' : 'Actual cost ahead of progress') : 'Loading payments'} tone="blue" fill={Math.min(100, snap.cpi * 86)} icon={Gauge} />
         <OverviewKpi
           label="Man Hours Utilization"
           value={loadingMh ? '…' : `${Math.round(mhUtil)}%`}
@@ -316,7 +336,7 @@ export function CostControlOverviewFigma({ project }: Props) {
           <div className="cc-card-head">
             <div>
               <div className="cc-card-title">Cost Breakdown (Actual)</div>
-              <div className="cc-card-sub">Disbursed project payments by type</div>
+              <div className="cc-card-sub">Payments and payroll labour</div>
             </div>
             <span className="cc-right-select">{periodLabel}</span>
           </div>
@@ -334,7 +354,7 @@ export function CostControlOverviewFigma({ project }: Props) {
                   </PieChart>
                 </ResponsiveContainer>
                 <div className="cc-pie-center">
-                  <strong>{money(snap.actual, project.currency)}</strong>
+                  <strong>{money(snap.actual, reportCurrency)}</strong>
                   <div>Total Actual</div>
                 </div>
               </div>
@@ -399,7 +419,7 @@ export function CostControlOverviewFigma({ project }: Props) {
           <div className="cc-card-head">
             <div>
               <div className="cc-card-title">Payments by Type</div>
-              <div className="cc-card-sub">Disbursed amounts from finance payment requests</div>
+              <div className="cc-card-sub">Disbursed payments and payroll labour</div>
             </div>
             <Link className="cc-btn" href={`/projects-engineering/projects/${project.id}/cost-control/cbs`}>
               View All
@@ -469,7 +489,7 @@ export function CostControlOverviewFigma({ project }: Props) {
         <span>
           Labour utilization is {Math.round(mhUtil)}% on {project.code}
           {plannedHrs ? ` against a ${plannedHrs.toLocaleString()}h man-hour budget` : ''}. CPI is {snap.cpi.toFixed(2)} and EAC is{' '}
-          {money(snap.eac, project.currency)}
+          {money(snap.eac, reportCurrency)}
           {queueCount ? `. ${queueCount} timesheet line(s) await cost validation.` : '.'} Verify coding before period close.
         </span>
         <Link className="cc-btn" style={{ marginLeft: 'auto' }} href={`/projects-engineering/projects/${project.id}/ai`}>

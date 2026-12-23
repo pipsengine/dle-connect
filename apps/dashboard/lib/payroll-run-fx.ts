@@ -1,9 +1,11 @@
 import sql from 'mssql';
 import { fetchCbnNfemRates, pickCbnHighestUsdRate, utcDayIso } from '@/lib/cbn-nfem-rate';
+import { getDleEnterpriseDbPool } from '@/lib/dle-enterprise-db';
 import { ensureFinanceDb } from '@/lib/finance-intelligence/store';
 import { roundMoney } from '@/lib/payroll-package-lines';
 import { resolvePayCurrency } from '@/lib/payroll-currency';
 import { payrollSalariesSummaryLockDate } from '@/lib/payroll-salaries-summary';
+import { ensurePayrollSqlSchema } from '@/lib/payroll-sql-schema';
 import { ensureSalaryScheduleOverrideLoaded } from '@/lib/salary-schedule-upload-sql';
 import type { PayrollRunFx } from '@/lib/payroll-fx-display';
 
@@ -19,14 +21,87 @@ const payrollRateAsOfIso = (period: string, today = new Date()) => {
   return lockIso < todayIso ? lockIso : todayIso;
 };
 
+export const parseStoredPayrollRunFx = (value: unknown, period: string): PayrollRunFx | null => {
+  if (!value || typeof value !== 'object') return null;
+  const row = value as { rate?: unknown; rateDate?: unknown; source?: unknown; kind?: unknown };
+  const rate = Number(row.rate);
+  if (!(rate > 0)) return null;
+  return {
+    rate: roundMoney(rate),
+    rateDate: compact(row.rateDate).slice(0, 10),
+    source: compact(row.source) || 'Payroll run',
+    kind: row.kind === 'market' ? 'market' : 'cbn',
+    period,
+  };
+};
+
+const storedFxFromRunJson = (raw: string, period: string) => {
+  try {
+    const parsed = JSON.parse(raw) as { usdNgnFx?: unknown };
+    return parseStoredPayrollRunFx(parsed?.usdNgnFx, period);
+  } catch {
+    return null;
+  }
+};
+
+const storedFxFromSnapshotJson = (raw: string, period: string) => {
+  try {
+    const parsed = JSON.parse(raw) as { fx?: unknown };
+    return parseStoredPayrollRunFx(parsed?.fx, period);
+  } catch {
+    return null;
+  }
+};
+
+/** Rate saved on the payroll run. Later CBN publications do not replace it. */
+export const readStoredPayrollRunUsdNgnRate = async (period?: string | null): Promise<PayrollRunFx | null> => {
+  const normalized = periodCode(period);
+  if (!/^\d{4}-\d{2}$/.test(normalized)) return null;
+  const pool = await getDleEnterpriseDbPool();
+  if (!pool) return null;
+  try {
+    await ensurePayrollSqlSchema(pool);
+    const runs = await pool.request()
+      .input('period_code', sql.Char(7), normalized)
+      .query(`SELECT run_id, run_json FROM [hris].[PayrollRuns] WHERE period_code = @period_code`);
+    const storedRuns = (runs.recordset || [])
+      .map((row: { run_id?: string; run_json?: string }) => ({
+        id: String(row.run_id || ''),
+        fx: storedFxFromRunJson(String(row.run_json || ''), normalized),
+      }))
+      .filter((row: { id: string; fx: PayrollRunFx | null }) => row.fx);
+    const preferred = storedRuns.find((row: { id: string }) => /salaried-DLE$/i.test(row.id)) || storedRuns[0];
+    if (preferred?.fx) return preferred.fx;
+
+    const snapshots = await pool.request()
+      .input('period_code', sql.Char(7), normalized)
+      .query(`
+SELECT s.snapshot_json
+FROM [hris].[PayrollRunSnapshots] s
+INNER JOIN [hris].[PayrollRuns] r ON r.run_id = s.run_id
+WHERE r.period_code = @period_code
+`);
+    for (const row of snapshots.recordset || []) {
+      const fx = storedFxFromSnapshotJson(String(row.snapshot_json || ''), normalized);
+      if (fx) return fx;
+    }
+  } catch (error) {
+    console.warn('[payroll-fx] stored payroll-run rate skipped', error);
+  }
+  return null;
+};
+
 /**
- * USD→NGN rate for the payroll day: the latest Central Bank of Nigeria NFEM
- * publication on or before that day, always that day's highest rate.
+ * USD→NGN rate for the payroll run. A computed run keeps the rate saved on
+ * that run. Until a run is computed, the latest Central Bank of Nigeria NFEM
+ * publication on or before the payroll day is used.
  * A stored schedule or finance rate is used only when the CBN feed cannot be read.
  */
 export const resolvePayrollRunUsdNgnRate = async (period?: string | null): Promise<PayrollRunFx | null> => {
   const normalized = periodCode(period);
   if (!/^\d{4}-\d{2}$/.test(normalized)) return null;
+  const stored = await readStoredPayrollRunUsdNgnRate(normalized);
+  if (stored) return stored;
   const asOfIso = payrollRateAsOfIso(normalized);
 
   try {

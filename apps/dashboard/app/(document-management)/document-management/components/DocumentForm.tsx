@@ -4,12 +4,13 @@ import { ChevronDown, ChevronUp, FileUp, Loader2, Search, X } from 'lucide-react
 import { useEffect, useRef, useState } from 'react';
 import { ACCEPT_ATTR, CATEGORIES, checkFileType, DEPARTMENTS, fileSize, isPdfName, MAX_FILE_MB } from '../lib/meta';
 import { canConvert, convertToPdf } from '../lib/convert';
-import { checkPdf, mergePdfs } from '../lib/pdf';
+import { checkPdf, mergePdfs, rotatePdf } from '../lib/pdf';
 import { routeInputOf, useDocumentControl, type DetailsInput, type PacketUpload, type RouteInput } from '../lib/store';
 import type { DcDocument } from '../lib/types';
 import { isPdfDoc, pdfBase, routeProblem, sourceVersion } from '../lib/workflow';
 import { FileIcon } from './DocumentList';
 import { PlacementEditor } from './Placement';
+import { PdfViewer } from './PdfViewer';
 import { RouteEditor, emptyRoute } from './RouteEditor';
 import { Button, cx, inputClass, Modal, SelectField, TextArea, TextField } from './ui';
 
@@ -148,6 +149,8 @@ export interface PacketController {
   addFiles: (files: File[]) => void;
   remove: (key: string) => void;
   move: (key: string, direction: -1 | 1) => void;
+  /** Turns the PDF that will be previewed, signed, and stored. */
+  rotateSignPdf: (page: number, delta: 90 | -90, allPages: boolean) => Promise<void>;
   toUpload: (title: string) => PacketUpload | null;
 }
 
@@ -155,6 +158,8 @@ export interface PacketController {
 export function usePacketUpload(): PacketController {
   const [items, setItems] = useState<PacketItem[]>([]);
   const [merged, setMerged] = useState<{ pdf: Blob; pages: number } | null>(null);
+  const mergedRef = useRef(merged);
+  mergedRef.current = merged;
   const [mergeProblem, setMergeProblem] = useState<string | null>(null);
   const [merging, setMerging] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -253,6 +258,17 @@ export function usePacketUpload(): PacketController {
   const signPdf = items.length === 1 ? (items[0].phase === 'done' ? items[0].pdf : null) : merged?.pdf ?? null;
   const pages = items.length === 1 ? (items[0].pages ?? null) : merged?.pages ?? null;
 
+  const rotateSignPdf = async (page: number, delta: 90 | -90, allPages: boolean) => {
+    const current = itemsRef.current.length === 1 ? itemsRef.current[0]?.pdf : mergedRef.current?.pdf;
+    if (!current) return;
+    const next = await rotatePdf(current, allPages ? 'all' : page, delta);
+    if (itemsRef.current.length === 1) {
+      setItems((list) => list.map((row, index) => (index === 0 ? { ...row, pdf: next } : row)));
+      return;
+    }
+    setMerged((value) => (value ? { ...value, pdf: next } : value));
+  };
+
   return {
     items,
     busy: checking || merging,
@@ -264,15 +280,18 @@ export function usePacketUpload(): PacketController {
     addFiles,
     remove,
     move,
+    rotateSignPdf,
     toUpload: (title) => {
       if (checking || merging || fileProblem || mergeProblem || !items.length) return null;
       if (items.length > 1 && !merged) return null;
-      return { files: items.map((item) => item.file), pdfs: items.map((item) => item.pdf), combined: items.length > 1 ? merged!.pdf : null, title };
+      // A rotated PDF is stored in place of the original PDF. Word and Excel originals stay as uploaded.
+      const files = items.map((item) => (items.length === 1 && item.pdf && isPdfName(item.file.name) ? new File([item.pdf], item.file.name, { type: 'application/pdf' }) : item.file));
+      return { files, pdfs: items.map((item) => item.pdf), combined: items.length > 1 ? merged!.pdf : null, title };
     },
   };
 }
 
-export function PacketPicker({ packet, error, label = 'Choose files or drag them here' }: { packet: PacketController; error?: string | null; label?: string }) {
+export function PacketPicker({ packet, error, label = 'Choose files or drag them here', preview = false, onRotated }: { packet: PacketController; error?: string | null; label?: string; preview?: boolean; onRotated?: () => void }) {
   const [over, setOver] = useState(false);
   const take = (list: FileList | null) => {
     packet.addFiles(list ? Array.from(list) : []);
@@ -363,13 +382,26 @@ export function PacketPicker({ packet, error, label = 'Choose files or drag them
       )}
       {packet.notice && <p className="text-sm text-amber-700">{packet.notice}</p>}
       {(error || (packet.items.some((item) => item.problem) ? null : packet.problem)) && <p className="text-sm text-red-600">{error || packet.problem}</p>}
+      {preview && packet.signPdf && !packet.busy && (
+        <div className="space-y-2">
+          <p className="text-sm text-slate-500">If a scanned page is sideways or upside down, rotate it before you continue. Turn on All pages when every page needs the same turn.</p>
+          <PdfViewer
+            blob={packet.signPdf}
+            minHeight={420}
+            onRotate={async (page, delta, allPages) => {
+              await packet.rotateSignPdf(page, delta, allPages);
+              onRotated?.();
+            }}
+          />
+        </div>
+      )}
     </div>
   );
 }
 
 /** Edit a draft's (or returned document's) details and approval route. */
 export function EditDocumentDialog({ doc, onClose }: { doc: DcDocument; onClose: () => void }) {
-  const { updateDocument, loadFile, toast } = useDocumentControl();
+  const { updateDocument, loadFile, rotateDocument, toast } = useDocumentControl();
   const pdf = isPdfDoc(doc);
   const [details, setDetails] = useState<DetailsInput>({ title: doc.title, description: doc.description, category: doc.category, department: doc.department });
   const [route, setRoute] = useState<RouteInput>(() => routeInputOf(doc) ?? emptyRoute());
@@ -421,7 +453,17 @@ export function EditDocumentDialog({ doc, onClose }: { doc: DcDocument; onClose:
         {pdf && (
           <div>
             <h3 className="mb-3 text-sm font-semibold text-slate-800">Signature positions</h3>
-            <PlacementEditor blob={blob} route={route} onChange={setRoute} />
+            <PlacementEditor
+              blob={blob}
+              route={route}
+              onChange={setRoute}
+              onRotate={async (page, delta, allPages) => {
+                const versionId = await rotateDocument(doc.id, page, delta, allPages);
+                setBlob((await loadFile(versionId)) ?? null);
+                setRoute((current) => ({ ...current, steps: current.steps.map((step) => ({ ...step, placement: undefined })) }));
+                toast('The page was rotated and saved. Place the signatures again.');
+              }}
+            />
           </div>
         )}
       </div>
@@ -468,7 +510,7 @@ export function RevisionDialog({ doc, onClose }: { doc: DcDocument; onClose: () 
       }
     >
       <div className="space-y-4">
-        <PacketPicker packet={packet} label="Choose the revised files" />
+        <PacketPicker packet={packet} label="Choose the revised files" preview />
         <TextArea label="What changed" value={note} onChange={setNote} rows={2} placeholder="e.g. Added the timesheet summary and corrected total hours" />
         <p className="text-xs text-slate-500">Earlier versions are kept. Several files are combined into one PDF, and each original file stays on the record.</p>
       </div>

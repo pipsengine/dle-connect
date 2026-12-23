@@ -4,6 +4,7 @@ import { createEnterpriseNotification } from '@/lib/enterprise-notifications-sto
 import {
   resolveEmployeeMailbox,
   sendPayrollApprovalRequestEmail,
+  sendPayrollApprovalsResetEmail,
   sendPayrollFullyApprovedEmail,
   sendPayrollRejectedEmail,
   sendPayrollReleasedEmail,
@@ -21,6 +22,7 @@ import {
 import {
   getCurrentPayrollApprovalStage,
   PAYROLL_APPROVAL_STAGES,
+  type PayrollApprovalSignoff,
   type PayrollApprovalStageId,
 } from '@/lib/payroll-approval-workflow';
 import {
@@ -337,11 +339,20 @@ export const notifyPayrollApprovalStage = async (input: {
     const authorizeApproveUrl = payrollAuthorizePageUrl(approveToken, input.baseUrl);
     const authorizeRejectUrl = payrollAuthorizePageUrl(rejectToken, input.baseUrl);
 
+    const isUsd = input.run.scheduleId === 'dle-usd'
+      || /-usd$/i.test(String(input.run.id || ''))
+      || /\bUSD\b/i.test(String(input.run.periodLabel || ''));
+    const fmtAmount = (value: number) => (
+      isUsd
+        ? `$${Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+        : `₦${Number(value || 0).toLocaleString('en-NG')}`
+    );
+
     await createEnterpriseNotification(systemSessionFor(recipient), {
       kind: 'Approval',
       module: 'Payroll Management',
       title: `Payroll approval required — ${input.run.periodLabel}`,
-      body: `${stage.title} review is required for ${input.run.periodLabel}. Gross ₦${input.run.grossPay.toLocaleString('en-NG')}, Net ₦${input.run.netPay.toLocaleString('en-NG')}, ${input.run.employeeCount} employees. Approvals are pack-specific (Salaries vs Wages).`,
+      body: `${stage.title} review is required for ${input.run.periodLabel}. Gross ${fmtAmount(input.run.grossPay)}, Net ${fmtAmount(input.run.netPay)}, ${input.run.employeeCount} employees. Approvals are pack-specific (Salaries vs Wages).`,
       severity: 'warning',
       href: authorizeApproveUrl,
       actor: input.actor || 'Payroll Workflow',
@@ -534,6 +545,69 @@ export const notifyPayrollRevisionRequested = async (input: {
     if (mail.sent) emailed += 1;
   }
   return { emailed };
+};
+
+export const notifyPayrollApprovalsReset = async (input: {
+  run: UnifiedPayrollRun;
+  actor: string;
+  reason: string;
+  previousStatus: string;
+  affected: PayrollApprovalSignoff[];
+  baseUrl?: string | null;
+}) => {
+  const [officers, ...stageRecipients] = await Promise.all([
+    resolvePayrollOfficerRecipients(input.run),
+    ...input.affected.map((item) => resolvePayrollApproverRecipients(item.stageId)),
+  ]);
+  const recipients = Array.from(
+    new Map(
+      [...stageRecipients.flat(), ...officers]
+        .filter((recipient) => recipient.email)
+        .map((recipient) => [lower(recipient.email), recipient]),
+    ).values(),
+  );
+  const clearedSignoffs = input.affected.map((item) => (
+    item.signedBy ? `${item.title}: approved by ${item.signedBy}` : `${item.title}: approval request withdrawn`
+  ));
+  const workspaceUrl = payrollApprovalWorkspaceUrl(input.run.period, input.baseUrl);
+  let notified = 0;
+  let emailed = 0;
+
+  for (const recipient of recipients) {
+    await createEnterpriseNotification(systemSessionFor(recipient), {
+      kind: 'Approval',
+      module: 'Payroll Management',
+      title: `Payroll re-run, approvals cleared — ${input.run.periodLabel}`,
+      body: `${input.actor} re-ran ${input.run.periodLabel} while it was ${input.previousStatus}. All approvals were cleared and it must be resubmitted. Reason: ${input.reason}`,
+      severity: 'warning',
+      href: workspaceUrl,
+      actor: input.actor,
+      channels: ['In-App', 'Email'],
+      recipientRoles: [],
+      recipientEmployeeCode: recipient.username,
+      metadata: {
+        runId: input.run.id,
+        period: input.run.period,
+        pack: input.run.pack || '',
+        audience: 'named-recipient',
+      },
+    });
+    notified += 1;
+
+    const mail = await sendPayrollApprovalsResetEmail({
+      recipient,
+      run: input.run,
+      actorName: input.actor,
+      reason: input.reason,
+      previousStatus: input.previousStatus,
+      clearedSignoffs,
+      workspaceUrl,
+      baseUrl: input.baseUrl,
+    });
+    if (mail.sent) emailed += 1;
+  }
+
+  return { notified, emailed };
 };
 
 export const notifyPayrollReleased = async (input: {

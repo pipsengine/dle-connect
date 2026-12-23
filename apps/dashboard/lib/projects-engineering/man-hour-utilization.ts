@@ -333,12 +333,38 @@ export const buildProjectManHourUtilization = async (
   };
 };
 
+const monthKeyOf = (workDate: string) => {
+  const month = String(workDate || '').slice(0, 7);
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : '';
+};
+
+const monthsEnding = (end: string, count = 6) => {
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(end);
+  if (!match) return [] as string[];
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const keys: string[] = [];
+  for (let offset = count - 1; offset >= 0; offset -= 1) {
+    const date = new Date(Date.UTC(year, month - 1 - offset, 1));
+    keys.push(`${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`);
+  }
+  return keys;
+};
+
 /** One timesheet scan → man-hour totals for many project codes (portfolio dashboard). */
 export const buildPortfolioManHourSummaries = async (
   projects: Array<Pick<Project, 'code'>>,
-  options?: { gate?: UtilizationGate },
+  options?: { gate?: UtilizationGate; through?: string },
 ): Promise<PortfolioManHourSummary[]> => {
   const gate = options?.gate || 'pmApproved';
+  const through = /^\d{4}-(0[1-9]|1[0-2])$/.test(options?.through || '') ? String(options?.through) : '';
+  const currentPeriod = new Date().toISOString().slice(0, 7);
+  const withinPeriod = (workDate: string) => {
+    if (!through) return true;
+    const month = monthKeyOf(workDate);
+    if (!month) return through >= currentPeriod;
+    return month <= through;
+  };
   const wanted = new Map(
     projects
       .map((project) => canonicalProjectCode(project.code))
@@ -359,6 +385,7 @@ export const buildPortfolioManHourSummaries = async (
     pmApprovedHours: number;
     employees: Set<string>;
     days: Set<string>;
+    monthly: Map<string, number>;
   };
   const byCode = new Map<string, Acc>();
   const ensure = (code: string): Acc => {
@@ -371,6 +398,7 @@ export const buildPortfolioManHourSummaries = async (
       pmApprovedHours: 0,
       employees: new Set(),
       days: new Set(),
+      monthly: new Map(),
     };
     byCode.set(code, created);
     return created;
@@ -382,6 +410,7 @@ export const buildPortfolioManHourSummaries = async (
     const status = normalizeTimesheetStatus(header.status);
     if (['Rejected', 'Returned'].includes(status)) continue;
     const workDate = String(header.timesheetDate || '').slice(0, 10);
+    if (!withinPeriod(workDate)) continue;
     for (const allocation of line.projectAllocations || []) {
       const code = canonicalProjectCode(allocation.projectCode);
       if (!wanted.has(code)) continue;
@@ -391,7 +420,11 @@ export const buildPortfolioManHourSummaries = async (
       acc.totalHours = round1(acc.totalHours + hours);
       if (isIdleTimeProjectCode(code)) acc.idleHours = round1(acc.idleHours + hours);
       else acc.productiveHours = round1(acc.productiveHours + hours);
-      if (PM_APPROVED.includes(status)) acc.pmApprovedHours = round1(acc.pmApprovedHours + hours);
+      if (PM_APPROVED.includes(status)) {
+        acc.pmApprovedHours = round1(acc.pmApprovedHours + hours);
+        const month = monthKeyOf(workDate);
+        if (month) acc.monthly.set(month, round1((acc.monthly.get(month) || 0) + hours));
+      }
       if (!passesGate(status, gate)) continue;
       acc.employees.add(line.employeeId || line.employeeNo || line.employeeName);
       if (workDate) acc.days.add(workDate);
@@ -400,11 +433,14 @@ export const buildPortfolioManHourSummaries = async (
 
   for (const row of portalRows) {
     if (!wanted.has(row.projectCode)) continue;
+    if (!withinPeriod(row.workDate)) continue;
     const acc = ensure(row.projectCode);
     acc.totalHours = round1(acc.totalHours + row.hours);
     if (row.idle) acc.idleHours = round1(acc.idleHours + row.hours);
     else acc.productiveHours = round1(acc.productiveHours + row.hours);
     acc.pmApprovedHours = round1(acc.pmApprovedHours + row.hours);
+    const month = monthKeyOf(row.workDate);
+    if (month) acc.monthly.set(month, round1((acc.monthly.get(month) || 0) + row.hours));
     if (!passesGate('Booked', gate)) continue;
     acc.employees.add(row.employeeCode || row.employeeName);
     acc.days.add(row.workDate);
@@ -426,9 +462,11 @@ export const buildPortfolioManHourSummaries = async (
         pmApprovedHours: 0,
         employees: new Set<string>(),
         days: new Set<string>(),
+        monthly: new Map<string, number>(),
       };
       const budgetedHours = round1(budgetByCode.get(projectCode) || 0);
       const availableProxy = Math.max(acc.pmApprovedHours, budgetedHours || acc.pmApprovedHours, 1);
+      const windowEnd = through || currentPeriod;
       return {
         projectCode,
         productiveHours: acc.productiveHours,
@@ -440,6 +478,7 @@ export const buildPortfolioManHourSummaries = async (
         budgetedHours,
         utilizationPct: Math.min(100, round1((acc.productiveHours / availableProxy) * 100)),
         consumedPct: budgetedHours ? round1((acc.productiveHours / budgetedHours) * 100) : 0,
+        monthlyHours: monthsEnding(windowEnd).map((month) => ({ month, hours: round1(acc.monthly.get(month) || 0) })),
       } satisfies PortfolioManHourSummary;
     })
     .sort((a, b) => b.productiveHours - a.productiveHours || a.projectCode.localeCompare(b.projectCode));

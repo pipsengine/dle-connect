@@ -1,6 +1,7 @@
 ﻿import Link from 'next/link';
 import { Bell, ChevronDown, FileText, HardHat, Pencil } from 'lucide-react';
-import { money, dmy } from '@/lib/projects-engineering/format';
+import { contractLabel } from '@/lib/projects-engineering/dual-currency';
+import { dmy } from '@/lib/projects-engineering/format';
 import { deriveProjectCostSnapshot } from '@/lib/projects-engineering/cost-control';
 import { paymentPositionForProject } from '@/lib/projects-engineering/payment-cost-store';
 import { ledgerFromPosition } from '@/lib/projects-engineering/payment-cost';
@@ -97,7 +98,7 @@ export async function ProjectHeader({ id, active }: { id: string; active: string
           <div className="apo-dates">
             <div className="apo-met">
               <small>Contract Value</small>
-              <b>{money(project.contractValue, project.currency)}</b>
+              <b>{contractLabel(project)}</b>
             </div>
             <div className="apo-met">
               <small>Start Date</small>

@@ -13,7 +13,8 @@ import { saveBlob } from '../../lib/files';
 import { ACTION_LABEL, fileSize, fmtDate, fmtDateTime, jobTitleOf, userById, userName, VERSION_KIND, WORKFLOW_TYPES } from '../../lib/meta';
 import { useDocumentControl } from '../../lib/store';
 import type { ApprovalStep, AuditEvent, DcDocument, DocVersion } from '../../lib/types';
-import { activeStage, canEdit, canRemind, canView, canWithdraw, finalVersion, isPdfDoc, outstandingSteps, packetForPart, packetParts, pdfFor, pendingStepFor, sourceVersion, stages, stepName, workingVersion } from '../../lib/workflow';
+import { manualReminderBlockedUntil } from '@/lib/document-management/reminders';
+import { activeStage, canEdit, canRemind, canView, canWithdraw, finalVersion, isPdfDoc, outstandingSteps, packetForPart, packetParts, pdfBase, pdfFor, pendingStepFor, sourceVersion, stages, stepName, workingVersion } from '../../lib/workflow';
 
 type Dialog = 'sign' | 'approve' | 'reject' | 'changes' | 'edit' | 'revision' | 'delete' | 'withdraw' | null;
 
@@ -78,7 +79,9 @@ function csvCell(v: string | number | undefined) {
 export default function DocumentPage() {
   const { documentId } = useParams<{ documentId: string }>();
   const router = useRouter();
-  const { state, user, loadFile, download, logView, logAuditExport, submitDocument, withdrawDocument, deleteDraft, remind, approve, reject, requestChanges, toast } = useDocumentControl();
+  const { state, user, access, loadFile, download, logView, logAuditExport, submitDocument, withdrawDocument, deleteDraft, remind, approve, reject, requestChanges, rotateDocument, toast } = useDocumentControl();
+  const mayApprove = !access || access.approve;
+  const mayReject = !access || access.reject;
   const doc = state?.documents.find((d) => d.id === documentId);
   const allowed = !!doc && canView(doc, user);
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -143,6 +146,7 @@ export default function DocumentPage() {
   const pdf = isPdfDoc(doc);
   const final = finalVersion(doc);
   const waiting = outstandingSteps(doc);
+  const reminderBlockedUntil = manualReminderBlockedUntil(doc.lastReminderAt);
   const lastDecision = doc.workflow?.steps.find((s) => s.decision === 'rejected' || s.decision === 'changes_requested');
   const blob = file && file.id === shown?.id ? file.blob : undefined;
   const isOwner = doc.ownerId === user.id;
@@ -163,15 +167,19 @@ export default function DocumentPage() {
 
   const actions = (
     <>
-      {myStep && (
+      {myStep && (mayApprove || mayReject) && (
         <>
-          <Button variant="secondary" icon={<MessageSquareWarning className="h-4 w-4" />} onClick={() => setDialog('changes')}>
-            Request changes
-          </Button>
-          <Button variant="secondary" icon={<XCircle className="h-4 w-4" />} onClick={() => setDialog('reject')} className="text-red-600 hover:border-red-300 hover:bg-red-50">
-            Reject
-          </Button>
-          {myStep.requireSignature && pdf ? (
+          {mayReject && (
+            <Button variant="secondary" icon={<MessageSquareWarning className="h-4 w-4" />} onClick={() => setDialog('changes')}>
+              Request changes
+            </Button>
+          )}
+          {mayReject && (
+            <Button variant="secondary" icon={<XCircle className="h-4 w-4" />} onClick={() => setDialog('reject')} className="text-red-600 hover:border-red-300 hover:bg-red-50">
+              Reject
+            </Button>
+          )}
+          {mayApprove && (myStep.requireSignature && pdf ? (
             <Button icon={<PenLine className="h-4 w-4" />} onClick={() => setDialog('sign')}>
               Sign
             </Button>
@@ -179,7 +187,7 @@ export default function DocumentPage() {
             <Button icon={<Check className="h-4 w-4" />} onClick={() => setDialog('approve')}>
               Approve
             </Button>
-          )}
+          ))}
         </>
       )}
       {canEdit(doc, user) && (
@@ -209,9 +217,13 @@ export default function DocumentPage() {
         <Button
           variant="secondary"
           icon={<BellRing className="h-4 w-4" />}
+          disabled={!!reminderBlockedUntil}
+          title={reminderBlockedUntil ? `A reminder was sent recently. You can send another after ${fmtDateTime(reminderBlockedUntil)}.` : undefined}
           onClick={() => {
-            remind(doc.id);
-            toast(`Reminder emailed to ${waiting.map(stepName).join(', ')}.`);
+            void remind(doc.id).then(
+              (names) => toast(`Reminder emailed to ${(names.length ? names : waiting.map(stepName)).join(', ')}.`),
+              (error) => toast(error instanceof Error ? error.message : 'The reminder could not be sent.', 'error'),
+            );
           }}
         >
           Send reminder
@@ -235,6 +247,11 @@ export default function DocumentPage() {
       <div className="-mt-3 flex flex-wrap items-center gap-2 text-sm text-slate-500">
         <StatusBadge status={doc.status} />
         <span>{doc.ref}</span>·<span>{doc.category}</span>·<span>{doc.department}</span>
+        {doc.status === 'in_review' && doc.lastReminderAt && (
+          <>
+            ·<span>Last reminder {fmtDateTime(doc.lastReminderAt)}</span>
+          </>
+        )}
       </div>
 
       {myStep && (
@@ -314,7 +331,20 @@ export default function DocumentPage() {
             </div>
           )}
           {version && shown ? (
-            <PdfViewer key={shown.id} blob={blob} problem={fileProblem} minHeight={640} />
+            <PdfViewer
+              key={shown.id}
+              blob={blob}
+              problem={fileProblem}
+              minHeight={640}
+              onRotate={canEdit(doc, user) && shown.id === pdfBase(doc)?.id ? async (page, delta, allPages) => {
+                try {
+                  await rotateDocument(doc.id, page, delta, allPages);
+                  toast('The page was rotated and saved. Set the signature positions again before you submit.');
+                } catch (error) {
+                  toast(error instanceof Error ? error.message : 'The page could not be rotated.', 'error');
+                }
+              } : undefined}
+            />
           ) : (
             version && (
               <Card className="p-6">

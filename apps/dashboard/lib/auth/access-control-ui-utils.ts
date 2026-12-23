@@ -1,3 +1,4 @@
+import { applyDocumentPageChoice } from '@/lib/auth/document-portal-access';
 import { isProtectedGlobalSuperAdminIdentity } from '@/lib/auth/protected-global-admin';
 
 type PermissionNodeLike = {
@@ -27,7 +28,7 @@ export const resolveDisplayedPermissions = (input: {
   const published = input.published.find((item) => `${item.subjectType}:${item.subjectId}` === key);
   const extra = draft?.permissions?.length ? draft.permissions : (published?.permissions || []);
   const baseline = input.subjectType === 'role' ? (input.roleBaseline || []) : (input.userPermissions || []);
-  return Array.from(new Set([...baseline, ...extra]));
+  return applyDocumentPageChoice(Array.from(new Set([...baseline, ...extra])), extra);
 };
 
 export const moduleOperationPermissions = (

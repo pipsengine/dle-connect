@@ -8,6 +8,8 @@ import {
   type ProjectInput,
 } from '@/lib/finance-intelligence/command-centre';
 import { buildFinanceBadges, ensureFinanceDb } from '@/lib/finance-intelligence/store';
+import { addLabourToActuals } from '@/lib/projects-engineering/project-labour-actuals';
+import { loadProjectLabourActuals } from '@/lib/projects-engineering/project-labour-actuals-store';
 
 const COMPANY = 'Dorman Long Engineering';
 
@@ -248,7 +250,11 @@ export const buildFinanceCommandCentre = async () => {
       readyForTreasuryValue: 0,
     }),
     safe('expenses', () => readExpenses(pool, clock), []),
-    safe('projects', () => readProjects(pool), []),
+    safe('projects', async () => {
+      const rows = await readProjects(pool);
+      const labour = await loadProjectLabourActuals().catch(() => []);
+      return addLabourToActuals(rows, labour);
+    }, []),
     safe('activities', () => readActivities(pool), []),
     safe('payroll', () => readPayroll(pool, clock), null),
   ]);

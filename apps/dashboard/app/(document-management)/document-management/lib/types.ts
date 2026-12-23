@@ -115,6 +115,9 @@ export interface DcDocument {
   updatedAt: string;
   submittedAt?: string;
   completedAt?: string;
+  /** Last reminder for the current approval stage. Filled when the workspace is loaded. */
+  lastReminderAt?: string;
+  reminderCount?: number;
 }
 
 export type AuditAction =
@@ -131,6 +134,7 @@ export type AuditAction =
   | 'changes_requested'
   | 'revision_uploaded'
   | 'converted'
+  | 'rotated'
   | 'resubmitted'
   | 'reminder_sent'
   | 'completed'

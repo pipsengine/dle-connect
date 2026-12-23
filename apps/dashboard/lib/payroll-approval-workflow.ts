@@ -152,6 +152,40 @@ const PENDING_APPROVAL_STATUSES: UnifiedPayrollRunStatus[] = [
 export const isPayrollRunAwaitingApproval = (run: UnifiedPayrollRun | null | undefined) =>
   Boolean(run && PENDING_APPROVAL_STATUSES.includes(run.status));
 
+/** Submitted through MD / CEO approval. Re-running the pack from any of these sends it back to the start of approval. */
+export const PAYROLL_IN_APPROVAL_STATUSES: UnifiedPayrollRunStatus[] = [...PENDING_APPROVAL_STATUSES, 'Approved'];
+
+export const isPayrollRunInApproval = (run: UnifiedPayrollRun | null | undefined) =>
+  Boolean(run && PAYROLL_IN_APPROVAL_STATUSES.includes(run.status));
+
+export const PAYROLL_RERUN_REASON_MIN_LENGTH = 10;
+
+export type PayrollApprovalSignoff = {
+  stageId: Exclude<PayrollApprovalStageId, 'payroll-officer'>;
+  title: string;
+  /** Null when the stage was waiting on this approver and nobody had signed yet. */
+  signedBy: string | null;
+};
+
+/** Approvers affected by a re-run: everyone who signed, plus the stage that was waiting to act. */
+export const payrollApprovalSignoffsAffectedByRerun = (run: UnifiedPayrollRun): PayrollApprovalSignoff[] => {
+  if (!isPayrollRunInApproval(run)) return [];
+  const signed: Array<[PayrollApprovalSignoff['stageId'], string | null | undefined]> = [
+    ['hr-manager', run.hrReviewedAt ? run.hrReviewedBy || 'HR Manager' : null],
+    ['finance-manager', run.financeReviewedAt ? run.financeReviewedBy || 'Finance Manager' : null],
+    ['cfo', run.cfoReviewedAt ? run.cfoReviewedBy || 'CFO' : null],
+    ['md-ceo', run.approvedAt ? run.approvedBy || 'MD / CEO' : null],
+  ];
+  const pendingStageId = getCurrentPayrollApprovalStage(run)?.id;
+  return signed
+    .filter(([stageId, by]) => Boolean(by) || stageId === pendingStageId)
+    .map(([stageId, by]) => ({
+      stageId,
+      title: PAYROLL_APPROVAL_STAGES.find((stage) => stage.id === stageId)?.title || stageId,
+      signedBy: by || null,
+    }));
+};
+
 /** When the current approval stage became pending (clock for 24h auto-reminder). */
 export const resolvePayrollApprovalStageEnteredAt = (run: UnifiedPayrollRun | null | undefined) => {
   if (!run || !isPayrollRunAwaitingApproval(run)) return null;
@@ -171,6 +205,30 @@ export const payrollApprovalStageIndex = (status: UnifiedPayrollRunStatus) => {
   if (status === 'HR Approved') return 2;
   if (['Submitted', 'Under Review'].includes(status)) return 1;
   return 0;
+};
+
+const APPROVAL_GATES: Record<string, { stageIndex: number; title: string; previous: string }> = {
+  'hr-manager-approve': { stageIndex: 1, title: 'HR Manager', previous: 'payroll submission' },
+  'finance-manager-approve': { stageIndex: 2, title: 'Finance Manager', previous: 'HR Manager sign-off' },
+  'cfo-approve': { stageIndex: 3, title: 'CFO', previous: 'Finance Manager sign-off' },
+  'md-ceo-approve': { stageIndex: 4, title: 'MD / CEO', previous: 'CFO sign-off' },
+};
+
+/**
+ * Why an approval stage cannot act on a run in this status, or null when it can.
+ * Separates "already approved" (stale screen) from "not ready yet" (earlier stage pending).
+ */
+export const payrollApprovalStageGateMessage = (action: string, status: UnifiedPayrollRunStatus | string | null | undefined) => {
+  const gate = APPROVAL_GATES[normalizePayrollApprovalAction(action)];
+  if (!gate) return null;
+  const current = (status || 'Draft') as UnifiedPayrollRunStatus;
+  const currentIndex = payrollApprovalStageIndex(current);
+  if (currentIndex === gate.stageIndex) return null;
+  if (currentIndex > gate.stageIndex) {
+    const next = getCurrentPayrollApprovalStage({ status: current } as UnifiedPayrollRun);
+    return `${gate.title} approval is already done. This pack is now ${current}${next ? ` and waiting on ${next.title}` : ''}. Refresh the page to see the latest status.`;
+  }
+  return `${gate.title} approval is not available yet: it needs ${gate.previous} first. Current status: ${current}.`;
 };
 
 export const getCurrentPayrollApprovalStage = (run: UnifiedPayrollRun | null | undefined) => {

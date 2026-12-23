@@ -19,6 +19,8 @@ import {
   type PayrollScheduleScopeId,
 } from '@/lib/payroll-schedule-scope';
 import { ensurePayrollSqlSchema, payrollJsonMirrorEnabled, payrollSqlRequired, toIso } from '@/lib/payroll-sql-schema';
+import { resolvePayrollRunUsdNgnRate } from '@/lib/payroll-run-fx';
+import type { PayrollRunFx } from '@/lib/payroll-fx-display';
 
 export type { PayrollRunPack, PayrollCompany };
 
@@ -78,6 +80,8 @@ export type PayrollRunSnapshot = {
   records: PayrollCalculationRecord[];
   /** Versions of payroll inputs at capture. Display compares this and does not recalculate. */
   inputFingerprint?: string | null;
+  /** USD/NGN rate used when this run was computed. */
+  fx?: PayrollRunFx | null;
 };
 
 export type UnifiedPayrollRun = {
@@ -132,6 +136,8 @@ export type UnifiedPayrollRun = {
   reopenedBy?: string | null;
   reopenReason?: string | null;
   latestSnapshotAt?: string | null;
+  /** USD/NGN rate locked to this payroll run. */
+  usdNgnFx?: PayrollRunFx | null;
   artifacts: PayrollRunArtifact[];
   audit: PayrollRunAuditEntry[];
 };
@@ -639,6 +645,10 @@ export const savePayrollRun = async (run: UnifiedPayrollRun) => {
     periodLabel: run.periodLabel.includes('·') ? run.periodLabel : payrollRunPeriodLabelForPack(run.periodLabel, pack, company, scheduleId),
     updatedAt: nowIso(),
   };
+  if (!(Number(next.usdNgnFx?.rate) > 0)) {
+    const existing = await getPayrollRun(next.id);
+    if (Number(existing?.usdNgnFx?.rate) > 0) next.usdNgnFx = existing!.usdNgnFx;
+  }
   await persistRunToSql(next);
   if (payrollJsonMirrorEnabled()) {
     const state = await readStateFromJson();
@@ -697,10 +707,30 @@ export const payrollInputFingerprint = async (period: string) => {
   return `${periodCode}|ts:${timesheetStamp}|leave:${leaveStamp}|adj:${adjustmentsFileMtime()}`;
 };
 
+const storedRunFx = (run?: UnifiedPayrollRun | null) =>
+  Number(run?.usdNgnFx?.rate) > 0 ? run!.usdNgnFx! : null;
+
+/** Keep the first computed USD/NGN rate for the period on every schedule run. */
+export const freezePayrollRunFx = async (period: string, fx?: PayrollRunFx | null) => {
+  const runs = await listPayrollRunsForPeriod(period);
+  const existing = runs.map(storedRunFx).find(Boolean) || null;
+  const frozen = existing || fx || await resolvePayrollRunUsdNgnRate(period).catch(() => null);
+  if (!frozen || !(Number(frozen.rate) > 0)) return existing;
+  for (const run of runs) {
+    if (storedRunFx(run)) continue;
+    run.usdNgnFx = frozen;
+    await savePayrollRun(run);
+  }
+  return frozen;
+};
+
 export const capturePayrollSnapshot = async (runId: string, action: string, actor: string, summary: Record<string, unknown>, records: PayrollCalculationRecord[]) => {
   const runForFingerprint = await getPayrollRun(runId);
   const inputFingerprint = runForFingerprint
     ? await payrollInputFingerprint(runForFingerprint.period).catch(() => null)
+    : null;
+  const fx = runForFingerprint
+    ? (storedRunFx(runForFingerprint) || await freezePayrollRunFx(runForFingerprint.period).catch(() => null))
     : null;
   const snapshot: PayrollRunSnapshot = {
     capturedAt: nowIso(),
@@ -709,6 +739,7 @@ export const capturePayrollSnapshot = async (runId: string, action: string, acto
     summary,
     records,
     inputFingerprint,
+    fx,
   };
   await persistSnapshotToSql(runId, snapshot);
   invalidateEssPortalCache();
@@ -716,6 +747,7 @@ export const capturePayrollSnapshot = async (runId: string, action: string, acto
   const run = await getPayrollRun(runId);
   if (run) {
     run.latestSnapshotAt = snapshot.capturedAt;
+    if (fx && !storedRunFx(run)) run.usdNgnFx = fx;
     await savePayrollRun(run);
   }
 

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { payrollDataSourceInfo, readPayrollEmployees } from '@/lib/payroll-employee-source';
-import { activePensionVersion, calculatePension, pensionInputFromEmployee, readPayrollPensionConfig, shouldUsePensionSnapshot, writePayrollPensionConfig, type PensionConfig } from '@/lib/payroll-pension-engine';
+import { activePensionVersion, calculatePension, matchPensionProviderId, pensionInputFromEmployee, pensionRemittanceCoversBothCurrencyLegs, readPayrollPensionConfig, shouldUsePensionSnapshot, writePayrollPensionConfig, type PensionConfig } from '@/lib/payroll-pension-engine';
 import { isPensionEligibleStaff } from '@/lib/payroll-employee-classification';
 import { payslipIdentityMap } from '@/lib/payroll-payslip-identity-store';
 import { normalizePayrollMatchKey } from '@/lib/sage-people-payroll-store';
@@ -104,23 +104,31 @@ const periodLabel = (period: string) => {
   return new Date(Date.UTC(year || new Date().getUTCFullYear(), (month || 1) - 1, 1)).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 };
 
-const matchProviderId = (employee: any, identity: { pensionProvider?: string } | undefined, providers: Array<{ id: string; name: string }>) => {
-  const blob = `${compact(employee.pensionProvider)} ${compact(identity?.pensionProvider)}`.toLowerCase();
-  if (!blob.trim()) return '';
-  const active = (providers || []).filter((provider) => provider.id !== 'unassigned');
-  const hit = active.find((provider) => {
-    const name = compact(provider.name).toLowerCase();
-    const id = compact(provider.id).toLowerCase();
-    return (name && blob.includes(name)) || (id && blob.includes(id)) || blob.split(/\s+/).some((token) => token && name.includes(token));
-  });
-  return hit?.id || '';
+const matchProviderId = (employee: any, identity: { pensionProvider?: string } | undefined, providers: Array<{ id: string; name: string }>) =>
+  matchPensionProviderId([employee.pensionProvider, identity?.pensionProvider], providers);
+
+/** PenCom employer code printed on the DLE monthly pension schedule. */
+const PENCOM_EMPLOYER_CODE = 'PR0000000744';
+
+const scaleBothCurrencyLegs = <T extends { basis: number; employee: number; employer: number }>(
+  employee: { employeeCode?: string | null; employeeId?: string | null; fullName?: string | null },
+  period: string,
+  amounts: T,
+) => {
+  if (!pensionRemittanceCoversBothCurrencyLegs(employee, period)) return amounts;
+  return {
+    ...amounts,
+    basis: roundMoney(amounts.basis * 2),
+    employee: roundMoney(amounts.employee * 2),
+    employer: roundMoney(amounts.employer * 2),
+  };
 };
 
 const resolvePensionPin = (employee: any, identity: { pensionPin?: string } | undefined) =>
   compact(identity?.pensionPin || employee.pensionPin);
 
 const buildRecord = (employee: any, version: any, identity: { pensionProvider?: string; pensionPin?: string } | undefined, period: string) => {
-  const providerId = employee.setupAssignedToPayroll ? matchProviderId(employee, identity, version.providers || []) : '';
+  const providerId = matchProviderId(employee, identity, version.providers || []);
   const rsaPin = resolvePensionPin(employee, identity);
   const input = { ...pensionInputFromEmployee(employee, { period, useHrisPackageLines: true, includePeriodAdjustments: true }), providerId, rsaPin };
   const pension = calculatePension(input, version);
@@ -220,11 +228,12 @@ const buildPayload = async (request: Request) => {
     seen.add(code);
     const paid = payrollPension.get(code);
     if (!paid) return row;
+    const remittance = scaleBothCurrencyLegs(employee, period, paid);
     const sourceGroup = compact(paid.record?.payrollGroup);
     const sourceCurrency = compact(paid.record?.payCurrency).toUpperCase();
     const usdSource = sourceCurrency === 'USD' || sourceCurrency === 'US$' || /DLE_USD|(^|[^A-Z])USD([^A-Z]|$)/i.test(sourceGroup);
     const payrollGroup = !usdSource && sourceGroup ? sourceGroup : row.payrollGroup;
-    return withPensionAmounts({ ...row, payrollGroup }, paid);
+    return withPensionAmounts({ ...row, payrollGroup }, remittance);
   }).filter((record) => !isDleUsdMdEmployee({
     employeeCode: record.employeeCode,
     employeeId: record.employeeId,
@@ -316,26 +325,55 @@ const buildPayload = async (request: Request) => {
   };
 };
 
-const pensionTable = (records: any[]) => ({
-  columns: ['Employee ID', 'Name', 'Department', 'Payroll Group', 'PFA', 'Custodian', 'RSA PIN', 'Pensionable Emolument', 'Employee 8%', 'Employer 10%', 'Voluntary', 'Total Remittance', 'Combined Rate', 'Status', 'Issues'],
-  rows: records.map((record) => [
-    record.employeeId,
-    record.fullName,
-    record.department,
-    record.payrollGroup,
-    record.providerName,
-    record.custodian,
-    record.rsaPin,
-    record.pensionableEmolument,
-    record.employeeContribution,
-    record.employerContribution,
-    record.voluntaryContribution,
-    record.totalContribution,
-    record.combinedRate,
-    record.status,
-    (record.issues || []).join('; '),
-  ]),
-});
+const pfaCodeOf = (providerId: unknown) => {
+  const digits = compact(providerId).replace(/\D/g, '').replace(/^0+/, '');
+  return digits ? digits : '';
+};
+
+const staffIdOf = (record: { employeeCode?: string; employeeId?: string }) => {
+  const code = compact(record.employeeCode || record.employeeId).toUpperCase();
+  const digits = code.replace(/^P/, '');
+  return /^\d+$/.test(digits) ? digits.padStart(4, '0') : code;
+};
+
+const pensionTable = (records: any[], period: string, periodLabelText: string) => {
+  const [year] = period.split('-');
+  const month = compact(periodLabelText).split(' ')[0].toUpperCase();
+  return {
+    columns: [
+      'EMPLOYER CODE',
+      'FOR THE MONTH OF',
+      'YEAR OF CONTRIBUTION',
+      'STAFF ID',
+      'RSA PIN',
+      'NAME OF EMPLOYEE',
+      'NORMAL CONTRIBUTION FOR EMPLOYEE',
+      'NORMAL CONTRIBUTION FOR EMPLOYER',
+      'VOLUNTARY CONTRIBUTION BY EMPLOYEE',
+      'VOLUNTARY CONTRIBUTION BY EMPLOYER',
+      'OTHER CONTRIBUTION',
+      'TOTAL AMT(NAIRA)',
+      'CONTRIBUTION TYPE/CODE',
+      'PFA CODE',
+    ],
+    rows: records.map((record) => [
+      PENCOM_EMPLOYER_CODE,
+      month,
+      year,
+      staffIdOf(record),
+      record.rsaPin,
+      compact(record.fullName).toUpperCase(),
+      record.employeeContribution,
+      record.employerContribution,
+      record.voluntaryContribution,
+      0,
+      0,
+      record.totalContribution,
+      'MAN',
+      pfaCodeOf(record.providerId),
+    ]),
+  };
+};
 
 const validateConfig = (config: PensionConfig) => {
   if (!config?.activeVersionId) return 'activeVersionId is required';
@@ -355,11 +393,11 @@ export async function GET(request: Request) {
     const format = compact(searchParams.get('format')).toLowerCase();
     if (format === 'csv' || format === 'xls' || format === 'excel') {
       if (!payload.permissions.canExport) return err(403, 'Permission denied');
-      const table = pensionTable(payload.records);
+      const table = pensionTable(payload.records, payload.period, payload.periodLabel);
       return tableExportResponse(format, {
         title: `Pension Remittance - ${payload.periodLabel}`,
         subtitle: `${payload.records.length} permanent (P-code) employees`,
-        sheetName: 'Pension',
+        sheetName: 'TEMPLATE',
         columns: table.columns,
         rows: table.rows,
         fileName: `pension-${payload.period}`,

@@ -212,7 +212,10 @@ export default function Entry({ setPage }) {
       ...bookedOffshoreLinesForSheet(lines, location)
         .filter((line) => {
           const code = String(line.employeeCode || '').trim().toUpperCase();
-          return !offshoreShown.has(code) && mobilizedCodes.has(code);
+          if (!code || offshoreShown.has(code)) return false;
+          if (mobilizedCodes.has(code)) return true;
+          const hours = [...(line.allocations || []), ...(line.nightAllocations || [])].reduce((sum, item) => sum + Number(item?.regularHours || 0) + Number(item?.ovtHours || 0), 0);
+          return hours > 0 || line.operationalStatus === 'Approved Leave' || line.attendanceStatus === 'Approved Leave';
         })
         .map((line) => ({ ...line, operationalStatus: statusOnOffshoreSheet(line.operationalStatus) })),
     ]

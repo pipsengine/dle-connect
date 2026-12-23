@@ -7,6 +7,8 @@ import { Button, Card, DataTable, KpiCard, MiniBar, PageHeading, Progress, Statu
 import { ManHourUtilizationPanel } from '@/components/projects-engineering/ManHourUtilizationPanel';
 import { CostControlOverviewFigma } from '@/components/projects-engineering/CostControlOverviewFigma';
 import { deriveProjectCostSnapshot, projectBudgetSourceLabel } from '@/lib/projects-engineering/cost-control';
+import { nairaReport, normalizeAmounts, spendByCurrency } from '@/lib/projects-engineering/dual-currency';
+import { LABOUR_EXPENSE_CODE } from '@/lib/projects-engineering/payment-cost';
 import { useProjectPaymentMap, useProjectPaymentPosition } from '@/lib/projects-engineering/use-project-payment-costs';
 import { money } from '@/lib/projects-engineering/format';
 import type { Project } from '@/lib/projects-engineering/types';
@@ -31,18 +33,41 @@ export type CostTabKey = (typeof costTabs)[number][0];
 const EmptyCostRegister = ({ title, subtitle }: { title: string; subtitle: string }) => (
   <Card title={title} subtitle={subtitle}>
     <p style={{ margin: 0, color: '#6f7f95', fontSize: 12, lineHeight: 1.5 }}>
-      No rows in this register yet. Actual cost and open commitments on this page come from project-coded finance payments.
+      No rows in this register yet. Actual cost is disbursed project payments plus payroll labour booked to the project. Open commitments are project payments that have not been paid.
     </p>
   </Card>
 );
 
 function useLiveCost(project: Project) {
   const payments = useProjectPaymentPosition(project.code);
-  const snap = useMemo(
-    () => deriveProjectCostSnapshot(project, payments.ready ? payments.ledger : undefined),
-    [project, payments.ready, payments.ledger],
-  );
-  return { ...payments, snap };
+  const view = useMemo(() => {
+    const amounts = normalizeAmounts(project);
+    const spend = spendByCurrency(payments.position.lines);
+    const report = nairaReport(amounts, spend);
+    const dollarSide = amounts.contractValueUsd > 0 || amounts.budgetValueUsd > 0 || spend.actualUsd > 0;
+    const display = report.translated
+      ? { ...project, currency: 'NGN', contractValue: report.contractNgn || 0, budgetedValue: report.budgetNgn || 0 }
+      : {
+          ...project,
+          currency: dollarSide ? 'USD' : project.currency || 'NGN',
+          contractValue: dollarSide ? amounts.contractValueUsd : amounts.contractValueNgn || project.contractValue,
+          budgetedValue: dollarSide ? amounts.budgetValueUsd : amounts.budgetValueNgn || project.budgetedValue,
+        };
+    const ledger = payments.ready
+      ? report.translated
+        ? { actual: report.performanceActualNgn || 0, commitments: report.performanceCommitmentNgn || 0 }
+        : {
+            actual: dollarSide ? spend.actualUsd : spend.actualNgn,
+            commitments: dollarSide ? spend.commitmentUsd : spend.commitmentNgn,
+          }
+      : undefined;
+    return {
+      display,
+      report,
+      snap: deriveProjectCostSnapshot(display, ledger),
+    };
+  }, [project, payments.ready, payments.position.lines]);
+  return { ...payments, ...view };
 }
 
 const paymentRows = (lines: ReturnType<typeof useLiveCost>['lines'], kind: 'actual' | 'commitment') =>
@@ -58,7 +83,7 @@ const paymentRows = (lines: ReturnType<typeof useLiveCost>['lines'], kind: 'actu
     ]);
 
 export function CostControlHeader({ project, active = 'overview' }: { project: Project; active?: string }) {
-  const { snap } = useLiveCost(project);
+  const { snap, display } = useLiveCost(project);
   return (
     <>
       <div className="cost-hero cc-figma-hero">
@@ -91,7 +116,7 @@ export function CostControlHeader({ project, active = 'overview' }: { project: P
           </div>
           <div>
             <small>Contract Value</small>
-            <strong>{money(project.contractValue, project.currency)}</strong>
+            <strong>{money(display.contractValue, display.currency)}</strong>
           </div>
           <div>
             <small>Physical Progress</small>
@@ -148,18 +173,33 @@ export function CostControlWorkbench() {
   const portfolio = useMemo(() => {
     const snaps = projects.map((p) => {
       const position = paymentMap.map.get(String(p.code || '').toUpperCase());
-      return {
-        project: p,
-        snap: deriveProjectCostSnapshot(
-          p,
-          paymentMap.ready ? { actual: position?.actual || 0, commitments: position?.commitments || 0 } : undefined,
-        ),
-      };
+      const amounts = normalizeAmounts(p);
+      const spend = spendByCurrency(position?.lines || []);
+      const report = nairaReport(amounts, spend);
+      const dollarSide = amounts.contractValueUsd > 0 || amounts.budgetValueUsd > 0 || spend.actualUsd > 0;
+      const display = report.translated
+        ? { ...p, currency: 'NGN', contractValue: report.contractNgn || 0, budgetedValue: report.budgetNgn || 0 }
+        : {
+            ...p,
+            currency: dollarSide ? 'USD' : p.currency || 'NGN',
+            contractValue: dollarSide ? amounts.contractValueUsd : amounts.contractValueNgn || p.contractValue,
+            budgetedValue: dollarSide ? amounts.budgetValueUsd : amounts.budgetValueNgn || p.budgetedValue,
+          };
+      const ledger = paymentMap.ready
+        ? report.translated
+          ? { actual: report.performanceActualNgn || 0, commitments: report.performanceCommitmentNgn || 0 }
+          : {
+              actual: dollarSide ? spend.actualUsd : spend.actualNgn,
+              commitments: dollarSide ? spend.commitmentUsd : spend.commitmentNgn,
+            }
+        : undefined;
+      return { project: display, snap: deriveProjectCostSnapshot(display, ledger) };
     });
-    const bac = snaps.reduce((s, x) => s + x.snap.bac, 0);
-    const commitments = snaps.reduce((s, x) => s + x.snap.commitments, 0);
-    const actual = snaps.reduce((s, x) => s + x.snap.actual, 0);
-    const eac = snaps.reduce((s, x) => s + x.snap.eac, 0);
+    const nairaSnaps = snaps.filter((x) => x.project.currency === 'NGN');
+    const bac = nairaSnaps.reduce((s, x) => s + x.snap.bac, 0);
+    const commitments = nairaSnaps.reduce((s, x) => s + x.snap.commitments, 0);
+    const actual = nairaSnaps.reduce((s, x) => s + x.snap.actual, 0);
+    const eac = nairaSnaps.reduce((s, x) => s + x.snap.eac, 0);
     const atRisk = snaps.filter((x) => x.snap.health !== 'Healthy').length;
     return { snaps, bac, commitments, actual, eac, atRisk };
   }, [projects, paymentMap.ready, paymentMap.map]);
@@ -305,7 +345,7 @@ export function CostControlWorkbench() {
             {!portfolio.snaps.some((x) => x.snap.vac < 0) ? (
               <div>
                 <b>No forecast overruns on current profiles</b>
-                <p>Disbursed and open project payments are within the budgeted value (BAC).</p>
+                <p>Project actuals and open payments are within the budgeted value (BAC).</p>
               </div>
             ) : null}
           </div>
@@ -322,15 +362,15 @@ export function CostOverview({ project }: ProjectProps) {
 }
 
 export function BudgetBaseline({ project }: ProjectProps) {
-  const { snap } = useLiveCost(project);
+  const { snap, display } = useLiveCost(project);
   return (
     <>
       <div className="kpi-grid five">
-        <KpiCard label="Current BAC" value={money(snap.bac, project.currency)} delta={projectBudgetSourceLabel(project)} />
+        <KpiCard label="Current BAC" value={money(snap.bac, display.currency)} delta={projectBudgetSourceLabel(project)} />
         <KpiCard label="Status" value={project.status} delta={project.phase} tone="indigo" />
         <KpiCard label="Health" value={snap.health} delta={`CPI ${snap.cpi.toFixed(2)}`} tone="amber" />
-        <KpiCard label="Actual" value={money(snap.actual, project.currency)} delta={snap.fromPayments ? 'Disbursed payments' : 'Loading payments'} tone="cyan" />
-        <KpiCard label="Available (proxy)" value={money(Math.max(0, snap.bac - snap.commitments), project.currency)} delta="BAC − commitments" />
+        <KpiCard label="Actual" value={money(snap.actual, display.currency)} delta={snap.fromPayments ? 'Payments and payroll labour' : 'Loading payments'} tone="cyan" />
+        <KpiCard label="Available (proxy)" value={money(Math.max(0, snap.bac - snap.commitments), display.currency)} delta="BAC − commitments" />
       </div>
       <div className="grid two">
         <EmptyCostRegister title="Baseline Governance" subtitle={`No locked baselines for ${project.code} yet`} />
@@ -363,14 +403,14 @@ export function CBS({ project }: ProjectProps) {
   return <EmptyCostRegister title="CBS & Cost Codes" subtitle={`No CBS hierarchy for ${project.code} yet`} />;
 }
 export function Commitments({ project }: ProjectProps) {
-  const { snap, lines } = useLiveCost(project);
+  const { snap, lines, display } = useLiveCost(project);
   const rows = paymentRows(lines, 'commitment');
   return (
     <>
       <div className="kpi-grid five">
-        <KpiCard label="Total Commitments" value={money(snap.commitments, project.currency)} delta={snap.fromPayments ? 'Open project payments' : 'Loading payments'} />
-        <KpiCard label="BAC" value={money(snap.bac, project.currency)} delta={projectBudgetSourceLabel(project)} tone="indigo" />
-        <KpiCard label="Available" value={money(Math.max(0, snap.bac - snap.commitments - snap.actual), project.currency)} delta="BAC − actual − open" tone="cyan" />
+        <KpiCard label="Total Commitments" value={money(snap.commitments, display.currency)} delta={snap.fromPayments ? 'Open project payments' : 'Loading payments'} />
+        <KpiCard label="BAC" value={money(snap.bac, display.currency)} delta={projectBudgetSourceLabel(project)} tone="indigo" />
+        <KpiCard label="Available" value={money(Math.max(0, snap.bac - snap.commitments - snap.actual), display.currency)} delta="BAC − actual − open" tone="cyan" />
         <KpiCard label="Status" value={project.status} delta={project.health} tone="amber" />
         <KpiCard label="Open items" value={String(rows.length)} delta="Not yet disbursed" tone="purple" />
       </div>
@@ -400,22 +440,22 @@ export function Commitments({ project }: ProjectProps) {
   );
 }
 export function Actuals({ project }: ProjectProps) {
-  const { snap, lines } = useLiveCost(project);
+  const { snap, lines, display } = useLiveCost(project);
   const rows = paymentRows(lines, 'actual');
   return (
     <>
       <div className="kpi-grid four">
-        <KpiCard label="Actual Cost" value={money(snap.actual, project.currency)} delta={snap.fromPayments ? 'Disbursed project payments' : 'Loading payments'} />
-        <KpiCard label="CPI" value={snap.cpi.toFixed(2)} delta={snap.fromPayments ? 'Earned value ÷ payments' : 'Loading payments'} tone="indigo" />
-        <KpiCard label="EAC" value={money(snap.eac, project.currency)} delta="Forecast final" tone="amber" />
-        <KpiCard label="VAC" value={money(snap.vac, project.currency)} delta="vs BAC" tone="rose" />
+        <KpiCard label="Actual Cost" value={money(snap.actual, display.currency)} delta={snap.fromPayments ? 'Payments and payroll labour' : 'Loading payments'} />
+        <KpiCard label="CPI" value={snap.cpi.toFixed(2)} delta={snap.fromPayments ? 'Earned value ÷ actual cost' : 'Loading payments'} tone="indigo" />
+        <KpiCard label="EAC" value={money(snap.eac, display.currency)} delta="Forecast final" tone="amber" />
+        <KpiCard label="VAC" value={money(snap.vac, display.currency)} delta="vs BAC" tone="rose" />
       </div>
       {rows.length ? (
-        <Card title="Actual Cost Ledger" subtitle={`Paid and posted project payments for ${project.code}`}>
+        <Card title="Actual Cost Ledger" subtitle={`Paid project payments and payroll labour for ${project.code}`}>
           <DataTable headers={['Request', 'Beneficiary', 'Type', 'Status', 'Paid', 'Amount']} rows={rows} />
         </Card>
       ) : (
-        <EmptyCostRegister title="Actual Cost Ledger" subtitle={snap.fromPayments ? `No disbursed project payments for ${project.code}` : `Loading project payments for ${project.code}`} />
+        <EmptyCostRegister title="Actual Cost Ledger" subtitle={snap.fromPayments ? `No disbursed payments or payroll labour for ${project.code}` : `Loading project payments for ${project.code}`} />
       )}
     </>
   );
@@ -463,15 +503,15 @@ export function LabourTimesheets({ project }: ProjectProps) {
   );
 }
 export function Forecast({ project }: ProjectProps) {
-  const { snap } = useLiveCost(project);
+  const { snap, display } = useLiveCost(project);
   return (
     <>
       <div className="kpi-grid five">
-        <KpiCard label="BAC" value={money(snap.bac, project.currency)} delta={projectBudgetSourceLabel(project)} />
-        <KpiCard label="Actual" value={money(snap.actual, project.currency)} delta={snap.fromPayments ? 'Disbursed payments' : 'Loading payments'} tone="cyan" />
-        <KpiCard label="ETC (cost)" value={money(snap.etc, project.currency)} delta="Money remaining proxy" tone="purple" />
-        <KpiCard label="EAC" value={money(snap.eac, project.currency)} delta="Forecast final cost" tone="amber" />
-        <KpiCard label="VAC" value={money(snap.vac, project.currency)} delta={snap.bac ? `${(((snap.eac / snap.bac) - 1) * 100).toFixed(1)}% vs BAC` : '—'} tone="rose" />
+        <KpiCard label="BAC" value={money(snap.bac, display.currency)} delta={projectBudgetSourceLabel(project)} />
+        <KpiCard label="Actual" value={money(snap.actual, display.currency)} delta={snap.fromPayments ? 'Payments and payroll labour' : 'Loading payments'} tone="cyan" />
+        <KpiCard label="ETC (cost)" value={money(snap.etc, display.currency)} delta="Money remaining proxy" tone="purple" />
+        <KpiCard label="EAC" value={money(snap.eac, display.currency)} delta="Forecast final cost" tone="amber" />
+        <KpiCard label="VAC" value={money(snap.vac, display.currency)} delta={snap.bac ? `${(((snap.eac / snap.bac) - 1) * 100).toFixed(1)}% vs BAC` : '—'} tone="rose" />
       </div>
       <ManHourUtilizationPanel project={project} mode="forecast" canEditBudget />
       <Card title="Forecast Governance">
@@ -493,30 +533,30 @@ export function Forecast({ project }: ProjectProps) {
   );
 }
 export function EarnedValue({ project }: ProjectProps) {
-  const { snap } = useLiveCost(project);
+  const { snap, display } = useLiveCost(project);
   const cv = snap.ev - snap.actual;
   const sv = snap.ev - snap.pv;
   return (
     <>
       <div className="kpi-grid six">
-        <KpiCard label="PV" value={money(snap.pv, project.currency)} delta="Planned value" />
-        <KpiCard label="EV" value={money(snap.ev, project.currency)} delta="Earned value" tone="indigo" />
-        <KpiCard label="AC" value={money(snap.actual, project.currency)} delta={snap.fromPayments ? 'Disbursed payments' : 'Loading payments'} tone="cyan" />
+        <KpiCard label="PV" value={money(snap.pv, display.currency)} delta="Planned value" />
+        <KpiCard label="EV" value={money(snap.ev, display.currency)} delta="Earned value" tone="indigo" />
+        <KpiCard label="AC" value={money(snap.actual, display.currency)} delta={snap.fromPayments ? 'Payments and payroll labour' : 'Loading payments'} tone="cyan" />
         <KpiCard label="CPI" value={snap.cpi.toFixed(2)} delta="Cost efficiency" tone="amber" />
         <KpiCard label="SPI" value={snap.spi.toFixed(2)} delta="Schedule efficiency" tone="rose" />
-        <KpiCard label="VAC" value={money(snap.vac, project.currency)} delta="vs BAC" tone="purple" />
+        <KpiCard label="VAC" value={money(snap.vac, display.currency)} delta="vs BAC" tone="purple" />
       </div>
       <div className="grid two">
         <Card title="EVM Interpretation">
           <div className="evm-grid">
             <div>
               <span>CV = EV − AC</span>
-              <b>{money(cv, project.currency)}</b>
+              <b>{money(cv, display.currency)}</b>
               <small>{cv < 0 ? 'Cost overrun' : 'Cost underrun'}</small>
             </div>
             <div>
               <span>SV = EV − PV</span>
-              <b>{money(sv, project.currency)}</b>
+              <b>{money(sv, display.currency)}</b>
               <small>{sv < 0 ? 'Behind plan' : 'Ahead of plan'}</small>
             </div>
             <div>
@@ -540,10 +580,10 @@ export function Variations({ project }: ProjectProps) {
   return <EmptyCostRegister title="Cost Impact Assessment Register" subtitle={`No variations for ${project.code} yet`} />;
 }
 export function CashFlow({ project }: ProjectProps) {
-  const { snap, lines } = useLiveCost(project);
+  const { snap, lines, display } = useLiveCost(project);
   const months = new Map<string, number>();
   for (const line of lines) {
-    if (line.kind !== 'actual') continue;
+    if (line.kind !== 'actual' || line.expenseCode === LABOUR_EXPENSE_CODE) continue;
     const when = line.paidAt || line.postedAt;
     const key = when ? when.slice(0, 7) : 'Undated';
     months.set(key, (months.get(key) || 0) + line.amountNgn);
@@ -555,7 +595,7 @@ export function CashFlow({ project }: ProjectProps) {
     return <EmptyCostRegister title="Monthly Project Cash Flow" subtitle={snap.fromPayments ? `No disbursed payments for ${project.code} yet` : `Loading project payments for ${project.code}`} />;
   }
   return (
-    <Card title="Monthly Project Cash Flow" subtitle={`Disbursed project payments for ${project.code}`}>
+    <Card title="Monthly Project Cash Flow" subtitle={`Disbursed project payments for ${project.code}. Payroll labour is included in actual cost, not in this monthly cash list.`}>
       <DataTable headers={['Period', 'Paid in period', 'Project actual to date']} rows={rows} />
     </Card>
   );

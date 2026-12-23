@@ -145,6 +145,7 @@ export const ACTION_LABEL: Record<AuditAction, string> = {
   changes_requested: 'Changes requested',
   revision_uploaded: 'Revision uploaded',
   converted: 'Converted to PDF',
+  rotated: 'Rotated',
   resubmitted: 'Resubmitted',
   reminder_sent: 'Reminder sent',
   completed: 'Workflow completed',

@@ -1199,6 +1199,8 @@ export default function PaymentRequestsClient({
       'Beneficiary',
       'Description',
       'Gross Amount',
+      'VAT',
+      'WHT',
       'Net Amount',
       'Currency',
       'Department',
@@ -1210,12 +1212,15 @@ export default function PaymentRequestsClient({
       'Status',
       'Requester',
     ];
+    // Gross = base amount; Net = Gross + VAT − WHT − Retention (payable). Keep columns aligned 1:1 with fields.
     const rows = filteredRows.map((row) => [
       row.requestNumber,
       row.paymentType,
       row.beneficiaryName,
       row.description || row.title || '',
       Number(row.grossAmount || 0),
+      Number(row.vatAmount || 0),
+      Number(row.whtAmount || 0),
       Number(row.netAmount || 0),
       row.currencyCode || 'NGN',
       row.department || '',

@@ -26,7 +26,8 @@ import {
 } from 'lucide-react';
 import { ProjectFormModal } from '@/components/projects-engineering/ProjectFormModal';
 import { deriveProjectCostSnapshot } from '@/lib/projects-engineering/cost-control';
-import { compactNaira, hours, money, pct } from '@/lib/projects-engineering/format';
+import { contractLabel } from '@/lib/projects-engineering/dual-currency';
+import { compactNaira, hours, pct } from '@/lib/projects-engineering/format';
 import { useProjectPaymentMap } from '@/lib/projects-engineering/use-project-payment-costs';
 import type { PortfolioManHourSummary } from '@/lib/projects-engineering/man-hour-types';
 import type { Project } from '@/lib/projects-engineering/types';
@@ -279,7 +280,7 @@ export default function ProjectsRegisterFigma() {
       { label: 'Completed', value: String(completed), meta: `${share(completed)}%`, icon: CheckCircle2, tone: 'green' as const, bar: share(completed) },
       { label: 'At Risk', value: String(atRisk), meta: `${share(atRisk)}%`, icon: TriangleAlert, tone: 'red' as const, bar: share(atRisk) },
       { label: 'Total Contract Value', value: compactNaira(value), meta: `${total} contracts`, icon: Wallet, tone: 'blue' as const, bar: null as number | null },
-      { label: 'Actual Cost', value: paymentMap.ready ? compactNaira(paid) : '…', meta: 'Disbursed project payments', icon: Coins, tone: 'green' as const, bar: null as number | null },
+      { label: 'Actual Cost', value: paymentMap.ready ? compactNaira(paid) : '…', meta: 'Payments and payroll labour', icon: Coins, tone: 'green' as const, bar: null as number | null },
       { label: 'Open Commitments', value: paymentMap.ready ? compactNaira(committed) : '…', meta: 'Approved, not yet paid', icon: Wallet, tone: 'amber' as const, bar: null as number | null },
     ];
   }, [projects, filtered.length, paymentMap.ready, paymentMap.map]);
@@ -614,7 +615,7 @@ export default function ProjectsRegisterFigma() {
                   </div>
                   <div>
                     <small>Value</small>
-                    <strong>{compactNaira(Number(project.contractValue || 0))}</strong>
+                    <strong>{contractLabel(project)}</strong>
                   </div>
                   <div>
                     <small>Actual Cost</small>
@@ -726,7 +727,7 @@ export default function ProjectsRegisterFigma() {
                       <span className={`prr-stage ${stageClass(stage)}`}>{stage}</span>
                     </td>
                     <td>
-                      <b>{money(Number(project.contractValue || 0), project.currency || 'NGN')}</b>
+                      <b>{contractLabel(project)}</b>
                     </td>
                     <td>
                       <b>{paid == null ? '…' : compactNaira(paid)}</b>

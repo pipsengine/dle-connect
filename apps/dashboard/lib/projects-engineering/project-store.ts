@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'crypto';
+import { amountsFromLegacy, legacyMirror, normalizeAmounts, type DualCurrencyAmounts } from '@/lib/projects-engineering/dual-currency';
 import type { Health, Project } from '@/lib/projects-engineering/types';
 import { ensurePmDb, sql } from '@/lib/projects-engineering/db';
 import type { ProjectCreateInput, ProjectUpdateInput } from '@/lib/projects-engineering/validators';
@@ -22,6 +23,12 @@ type PmRow = {
   ContractValue: number;
   BudgetedValue: number | null;
   Currency: string;
+  ContractValueUsd: number | null;
+  ContractValueNgn: number | null;
+  BudgetValueUsd: number | null;
+  BudgetValueNgn: number | null;
+  BudgetRate: number | null;
+  BudgetRateDate: Date | string | null;
   Location: string | null;
   PlannedStart: Date | string;
   PlannedFinish: Date | string;
@@ -88,6 +95,13 @@ const fromTimesheet = (row: TimesheetProject): Project => {
     contractValue: 0,
     budgetedValue: 0,
     currency: 'NGN',
+    contractValueUsd: 0,
+    contractValueNgn: 0,
+    budgetValueUsd: 0,
+    budgetValueNgn: 0,
+    budgetRate: null,
+    budgetRateDate: null,
+    dualCurrencySet: false,
     start: toDateOnly(created, 0),
     finish: toDateOnly(created, 365),
     planned: 0,
@@ -106,6 +120,21 @@ const fromTimesheet = (row: TimesheetProject): Project => {
   };
 };
 
+const dualFromRow = (row: PmRow): DualCurrencyAmounts => {
+  const stored = [row.ContractValueUsd, row.ContractValueNgn, row.BudgetValueUsd, row.BudgetValueNgn].some((value) => value != null);
+  if (!stored) return amountsFromLegacy(row.Currency, Number(row.ContractValue || 0), Number(row.BudgetedValue || 0));
+  const rate = Number(row.BudgetRate);
+  return {
+    contractValueUsd: Number(row.ContractValueUsd || 0),
+    contractValueNgn: Number(row.ContractValueNgn || 0),
+    budgetValueUsd: Number(row.BudgetValueUsd || 0),
+    budgetValueNgn: Number(row.BudgetValueNgn || 0),
+    budgetRate: Number.isFinite(rate) && rate > 0 ? rate : null,
+    budgetRateDate: row.BudgetRateDate ? toDateOnly(row.BudgetRateDate) : null,
+    dualCurrencySet: true,
+  };
+};
+
 const fromPmRow = (row: PmRow): Project => ({
   id: compact(row.RegistryId) || compact(row.ProjectCode).toLowerCase() || compact(row.ProjectId),
   code: row.ProjectCode,
@@ -117,6 +146,7 @@ const fromPmRow = (row: PmRow): Project => ({
   contractValue: Number(row.ContractValue || 0),
   budgetedValue: Number(row.BudgetedValue || 0),
   currency: row.Currency || 'NGN',
+  ...dualFromRow(row),
   start: toDateOnly(row.PlannedStart),
   finish: toDateOnly(row.PlannedFinish, 365),
   planned: Number(row.PlannedProgress || 0),
@@ -153,7 +183,9 @@ const readPmRows = async (): Promise<PmRow[]> => {
       CONVERT(nvarchar(36), [ProjectId]) AS [ProjectId],
       [ProjectCode], [ProjectName], [ProjectType], [ClientName], [BusinessUnit],
       [ProjectManagerName], [ProjectManagerEmployeeCode], [ProjectManagerUsername], [RegistryId],
-      [ContractValue], [BudgetedValue], [Currency], [Location], [PlannedStart], [PlannedFinish],
+      [ContractValue], [BudgetedValue], [Currency],
+      [ContractValueUsd], [ContractValueNgn], [BudgetValueUsd], [BudgetValueNgn], [BudgetRate], [BudgetRateDate],
+      [Location], [PlannedStart], [PlannedFinish],
       [Phase], [Status], [Health], [PlannedProgress], [ActualProgress],
       [SchedulePerformanceIndex], [CostPerformanceIndex], [Description], [CreatedAt]
     FROM [pm].[Projects]
@@ -183,6 +215,12 @@ const upsertPmProfile = async (
     .input('ContractValue', sql.Decimal(19, 4), Number(project.contractValue || 0))
     .input('BudgetedValue', sql.Decimal(19, 4), Number(project.budgetedValue || 0))
     .input('Currency', sql.Char(3), (project.currency || 'NGN').slice(0, 3).toUpperCase())
+    .input('ContractValueUsd', sql.Decimal(19, 4), project.dualCurrencySet ? Number(project.contractValueUsd || 0) : null)
+    .input('ContractValueNgn', sql.Decimal(19, 4), project.dualCurrencySet ? Number(project.contractValueNgn || 0) : null)
+    .input('BudgetValueUsd', sql.Decimal(19, 4), project.dualCurrencySet ? Number(project.budgetValueUsd || 0) : null)
+    .input('BudgetValueNgn', sql.Decimal(19, 4), project.dualCurrencySet ? Number(project.budgetValueNgn || 0) : null)
+    .input('BudgetRate', sql.Decimal(19, 6), project.budgetRate && project.budgetRate > 0 ? project.budgetRate : null)
+    .input('BudgetRateDate', sql.Date, project.budgetRateDate || null)
     .input('Location', sql.NVarChar(200), project.location || null)
     .input('PlannedStart', sql.Date, project.start)
     .input('PlannedFinish', sql.Date, project.finish)
@@ -212,6 +250,12 @@ WHEN MATCHED THEN UPDATE SET
   [ContractValue]=@ContractValue,
   [BudgetedValue]=@BudgetedValue,
   [Currency]=@Currency,
+  [ContractValueUsd]=@ContractValueUsd,
+  [ContractValueNgn]=@ContractValueNgn,
+  [BudgetValueUsd]=@BudgetValueUsd,
+  [BudgetValueNgn]=@BudgetValueNgn,
+  [BudgetRate]=@BudgetRate,
+  [BudgetRateDate]=@BudgetRateDate,
   [Location]=@Location,
   [PlannedStart]=@PlannedStart,
   [PlannedFinish]=@PlannedFinish,
@@ -228,13 +272,17 @@ WHEN MATCHED THEN UPDATE SET
 WHEN NOT MATCHED THEN INSERT (
   [ProjectCode],[ProjectName],[ProjectType],[ClientName],[BusinessUnit],
   [ProjectManagerName],[ProjectManagerEmployeeCode],[ProjectManagerUsername],[RegistryId],
-  [ContractValue],[BudgetedValue],[Currency],[Location],[PlannedStart],[PlannedFinish],
+  [ContractValue],[BudgetedValue],[Currency],
+  [ContractValueUsd],[ContractValueNgn],[BudgetValueUsd],[BudgetValueNgn],[BudgetRate],[BudgetRateDate],
+  [Location],[PlannedStart],[PlannedFinish],
   [Phase],[Status],[Health],[PlannedProgress],[ActualProgress],
   [SchedulePerformanceIndex],[CostPerformanceIndex],[Description],[CreatedBy]
 ) VALUES (
   @ProjectCode,@ProjectName,@ProjectType,@ClientName,@BusinessUnit,
   @ProjectManagerName,@ProjectManagerEmployeeCode,@ProjectManagerUsername,@RegistryId,
-  @ContractValue,@BudgetedValue,@Currency,@Location,@PlannedStart,@PlannedFinish,
+  @ContractValue,@BudgetedValue,@Currency,
+  @ContractValueUsd,@ContractValueNgn,@BudgetValueUsd,@BudgetValueNgn,@BudgetRate,@BudgetRateDate,
+  @Location,@PlannedStart,@PlannedFinish,
   @Phase,@Status,@Health,@PlannedProgress,@ActualProgress,
   @SchedulePerformanceIndex,@CostPerformanceIndex,@Description,@CreatedBy
 );
@@ -316,6 +364,17 @@ export const createProjectRecord = async (
     contractValue: input.contractValue,
     budgetedValue: Number(input.budgetedValue || 0),
     currency: input.currency,
+    contractValueUsd: Number(input.contractValueUsd || 0),
+    contractValueNgn: Number(input.contractValueNgn || 0),
+    budgetValueUsd: Number(input.budgetValueUsd || 0),
+    budgetValueNgn: Number(input.budgetValueNgn || 0),
+    budgetRate: input.budgetRate && input.budgetRate > 0 ? input.budgetRate : null,
+    budgetRateDate: input.budgetRateDate || null,
+    dualCurrencySet: ['USD', 'NGN'].includes(input.currency)
+      || Number(input.contractValueUsd || 0) > 0
+      || Number(input.contractValueNgn || 0) > 0
+      || Number(input.budgetValueUsd || 0) > 0
+      || Number(input.budgetValueNgn || 0) > 0,
     start: input.plannedStart.slice(0, 10),
     finish: input.plannedFinish.slice(0, 10),
     planned: 0,
@@ -365,6 +424,13 @@ export const updateProjectRecord = async (
     currency: input.currency ?? existing.currency,
     contractValue: input.contractValue ?? existing.contractValue,
     budgetedValue: input.budgetedValue ?? existing.budgetedValue ?? 0,
+    contractValueUsd: input.contractValueUsd ?? existing.contractValueUsd ?? 0,
+    contractValueNgn: input.contractValueNgn ?? existing.contractValueNgn ?? 0,
+    budgetValueUsd: input.budgetValueUsd ?? existing.budgetValueUsd ?? 0,
+    budgetValueNgn: input.budgetValueNgn ?? existing.budgetValueNgn ?? 0,
+    budgetRate: input.budgetRate === undefined ? existing.budgetRate ?? null : input.budgetRate,
+    budgetRateDate: input.budgetRateDate === undefined ? existing.budgetRateDate ?? null : input.budgetRateDate,
+    dualCurrencySet: input.contractValueUsd !== undefined || input.contractValueNgn !== undefined || existing.dualCurrencySet,
     start: input.plannedStart?.slice(0, 10) ?? existing.start,
     finish: input.plannedFinish?.slice(0, 10) ?? existing.finish,
     manager: input.projectManagerName ?? existing.manager,
@@ -382,6 +448,28 @@ export const updateProjectRecord = async (
     schedulePerformance: input.schedulePerformance ?? existing.schedulePerformance,
     costPerformance: input.costPerformance ?? existing.costPerformance,
   };
+
+  if (
+    input.contractValueUsd !== undefined
+    || input.contractValueNgn !== undefined
+    || input.budgetValueUsd !== undefined
+    || input.budgetValueNgn !== undefined
+  ) {
+    const foreign = !['USD', 'NGN'].includes(String(existing.currency || 'NGN').toUpperCase());
+    const cleared = !Number(next.contractValueUsd) && !Number(next.contractValueNgn) && !Number(next.budgetValueUsd) && !Number(next.budgetValueNgn);
+    if (foreign && cleared) {
+      next.dualCurrencySet = false;
+      next.currency = existing.currency;
+      next.contractValue = existing.contractValue;
+      next.budgetedValue = existing.budgetedValue ?? 0;
+    } else {
+      const mirror = legacyMirror(normalizeAmounts({ ...next, dualCurrencySet: true }));
+      next.currency = mirror.currency;
+      next.contractValue = mirror.contractValue;
+      next.budgetedValue = mirror.budgetedValue;
+      next.dualCurrencySet = true;
+    }
+  }
 
   if (new Date(next.finish) < new Date(next.start)) {
     throw new Error('Finish date must be on or after start date');

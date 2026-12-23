@@ -233,8 +233,10 @@ export default function PaymentApprovalDetailClient({ returnTo = '' }: { returnT
             projectClient: (json.data.request as PaymentRequestRow).projectClient || prev?.request.projectClient,
             projectBudgetedValue: (json.data.request as PaymentRequestRow).projectBudgetedValue
               ?? prev?.request.projectBudgetedValue,
-            projectActualSpend: (json.data.request as PaymentRequestRow).projectActualSpend
-              ?? prev?.request.projectActualSpend,
+            projectCommittedSpend: (json.data.request as PaymentRequestRow).projectCommittedSpend
+              ?? prev?.request.projectCommittedSpend,
+            projectCostAnalysis: (json.data.request as PaymentRequestRow).projectCostAnalysis
+              ?? prev?.request.projectCostAnalysis,
           },
           actions: (json.data.actions as PaymentRequestActionRow[]) || prev?.actions || [],
           comments: prev?.comments || [],
@@ -356,8 +358,10 @@ export default function PaymentApprovalDetailClient({ returnTo = '' }: { returnT
             projectClient: (json.data.request as PaymentRequestRow).projectClient || prev?.request.projectClient,
             projectBudgetedValue: (json.data.request as PaymentRequestRow).projectBudgetedValue
               ?? prev?.request.projectBudgetedValue,
-            projectActualSpend: (json.data.request as PaymentRequestRow).projectActualSpend
-              ?? prev?.request.projectActualSpend,
+            projectCommittedSpend: (json.data.request as PaymentRequestRow).projectCommittedSpend
+              ?? prev?.request.projectCommittedSpend,
+            projectCostAnalysis: (json.data.request as PaymentRequestRow).projectCostAnalysis
+              ?? prev?.request.projectCostAnalysis,
           },
           actions: (json.data.actions as PaymentRequestActionRow[]) || prev?.actions || [],
           comments: prev?.comments || [],
@@ -433,8 +437,10 @@ export default function PaymentApprovalDetailClient({ returnTo = '' }: { returnT
             projectClient: (json.data.request as PaymentRequestRow).projectClient || prev?.request.projectClient,
             projectBudgetedValue: (json.data.request as PaymentRequestRow).projectBudgetedValue
               ?? prev?.request.projectBudgetedValue,
-            projectActualSpend: (json.data.request as PaymentRequestRow).projectActualSpend
-              ?? prev?.request.projectActualSpend,
+            projectCommittedSpend: (json.data.request as PaymentRequestRow).projectCommittedSpend
+              ?? prev?.request.projectCommittedSpend,
+            projectCostAnalysis: (json.data.request as PaymentRequestRow).projectCostAnalysis
+              ?? prev?.request.projectCostAnalysis,
           },
           actions: (json.data.actions as PaymentRequestActionRow[]) || prev?.actions || [],
           comments: prev?.comments || [],
@@ -736,26 +742,39 @@ export default function PaymentApprovalDetailClient({ returnTo = '' }: { returnT
           {detail.viewer?.canViewProjectCostAnalysis ? (() => {
             const hasProject = Boolean(request.projectCode)
               && !isCorporateOrPlaceholderProjectCode(request.projectCode);
-            const budgeted = hasProject ? Number(request.projectBudgetedValue || 0) : null;
-            const actual = hasProject ? Number(request.projectActualSpend || 0) : null;
-            const variance = budgeted != null && actual != null ? budgeted - actual : null;
-            const utilisation = budgeted != null && budgeted > 0 && actual != null
-              ? Math.min(999, (actual / budgeted) * 100)
+            const analysis = request.projectCostAnalysis;
+            const analysisCurrency = analysis?.currency || request.currencyCode || 'NGN';
+            const budgeted = hasProject ? Number(analysis?.budget ?? request.projectBudgetedValue ?? 0) : null;
+            const budgetUsd = hasProject
+              ? Number(analysis?.budgetUsd ?? (analysisCurrency === 'USD' ? budgeted : 0) ?? 0)
+              : 0;
+            const budgetNgn = hasProject
+              ? Number(analysis?.budgetNgn ?? (analysisCurrency === 'NGN' ? budgeted : 0) ?? 0)
+              : 0;
+            const budgetRate = Number(analysis?.budgetRate || 0) > 0 ? Number(analysis?.budgetRate) : null;
+            const committed = hasProject ? Number(analysis?.committed ?? request.projectCommittedSpend ?? 0) : null;
+            const comparableBudget = budgeted != null && budgeted > 0;
+            const variance = comparableBudget && committed != null ? budgeted - committed : null;
+            const utilisation = comparableBudget && committed != null
+              ? Math.min(999, (committed / budgeted) * 100)
               : null;
             const barPct = utilisation == null ? 0 : Math.min(100, utilisation);
             const overBudget = variance != null && variance < 0;
             const underBudget = variance != null && variance > 0;
-            const noBudget = hasProject && (budgeted == null || budgeted <= 0);
+            const noBudget = hasProject && budgetUsd <= 0 && budgetNgn <= 0;
+            const otherCurrencyBudget = hasProject && !noBudget && !comparableBudget;
             const statusLabel = !hasProject
               ? 'No project'
               : noBudget
                 ? 'Budget not set'
-                : overBudget
-                  ? 'Over budget'
-                  : underBudget
-                    ? 'Under budget'
-                    : 'On budget';
-            const statusTone = !hasProject || noBudget
+                : otherCurrencyBudget
+                  ? (budgetUsd > 0 ? 'USD budget' : 'NGN budget')
+                  : overBudget
+                    ? 'Over budget'
+                    : underBudget
+                      ? 'Under budget'
+                      : 'On budget';
+            const statusTone = !hasProject || noBudget || otherCurrencyBudget
               ? 'border-slate-200 bg-slate-50 text-slate-600'
               : overBudget
                 ? 'border-rose-200 bg-rose-50 text-rose-700'
@@ -768,6 +787,8 @@ export default function PaymentApprovalDetailClient({ returnTo = '' }: { returnT
                 ? 'bg-amber-500'
                 : 'bg-[#008FD5]';
             const VarianceIcon = overBudget ? TrendingDown : TrendingUp;
+            const showUsdBudget = budgetUsd > 0 || (noBudget && analysisCurrency === 'USD');
+            const showNgnBudget = budgetNgn > 0 || (noBudget && analysisCurrency !== 'USD');
 
             return (
               <div className="mt-5 overflow-hidden rounded-xl border border-slate-200/90 bg-gradient-to-b from-slate-50/80 to-white">
@@ -790,7 +811,7 @@ export default function PaymentApprovalDetailClient({ returnTo = '' }: { returnT
                   <div className="space-y-3 px-3.5 py-3.5">
                     <div>
                       <div className="mb-1.5 flex items-center justify-between text-[11px] text-slate-500">
-                        <span>Budget utilisation</span>
+                        <span>Budget utilisation (committed)</span>
                         <span className="font-semibold text-slate-700">
                           {utilisation == null ? '—' : `${utilisation.toFixed(utilisation >= 100 ? 0 : 1)}%`}
                         </span>
@@ -798,32 +819,68 @@ export default function PaymentApprovalDetailClient({ returnTo = '' }: { returnT
                       <div className="h-2 overflow-hidden rounded-full bg-slate-200/80">
                         <div
                           className={`h-full rounded-full transition-all ${barTone}`}
-                          style={{ width: `${noBudget ? 0 : barPct}%` }}
+                          style={{ width: `${noBudget || otherCurrencyBudget ? 0 : barPct}%` }}
                         />
                       </div>
                     </div>
 
                     <div className="grid gap-2">
                       <div className="flex items-center gap-3 rounded-lg border border-slate-100 bg-white px-3 py-2.5">
-                        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EAF6FF] text-[#008FD5]">
-                          <Target className="h-4 w-4" />
+                        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
+                          <FileText className="h-4 w-4" />
                         </span>
                         <div className="min-w-0 flex-1">
-                          <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Budgeted Value</p>
+                          <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">This request</p>
                           <p className="truncate text-sm font-semibold tabular-nums text-slate-900">
-                            {budgeted == null ? '—' : fmtMoney(budgeted, 'NGN')}
+                            {fmtMoney(analysis?.thisAmount ?? request.netAmount, analysisCurrency)}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            {analysis?.paymentType || request.paymentType || 'Payment'}
+                            {analysis?.thisAmountNgn != null ? ` · ${fmtMoney(analysis.thisAmountNgn, 'NGN')} at this payment's rate` : ''}
                           </p>
                         </div>
                       </div>
+                      {showUsdBudget ? (
+                        <div className="flex items-center gap-3 rounded-lg border border-slate-100 bg-white px-3 py-2.5">
+                          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EAF6FF] text-[#008FD5]">
+                            <Target className="h-4 w-4" />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Budgeted value (USD)</p>
+                            <p className="truncate text-sm font-semibold tabular-nums text-slate-900">
+                              {fmtMoney(budgetUsd, 'USD')}
+                            </p>
+                            {budgetRate ? (
+                              <p className="text-[11px] text-slate-500">
+                                {fmtMoney(budgetUsd * budgetRate, 'NGN')} at ₦{budgetRate.toLocaleString('en-NG')} per USD
+                              </p>
+                            ) : null}
+                          </div>
+                        </div>
+                      ) : null}
+                      {showNgnBudget ? (
+                        <div className="flex items-center gap-3 rounded-lg border border-slate-100 bg-white px-3 py-2.5">
+                          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EAF6FF] text-[#008FD5]">
+                            <Target className="h-4 w-4" />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Budgeted value (NGN)</p>
+                            <p className="truncate text-sm font-semibold tabular-nums text-slate-900">
+                              {fmtMoney(budgetNgn, 'NGN')}
+                            </p>
+                          </div>
+                        </div>
+                      ) : null}
                       <div className="flex items-center gap-3 rounded-lg border border-slate-100 bg-white px-3 py-2.5">
                         <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
                           <Coins className="h-4 w-4" />
                         </span>
                         <div className="min-w-0 flex-1">
-                          <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Actual</p>
+                          <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Committed ({analysisCurrency})</p>
                           <p className="truncate text-sm font-semibold tabular-nums text-slate-900">
-                            {actual == null ? '—' : fmtMoney(actual, 'NGN')}
+                            {committed == null ? '—' : fmtMoney(committed, analysisCurrency)}
                           </p>
+                          <p className="text-[11px] text-slate-500">Disbursed and open {analysisCurrency} payments, including this request</p>
                         </div>
                       </div>
                       <div className={`flex items-center gap-3 rounded-lg border px-3 py-2.5 ${
@@ -842,7 +899,7 @@ export default function PaymentApprovalDetailClient({ returnTo = '' }: { returnT
                               : 'bg-slate-100 text-slate-600'
                         }`}
                         >
-                          {variance == null ? <Scale className="h-4 w-4" /> : <VarianceIcon className="h-4 w-4" />}
+                          {variance == null || otherCurrencyBudget ? <Scale className="h-4 w-4" /> : <VarianceIcon className="h-4 w-4" />}
                         </span>
                         <div className="min-w-0 flex-1">
                           <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Variance</p>
@@ -850,10 +907,18 @@ export default function PaymentApprovalDetailClient({ returnTo = '' }: { returnT
                             overBudget ? 'text-rose-700' : underBudget ? 'text-emerald-700' : 'text-slate-900'
                           }`}
                           >
-                            {variance == null ? '—' : fmtMoney(variance, 'NGN')}
+                            {variance == null ? '—' : fmtMoney(variance, analysisCurrency)}
                           </p>
                           <p className="text-[11px] text-slate-500">
-                            {overBudget ? 'Spend exceeds budget' : underBudget ? 'Remaining vs budget' : 'Budgeted − Actual'}
+                            {noBudget
+                              ? 'Budget not set'
+                              : otherCurrencyBudget
+                                ? `Approved budget is in ${budgetUsd > 0 ? 'USD' : 'NGN'}`
+                                : overBudget
+                                  ? 'Commitments exceed budget'
+                                  : underBudget
+                                    ? 'Remaining vs budget'
+                                    : 'Budgeted − Committed'}
                           </p>
                         </div>
                       </div>

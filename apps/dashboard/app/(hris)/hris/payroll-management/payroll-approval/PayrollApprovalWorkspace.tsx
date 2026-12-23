@@ -118,6 +118,7 @@ type PayrollRun = {
 type PayrollRecord = {
   employeeId: string;
   fullName: string;
+  accountName?: string;
   department: string;
   payrollGroup: string;
   payCurrency?: string;
@@ -341,6 +342,7 @@ const primaryRoleFromSession = (user: SessionUser | null): Role => {
 function searchEmployees<T extends {
   employeeId?: string | null;
   fullName?: string | null;
+  accountName?: string | null;
   department?: string | null;
   payrollGroup?: string | null;
   status?: string | null;
@@ -356,6 +358,7 @@ function searchEmployees<T extends {
     const haystack = [
       record.employeeId,
       record.fullName,
+      record.accountName,
       record.department,
       record.payrollGroup,
       record.status,
@@ -747,6 +750,7 @@ export default function PayrollApprovalWorkspace({
       await load(period, role, actionPack, actionCompany, actionScheduleId);
     } catch (event) {
       setToast(event instanceof Error ? event.message : 'Unable to update payroll approval');
+      void load(period, role, actionPack, actionCompany, actionScheduleId);
     } finally {
       setPosting('');
     }
@@ -1207,7 +1211,7 @@ export default function PayrollApprovalWorkspace({
                 <input
                   value={salaryQuery}
                   onChange={(event) => setSalaryQuery(event.target.value)}
-                  placeholder="Search by name, ID, dept…"
+                  placeholder="Search by name, ID, account name, dept…"
                   aria-label="Search employees"
                   style={{ border: 0, outline: 'none', width: '100%', background: 'transparent', font: 'inherit' }}
                 />

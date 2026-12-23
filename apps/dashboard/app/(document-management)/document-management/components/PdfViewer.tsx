@@ -1,9 +1,9 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Loader2, Maximize2, Minimize2, ZoomIn, ZoomOut } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Loader2, Maximize2, Minimize2, RotateCcw, RotateCw, ZoomIn, ZoomOut } from 'lucide-react';
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { loadPdfjs } from '../lib/pdf';
+import { loadPdfjs, PDFJS_DOCUMENT_OPTIONS } from '../lib/pdf';
 import { cx } from './ui';
 
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2];
@@ -23,6 +23,7 @@ export function PdfViewer({
   className,
   minHeight = 520,
   problem,
+  onRotate,
 }: {
   blob: Blob | null | undefined;
   page?: number;
@@ -37,6 +38,8 @@ export function PdfViewer({
   minHeight?: number;
   /** Shown when the file request failed. `blob === undefined` means the request is still running. */
   problem?: string;
+  /** Saves the turn into the file. Without this, rotation only changes the view, and only when no signature box is drawn on the page. */
+  onRotate?: (page: number, delta: 90 | -90, allPages: boolean) => void | Promise<void>;
 }) {
   const [pdf, setPdf] = useState<{ doc: PDFDocumentProxy; blob: Blob } | null>(null);
   const [failed, setFailed] = useState<{ blob: Blob; message: string } | null>(null);
@@ -44,6 +47,10 @@ export function PdfViewer({
   const page = controlledPage ?? ownPage;
   const setPage = (p: number) => (onPageChange ? onPageChange(p) : setOwnPage(p));
   const [zoom, setZoom] = useState(1);
+  const [allPages, setAllPages] = useState(false);
+  const [allTurn, setAllTurn] = useState(0);
+  const [pageTurn, setPageTurn] = useState<Record<number, number>>({});
+  const [turning, setTurning] = useState(false);
   const [full, setFull] = useState(false);
   const [width, setWidth] = useState(0);
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
@@ -66,7 +73,7 @@ export function PdfViewer({
     (async () => {
       try {
         const pdfjs = await loadPdfjs();
-        const task = pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) });
+        const task = pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), ...PDFJS_DOCUMENT_OPTIONS });
         destroy = () => void task.destroy();
         const doc = await task.promise;
         if (cancelled) return;
@@ -80,6 +87,11 @@ export function PdfViewer({
       cancelled = true;
       destroy?.();
     };
+  }, [blob]);
+
+  useEffect(() => {
+    setAllTurn(0);
+    setPageTurn({});
   }, [blob]);
 
   // Track the available width.
@@ -100,6 +112,8 @@ export function PdfViewer({
   const doc = pdf && pdf.blob === blob ? pdf.doc : null;
   const pages = doc?.numPages ?? 0;
   const current = Math.min(Math.max(1, page), Math.max(1, pages));
+  const canTurn = !!onRotate || !overlay;
+  const extraTurn = ((allTurn + (pageTurn[current] ?? 0)) % 360 + 360) % 360;
 
   // Render the current page at the fitted width × zoom.
   useEffect(() => {
@@ -110,9 +124,10 @@ export function PdfViewer({
       setRendering(true);
       const p = await doc.getPage(current);
       if (cancelled) return;
-      const base = p.getViewport({ scale: 1 });
+      const rotation = (((p.rotate + extraTurn) % 360) + 360) % 360;
+      const base = p.getViewport({ scale: 1, rotation });
       const fit = Math.min(Math.min(width - 32, 1100) / base.width, fitHeight ? fitHeight / base.height : Infinity);
-      const viewport = p.getViewport({ scale: fit * zoom });
+      const viewport = p.getViewport({ scale: fit * zoom, rotation });
       const dpr = window.devicePixelRatio || 1;
       const c = canvas.current!;
       c.width = Math.floor(viewport.width * dpr);
@@ -137,7 +152,22 @@ export function PdfViewer({
       cancelled = true;
       task?.cancel();
     };
-  }, [doc, current, zoom, width, fitHeight]);
+  }, [doc, current, zoom, width, fitHeight, extraTurn]);
+
+  const turn = async (delta: 90 | -90) => {
+    if (!canTurn || turning) return;
+    if (onRotate) {
+      setTurning(true);
+      try {
+        await onRotate(current, delta, allPages);
+      } finally {
+        setTurning(false);
+      }
+      return;
+    }
+    if (allPages) setAllTurn((value) => (value + delta + 360) % 360);
+    else setPageTurn((value) => ({ ...value, [current]: ((value[current] ?? 0) + delta + 360) % 360 }));
+  };
 
   const error = failed && failed.blob === blob ? failed.message : null;
   const loading = !!blob && !doc && !error;
@@ -172,6 +202,20 @@ export function PdfViewer({
           <button type="button" className={tool} onClick={() => setZoom(ZOOMS[zi + 1])} disabled={zi >= ZOOMS.length - 1} aria-label="Zoom in">
             <ZoomIn className="h-4 w-4" />
           </button>
+          {canTurn && (
+            <>
+              <span className="mx-1 h-5 w-px bg-slate-200" />
+              <button type="button" className={tool} onClick={() => void turn(-90)} disabled={!doc || turning} aria-label="Rotate left" title="Rotate left">
+                <RotateCcw className="h-4 w-4" />
+              </button>
+              <button type="button" className={tool} onClick={() => void turn(90)} disabled={!doc || turning} aria-label="Rotate right" title="Rotate right">
+                <RotateCw className="h-4 w-4" />
+              </button>
+              <button type="button" onClick={() => setAllPages((value) => !value)} className={cx('rounded-lg px-1.5 py-1 text-xs font-medium', allPages ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-200/70')} title="Apply rotation to every page">
+                All pages
+              </button>
+            </>
+          )}
           <span className="mx-1 h-5 w-px bg-slate-200" />
           <button type="button" className={tool} onClick={toggleFull} aria-label={full ? 'Exit full screen' : 'Full screen'}>
             {full ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}

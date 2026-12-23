@@ -6,6 +6,7 @@ import { isItDepartmentEmployee } from '@/lib/access/projects-engineering-access
 import { getDleEnterpriseDbPool } from '@/lib/dle-enterprise-db';
 import { canonicalDepartmentKey } from '@/lib/it-asset-department';
 import { employeeReportsToManager } from '@/lib/reporting-manager-match';
+import { documentAccess } from '@/lib/auth/document-portal-access';
 import { deliverDocumentEmail } from '@/lib/document-management/mail';
 import { EXTERNAL_LINK_DAYS, externalActor, externalId, hasRole } from '@/app/(document-management)/document-management/lib/meta';
 import type {
@@ -25,7 +26,7 @@ import type {
   VersionKind,
   Workflow,
 } from '@/app/(document-management)/document-management/lib/types';
-import { canView, isPdfDoc, linkProblem, outstandingSteps, sourceVersion, workingVersion } from '@/app/(document-management)/document-management/lib/workflow';
+import { activeStage, canView, isPdfDoc, linkProblem, outstandingSteps, sourceVersion, workingVersion } from '@/app/(document-management)/document-management/lib/workflow';
 
 const STATUSES = new Set<DocStatus>(['draft', 'in_review', 'changes_requested', 'rejected', 'approved', 'completed']);
 const KINDS = new Set<VersionKind>(['original', 'revision', 'converted', 'signed', 'combined']);
@@ -151,6 +152,20 @@ IF COL_LENGTH(N'docctl.Emails', N'DeliveryError') IS NULL ALTER TABLE [docctl].[
 IF COL_LENGTH(N'docctl.Emails', N'SentAt') IS NULL ALTER TABLE [docctl].[Emails] ADD [SentAt] nvarchar(40) NULL;
 `;
 
+const REMINDER_TABLE_SQL = `
+IF OBJECT_ID(N'[docctl].[ReminderState]', N'U') IS NULL
+CREATE TABLE [docctl].[ReminderState] (
+  [DocumentId] nvarchar(40) NOT NULL,
+  [Round] int NOT NULL,
+  [Stage] int NOT NULL,
+  [LastRemindedAt] nvarchar(40) NULL,
+  [ReminderCount] int NOT NULL CONSTRAINT [DF_docctl_ReminderState_Count] DEFAULT 0,
+  [SubmitterNotifiedAt] nvarchar(40) NULL,
+  [ManagerNotifiedAt] nvarchar(40) NULL,
+  CONSTRAINT [PK_docctl_ReminderState] PRIMARY KEY ([DocumentId], [Round], [Stage])
+);
+`;
+
 let schemaReady = false;
 
 const sqlErrorNumber = (error: unknown) => {
@@ -174,6 +189,7 @@ async function pool() {
     await connected.request().query(`IF NOT EXISTS (SELECT 1 FROM sys.schemas WHERE name = N'docctl') EXEC(N'CREATE SCHEMA [docctl]');`);
     await connected.request().query(SCHEMA_SQL);
     await connected.request().query(EMAIL_COLUMNS_SQL);
+    await connected.request().query(REMINDER_TABLE_SQL);
     schemaReady = true;
   }
   return connected;
@@ -181,6 +197,7 @@ async function pool() {
 
 function seesEverything(department: string, actor: DocumentActor) {
   if (actor.isGlobalAdmin || isSuperActor(actor.session)) return true;
+  if (actor.permissions.includes('*') || actor.permissions.includes('page.document-management.company.view') || actor.permissions.includes('page.document-management.company.*')) return true;
   const departments = [department, text(actor.session.department, 160)].filter(Boolean);
   return departments.some((value) => canonicalDepartmentKey(value) === 'information technology' || isItDepartmentEmployee({ department: value, isGlobalAdmin: false, roles: [], permissions: [] }));
 }
@@ -299,7 +316,8 @@ let actorCache: { key: string; at: number; me: DcUser; directory: DcUser[] } | n
 
 export async function documentActorProfile(actor: DocumentActor) {
   const connection = await pool();
-  const key = `${text(actor.session.employeeCode, 80).toLowerCase()}|${text(actor.session.sub, 80)}|${actor.isGlobalAdmin ? 1 : 0}`;
+  const company = actor.permissions.includes('*') || actor.permissions.includes('page.document-management.company.view') ? 1 : 0;
+  const key = `${text(actor.session.employeeCode, 80).toLowerCase()}|${text(actor.session.sub, 80)}|${actor.isGlobalAdmin ? 1 : 0}|${company}`;
   if (actorCache && actorCache.key === key && Date.now() - actorCache.at < 60_000) {
     return { connection, me: actorCache.me, directory: actorCache.directory };
   }
@@ -394,13 +412,14 @@ function mapDocument(row: Record<string, unknown>, versions: DocVersion[]): DcDo
 }
 
 async function readState(connection: sql.ConnectionPool, me: DcUser): Promise<DcState> {
-  const [documents, versions, audit, notifications, emails, signatures] = await Promise.all([
+  const [documents, versions, audit, notifications, emails, signatures, reminders] = await Promise.all([
     run(connection, `SELECT * FROM [docctl].[Documents]`),
     run(connection, `SELECT * FROM [docctl].[Versions] ORDER BY [Number]`),
     run(connection, `SELECT * FROM [docctl].[Audit] ORDER BY [At] DESC`),
     run(connection, `SELECT * FROM [docctl].[Notifications] WHERE [UserId] = @userId ORDER BY [At] DESC`, [['userId', sql.NVarChar(80), me.id]]),
     run(connection, `SELECT * FROM [docctl].[Emails] ORDER BY [At] DESC`),
     run(connection, `SELECT [UserId], [DataUrl], [Method], [UpdatedAt] FROM [docctl].[Signatures] WHERE [UserId] = @userId`, [['userId', sql.NVarChar(80), me.id]]),
+    run(connection, `SELECT [DocumentId], [Round], [Stage], [LastRemindedAt], [ReminderCount] FROM [docctl].[ReminderState]`),
   ]);
   const byDocument = new Map<string, DocVersion[]>();
   for (const row of versions.recordset || []) {
@@ -410,8 +429,20 @@ async function readState(connection: sql.ConnectionPool, me: DcUser): Promise<Dc
     list.push(version);
     byDocument.set(documentId, list);
   }
+  const reminderByKey = new Map<string, { lastReminderAt?: string; reminderCount: number }>();
+  for (const row of (reminders.recordset || []) as Record<string, unknown>[]) {
+    reminderByKey.set(`${text(row.DocumentId, 40)}:${Number(row.Round) || 1}:${Number(row.Stage) || 0}`, {
+      lastReminderAt: text(row.LastRemindedAt, 40) || undefined,
+      reminderCount: Number(row.ReminderCount) || 0,
+    });
+  }
   const visible = ((documents.recordset || []) as Record<string, unknown>[])
     .map((row) => mapDocument(row, byDocument.get(text(row.Id, 40)) || []))
+    .map((doc) => {
+      const stage = activeStage(doc);
+      const reminder = stage == null || !doc.workflow ? undefined : reminderByKey.get(`${doc.id}:${doc.workflow.round || 1}:${stage}`);
+      return reminder ? { ...doc, lastReminderAt: reminder.lastReminderAt, reminderCount: reminder.reminderCount } : doc;
+    })
     .filter((doc) => canView(doc, me));
   const visibleIds = new Set(visible.map((doc) => doc.id));
   const seeAll = hasRole(me, 'admin', 'auditor');
@@ -464,6 +495,34 @@ async function readState(connection: sql.ConnectionPool, me: DcUser): Promise<Dc
         ...deliveryOf(row.DeliveryStatus, row.DeliveryError),
       }))
       .filter((email) => seeAll || !email.docId || visibleIds.has(email.docId)),
+  };
+}
+
+function preserveServerExternalLinks(existing: DcDocument | null, incoming: DcDocument): DcDocument {
+  if (!existing?.workflow || !incoming.workflow || existing.status !== 'in_review') return incoming;
+  const server = new Map(existing.workflow.steps.map((step) => [step.id, step]));
+  return {
+    ...incoming,
+    workflow: {
+      ...incoming.workflow,
+      steps: incoming.workflow.steps.map((step) => {
+        const current = server.get(step.id);
+        if (!current?.external || !step.external || step.decision !== 'pending' || current.decision !== 'pending') return step;
+        const serverExp = Date.parse(current.external.expiresAt || '') || 0;
+        const clientExp = Date.parse(step.external.expiresAt || '') || 0;
+        if (!current.external.token || serverExp < clientExp) return step;
+        return {
+          ...step,
+          external: {
+            ...step.external,
+            token: current.external.token,
+            code: current.external.code,
+            invitedAt: current.external.invitedAt,
+            expiresAt: current.external.expiresAt,
+          },
+        };
+      }),
+    },
   };
 }
 
@@ -554,7 +613,11 @@ async function deleteDocument(tx: sql.Transaction, id: string) {
 export async function loadDocumentWorkspace(actor: DocumentActor) {
   const { connection, me, directory } = await documentActorProfile(actor);
   const state = await readState(connection, me);
-  return { state, me, directory };
+  return { state, me, directory, access: documentAccess(actor.permissions, actor.isGlobalAdmin) };
+}
+
+function requireAccess(allowed: boolean, message: string) {
+  if (!allowed) throw new DocumentRuleError(403, message);
 }
 
 function emailTemplate(value: unknown): Pick<OutboxEmail, 'headline' | 'intro' | 'tone' | 'statusBadge' | 'details' | 'note' | 'actionLabel' | 'attachmentVersionId'> {
@@ -636,12 +699,42 @@ async function completionAttachment(connection: sql.ConnectionPool, email: Outbo
 }
 
 export type EmailDeliveryResult = { id: string; delivery: 'sent' | 'failed'; deliveryError?: string };
+export type DocumentSaveResult = { deliveries: EmailDeliveryResult[]; refs: Record<string, string> };
 
-export async function applyDocumentDelta(actor: DocumentActor, delta: DocumentDelta): Promise<EmailDeliveryResult[]> {
+/** Next reference for this year, locked so two uploads cannot take the same number. */
+async function allocateDocumentRef(tx: sql.Transaction) {
+  const year = new Date().getFullYear();
+  const prefix = `DLE-DC-${year}-`;
+  const result = await run(tx, `SELECT [Ref] FROM [docctl].[Documents] WITH (TABLOCKX, HOLDLOCK)`);
+  let max = 0;
+  for (const row of result.recordset || []) {
+    const ref = text(row.Ref, 40);
+    if (!ref.startsWith(prefix)) continue;
+    const value = Number(ref.slice(prefix.length));
+    if (Number.isInteger(value) && value > max) max = value;
+  }
+  return `${prefix}${String(max + 1).padStart(4, '0')}`;
+}
+
+function replaceRef(value: string, from: string, to: string) {
+  if (!from || from === to || !value.includes(from)) return value;
+  return value.split(from).join(to);
+}
+
+export async function applyDocumentDelta(actor: DocumentActor, delta: DocumentDelta): Promise<DocumentSaveResult> {
+  const access = documentAccess(actor.permissions, actor.isGlobalAdmin);
+  for (const event of delta.audit || []) {
+    if ((event.action === 'uploaded' || event.action === 'revision_uploaded') && !access.upload) requireAccess(false, 'You cannot upload documents.');
+    if ((event.action === 'approved' || event.action === 'signed') && !access.approve) requireAccess(false, 'You cannot approve or sign documents.');
+    if ((event.action === 'rejected' || event.action === 'changes_requested') && !access.reject) requireAccess(false, 'You cannot reject a document or send it back.');
+  }
+  if ((delta.signatures || []).length && !access.signatures && !access.approve) requireAccess(false, 'You cannot change a saved signature.');
   const { connection, me } = await documentActorProfile(actor);
   const tx = new sql.Transaction(connection);
   await tx.begin();
   const pendingEmails: OutboxEmail[] = [];
+  const refs: Record<string, string> = {};
+  const clientRefs = new Map<string, string>();
   try {
     for (const id of (delta.removedDocumentIds || []).slice(0, 50)) {
       const existing = await existingDocument(tx, text(id, 40));
@@ -654,12 +747,25 @@ export async function applyDocumentDelta(actor: DocumentActor, delta: DocumentDe
     for (const doc of (delta.documents || []).slice(0, 40)) {
       if (!doc?.id || !doc.title) throw new DocumentRuleError(400, 'A document needs an id and a title.');
       const existing = await existingDocument(tx, text(doc.id, 40));
+      if (!existing && !access.upload) throw new DocumentRuleError(403, 'You cannot upload documents.');
       const ownerId = existing ? text(doc.ownerId, 80) : me.id;
       if (!canMutate(me, existing, ownerId)) throw new DocumentRuleError(403, 'You cannot change this document.');
-      await saveDocument(tx, { ...doc, ownerId, id: text(doc.id, 40) });
+      const id = text(doc.id, 40);
+      // The browser only sees the documents this person may open, so it cannot choose the next reference.
+      const ref = existing ? existing.ref : await allocateDocumentRef(tx);
+      if (!existing) {
+        clientRefs.set(id, text(doc.ref, 40));
+        refs[id] = ref;
+      }
+      await saveDocument(tx, preserveServerExternalLinks(existing, { ...doc, ownerId, id, ref }));
     }
     for (const event of (delta.audit || []).slice(0, 200)) {
       const actorId = event.actorId?.startsWith('ext:') ? text(event.actorId, 200) : me.id;
+      const docId = event.docId ? text(event.docId, 40) : '';
+      const assigned = docId ? refs[docId] : '';
+      const clientRef = docId ? clientRefs.get(docId) || '' : '';
+      const docRef = assigned || (event.docRef ? text(event.docRef, 40) : '');
+      const detail = assigned ? replaceRef(String(event.detail ?? ''), clientRef, assigned) : String(event.detail ?? '');
       await run(tx, `
         IF NOT EXISTS (SELECT 1 FROM [docctl].[Audit] WHERE [Id] = @id)
         INSERT INTO [docctl].[Audit] ([Id], [At], [ActorId], [ActionName], [DocumentId], [DocRef], [VersionNumber], [Detail])
@@ -669,10 +775,10 @@ export async function applyDocumentDelta(actor: DocumentActor, delta: DocumentDe
         ['at', sql.NVarChar(40), text(event.at, 40)],
         ['actorId', sql.NVarChar(200), actorId],
         ['action', sql.NVarChar(40), text(event.action, 40)],
-        ['documentId', sql.NVarChar(40), event.docId ? text(event.docId, 40) : null],
-        ['docRef', sql.NVarChar(40), event.docRef ? text(event.docRef, 40) : null],
+        ['documentId', sql.NVarChar(40), docId || null],
+        ['docRef', sql.NVarChar(40), docRef || null],
         ['versionNumber', sql.Int, event.versionNumber == null ? null : Number(event.versionNumber)],
-        ['detail', sql.NVarChar(sql.MAX), String(event.detail ?? '').slice(0, 4000)],
+        ['detail', sql.NVarChar(sql.MAX), detail.slice(0, 4000)],
       ]);
     }
     for (const note of (delta.notifications || []).slice(0, 200)) {
@@ -693,6 +799,15 @@ export async function applyDocumentDelta(actor: DocumentActor, delta: DocumentDe
     }
     for (const email of (delta.emails || []).slice(0, 100)) {
       const id = text(email.id, 40);
+      const docId = email.docId ? text(email.docId, 40) : '';
+      const assigned = docId ? refs[docId] : '';
+      const clientRef = docId ? clientRefs.get(docId) || '' : '';
+      const stored = assigned ? {
+        ...email,
+        subject: replaceRef(String(email.subject ?? ''), clientRef, assigned),
+        body: replaceRef(String(email.body ?? ''), clientRef, assigned),
+        details: (email.details || []).map((item) => ({ ...item, value: replaceRef(String(item.value ?? ''), clientRef, assigned) })),
+      } : email;
       const inserted = await run(tx, `
         INSERT INTO [docctl].[Emails] ([Id], [At], [ToAddress], [ToName], [Subject], [Body], [LinkUrl], [DocumentId], [DetailJson], [DeliveryStatus])
         SELECT @id, @at, @toAddress, @toName, @subject, @body, @link, @documentId, @detailJson, N'queued'
@@ -700,16 +815,16 @@ export async function applyDocumentDelta(actor: DocumentActor, delta: DocumentDe
         SELECT @@ROWCOUNT AS inserted;
       `, [
         ['id', sql.NVarChar(40), id],
-        ['at', sql.NVarChar(40), text(email.at, 40)],
-        ['toAddress', sql.NVarChar(200), text(email.to, 200)],
-        ['toName', sql.NVarChar(160), text(email.toName, 160)],
-        ['subject', sql.NVarChar(300), text(email.subject, 300)],
-        ['body', sql.NVarChar(sql.MAX), String(email.body ?? '').slice(0, 8000)],
-        ['link', sql.NVarChar(500), email.link ? text(email.link, 500) : null],
-        ['documentId', sql.NVarChar(40), email.docId ? text(email.docId, 40) : null],
-        ['detailJson', sql.NVarChar(sql.MAX), templateJson(email)],
+        ['at', sql.NVarChar(40), text(stored.at, 40)],
+        ['toAddress', sql.NVarChar(200), text(stored.to, 200)],
+        ['toName', sql.NVarChar(160), text(stored.toName, 160)],
+        ['subject', sql.NVarChar(300), text(stored.subject, 300)],
+        ['body', sql.NVarChar(sql.MAX), String(stored.body ?? '').slice(0, 8000)],
+        ['link', sql.NVarChar(500), stored.link ? text(stored.link, 500) : null],
+        ['documentId', sql.NVarChar(40), docId || null],
+        ['detailJson', sql.NVarChar(sql.MAX), templateJson(stored)],
       ]);
-      if (Number(inserted.recordset?.[0]?.inserted) > 0) pendingEmails.push({ ...email, id });
+      if (Number(inserted.recordset?.[0]?.inserted) > 0) pendingEmails.push({ ...stored, id });
     }
     for (const signature of (delta.signatures || []).slice(0, 5)) {
       if (!same(signature.userId, me.id)) continue;
@@ -765,7 +880,7 @@ export async function applyDocumentDelta(actor: DocumentActor, delta: DocumentDe
     });
     deliveries.push({ id: text(email.id, 40), delivery, deliveryError: sent ? undefined : reason });
   }
-  return deliveries;
+  return { deliveries, refs };
 }
 
 async function fileDocument(connection: sql.ConnectionPool, versionId: string) {
@@ -780,6 +895,8 @@ async function fileDocument(connection: sql.ConnectionPool, versionId: string) {
 }
 
 export async function saveDocumentFile(actor: DocumentActor, versionId: string, file: { name: string; type: string; bytes: Buffer }) {
+  const access = documentAccess(actor.permissions, actor.isGlobalAdmin);
+  if (!access.upload && !access.approve) throw new DocumentRuleError(403, 'You cannot store a document file.');
   if (!file.bytes.length) throw new DocumentRuleError(400, 'The file is empty.');
   if (file.bytes.length > 15 * 1024 * 1024) throw new DocumentRuleError(400, 'Files must be 15 MB or smaller.');
   const { connection } = await documentActorProfile(actor);
@@ -799,6 +916,7 @@ export async function saveDocumentFile(actor: DocumentActor, versionId: string, 
 }
 
 export async function readDocumentFile(actor: DocumentActor, versionId: string) {
+  if (!documentAccess(actor.permissions, actor.isGlobalAdmin).enter) throw new DocumentRuleError(403, 'You cannot open Document Management.');
   const { connection, me } = await documentActorProfile(actor);
   const linked = await fileDocument(connection, text(versionId, 40));
   if (linked && !canView(linked, me)) throw new DocumentRuleError(404, 'File not found.');
@@ -809,6 +927,8 @@ export async function readDocumentFile(actor: DocumentActor, versionId: string) 
 }
 
 export async function deleteDocumentFiles(actor: DocumentActor, ids: string[]) {
+  const access = documentAccess(actor.permissions, actor.isGlobalAdmin);
+  if (!access.upload && !access.approve) throw new DocumentRuleError(403, 'You cannot remove a document file.');
   const { connection, me } = await documentActorProfile(actor);
   for (const id of ids.slice(0, 40)) {
     const versionId = text(id, 40);
@@ -917,6 +1037,40 @@ function externalBrief(doc: DcDocument, step: ApprovalStep): ExternalSignBrief {
 }
 
 const isPdfNameFile = (file: DocVersion) => file.fileName.toLowerCase().endsWith('.pdf') || file.mimeType.toLowerCase() === 'application/pdf';
+
+export async function ensureDocumentStore() {
+  return pool();
+}
+
+export async function readStoredDocument(connection: sql.ConnectionPool | sql.Transaction, id: string, lock = false) {
+  return documentById(connection, id, lock);
+}
+
+export async function lineManagersForDocument(connection: sql.ConnectionPool, ownerId: string, department: string) {
+  const people = await readPeople(connection);
+  const supervisorDepartments = await readSupervisorDepartments(connection);
+  const owner = people.find((person) => same(person.code, ownerId));
+  const found = new Map<string, { code: string; name: string; email: string }>();
+  if (owner) {
+    for (const person of people) {
+      if (same(person.code, owner.code)) continue;
+      const reports = employeeReportsToManager(
+        { managerName: owner.reportingManager, functionalManager: owner.functionalManager, departmentHead: owner.departmentHead },
+        { fullName: person.name, employeeCode: person.code, employeeId: person.code },
+      );
+      if (reports) found.set(person.code, { code: person.code, name: person.name, email: person.email });
+    }
+  }
+  if (!found.size && department.trim()) {
+    const { departmentsMatch } = await import('@/lib/it-asset-department');
+    for (const person of people) {
+      if (same(person.code, ownerId)) continue;
+      const managed = departmentsManagedBy(person, people, supervisorDepartments);
+      if (managed.some((item) => departmentsMatch(item, department))) found.set(person.code, { code: person.code, name: person.name, email: person.email });
+    }
+  }
+  return [...found.values()];
+}
 
 async function personByCode(connection: sql.ConnectionPool, code: string) {
   const id = text(code, 80);

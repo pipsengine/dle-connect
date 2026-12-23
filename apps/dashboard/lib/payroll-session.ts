@@ -1,3 +1,4 @@
+import { hasAnyPermission } from '@/lib/access/payroll-access';
 import { effectivePermissionsForUser } from '@/lib/auth/access-control-store';
 import { isSuperActor } from '@/lib/auth/role-delegation';
 import { resolveAccessPermissions } from '@/lib/auth/resolve-access-session';
@@ -63,6 +64,32 @@ export const roleFromSession = (session: Awaited<ReturnType<typeof verifySession
   return roles.includes(fallback as PayrollSessionRole) ? (fallback as PayrollSessionRole) : 'Employee';
 };
 
+/** Role baselines such as Accountant already carry these; they must export without becoming an approver. */
+const PAYROLL_EXCEL_EXPORT_GRANTS = [
+  'reports.payroll.bank-schedule.export',
+  'payroll.export',
+  'finance.export',
+  'page.payroll.management.bank-finance.export',
+];
+
+/** Bank & Finance workspace. Holders see the bank schedule and run its actions without stage approval. */
+const BANK_FINANCE_WORKSPACE_GRANTS = [
+  'page.payroll.management.bank-finance.view',
+  'reports.payroll.bank-schedule.view',
+  'button.payroll.post.view',
+  'button.payroll.post.post',
+];
+
+export const hasBankFinanceWorkspaceGrant = (permissions: string[] = []) =>
+  hasAnyPermission(permissions, BANK_FINANCE_WORKSPACE_GRANTS);
+
+export const canExportPayrollWorkbook = (
+  role: PayrollSessionRole,
+  options?: { isGlobalAdmin?: boolean; permissions?: string[] },
+) => Boolean(options?.isGlobalAdmin)
+  || role !== 'Employee'
+  || hasAnyPermission(options?.permissions || [], PAYROLL_EXCEL_EXPORT_GRANTS);
+
 export const payrollSessionContext = async (request: Request) => {
   const session = await verifySessionToken(cookieValue(request, AUTH_COOKIE));
   // Prefer authenticated session roles. Do not let clients spoof authority via x-hris-role.
@@ -77,16 +104,16 @@ export const payrollSessionContext = async (request: Request) => {
       : [];
   const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || request.headers.get('x-real-ip') || null;
   const isGlobalAdmin = unrestricted;
-  const processingPerms = processingPermissions(role, { isGlobalAdmin });
+  const processingPerms = processingPermissions(role, { isGlobalAdmin, permissions });
   return { session, role, actor, permissions, ip, isGlobalAdmin, processingPerms };
 };
 
-export const processingPermissions = (role: PayrollSessionRole, options?: { isGlobalAdmin?: boolean }) => {
+export const processingPermissions = (role: PayrollSessionRole, options?: { isGlobalAdmin?: boolean; permissions?: string[] }) => {
   const stagePerms = payrollApprovalPermissions(role, options);
   const canCalculate = stagePerms.canSubmit || ['HR Director', 'Finance Controller'].includes(role);
   const canLock = ['Super Admin', 'System Administrator', 'Finance Controller', 'Finance Manager', 'CFO', 'HR Director'].includes(role) || Boolean(options?.isGlobalAdmin);
   return {
-    canViewMoney: ['Super Admin', 'System Administrator', 'HR Director', 'HR Manager', 'Payroll Officer', 'Payroll Supervisor', 'Finance Controller', 'Finance Manager', 'CFO', 'Executive Director', 'Executive Management', 'Auditor'].includes(role) || Boolean(options?.isGlobalAdmin),
+    canViewMoney: ['Super Admin', 'System Administrator', 'HR Director', 'HR Manager', 'Payroll Officer', 'Payroll Supervisor', 'Finance Controller', 'Finance Manager', 'CFO', 'Executive Director', 'Executive Management', 'Auditor'].includes(role) || Boolean(options?.isGlobalAdmin) || hasBankFinanceWorkspaceGrant(options?.permissions),
     canCalculate,
     canSubmit: stagePerms.canSubmit,
     canApproveHrManager: stagePerms.canApproveHrManager,
@@ -99,18 +126,19 @@ export const processingPermissions = (role: PayrollSessionRole, options?: { isGl
     canApproveHr: stagePerms.canApproveHrManager,
     canLock,
     canRelease: canCalculate || canLock,
-    canExport: role !== 'Employee',
+    canExport: canExportPayrollWorkbook(role, options),
     canReopen: ['Super Admin', 'System Administrator', 'CFO', 'Executive Director'].includes(role) || Boolean(options?.isGlobalAdmin),
   };
 };
 
-export const managementPermissions = (role: PayrollSessionRole, options?: { isGlobalAdmin?: boolean }) => {
-  const canViewMoney = ['Super Admin', 'System Administrator', 'HR Director', 'HR Manager', 'Payroll Officer', 'Payroll Supervisor', 'Finance Controller', 'Finance Manager', 'CFO', 'Executive Director', 'Executive Management', 'Auditor'].includes(role) || Boolean(options?.isGlobalAdmin);
+export const managementPermissions = (role: PayrollSessionRole, options?: { isGlobalAdmin?: boolean; permissions?: string[] }) => {
+  const bankFinanceWorkspace = hasBankFinanceWorkspaceGrant(options?.permissions);
+  const canViewMoney = ['Super Admin', 'System Administrator', 'HR Director', 'HR Manager', 'Payroll Officer', 'Payroll Supervisor', 'Finance Controller', 'Finance Manager', 'CFO', 'Executive Director', 'Executive Management', 'Auditor'].includes(role) || Boolean(options?.isGlobalAdmin) || bankFinanceWorkspace;
   const canManageRun = ['Super Admin', 'Payroll Officer', 'Payroll Supervisor', 'Finance Controller', 'Finance Manager'].includes(role);
   const canApprove = ['Super Admin', 'HR Director', 'HR Manager', 'Finance Controller', 'Finance Manager', 'CFO', 'Executive Director', 'Executive Management'].includes(role);
-  const canPost = ['Super Admin', 'Payroll Officer', 'Payroll Supervisor', 'Finance Controller', 'Finance Manager'].includes(role);
+  const canPost = ['Super Admin', 'Payroll Officer', 'Payroll Supervisor', 'Finance Controller', 'Finance Manager'].includes(role) || bankFinanceWorkspace;
   const canConfigure = ['Super Admin', 'System Administrator'].includes(role);
   const canReopen = ['Super Admin', 'CFO', 'Executive Director'].includes(role);
-  const canExport = role !== 'Employee';
+  const canExport = canExportPayrollWorkbook(role, options);
   return { canViewMoney, canManageRun, canApprove, canPost, canConfigure, canReopen, canExport };
 };

@@ -18,6 +18,7 @@ import { PayrollCommentsControl } from './PayrollCommentsThread';
 import { FINANCE_ONLY_PAYROLL_SECTION } from '@/lib/access/payroll-access';
 import { humanizeHttpErrorBody } from '@/lib/http-client-error';
 import { payrollRunSatisfiesPeriodClose } from '@/lib/payroll-period-close';
+import { PAYROLL_IN_APPROVAL_STATUSES, PAYROLL_RERUN_REASON_MIN_LENGTH, payrollApprovalStageGateMessage } from '@/lib/payroll-approval-workflow';
 import {
   PAYROLL_SCHEDULE_SCOPES,
   findPayrollScheduleScope,
@@ -903,12 +904,25 @@ const actionsFor = (section: SectionConfig, tab: TabConfig) => {
   return base;
 };
 
+const BANK_FINANCE_OPERATOR_ACTIONS = new Set([
+  'generate-bank-schedule',
+  'validate-bank-accounts',
+  'export-bank-file',
+  'mark-payment-sent',
+  'mark-payment-confirmed',
+  'reconcile-bank-payment',
+  'post-run',
+  'export-journal-sage',
+  'reverse-journal-posting',
+]);
+
 const canRunAction = (actionItem: PayrollAction, role: Role, payload: PayrollPayload | null) => {
   if (role === 'Auditor' && actionItem.group !== 'audit' && !actionItem.id.startsWith('export') && !actionItem.id.startsWith('view')) {
     return { allowed: false, reason: 'Auditors can view reports, exports, history, and audit trails only.' };
   }
   if (actionItem.id === 'approve-entire-workflow' && role !== 'Super Admin') return { allowed: false, reason: 'Only the Global Super Administrator can approve the entire payroll workflow end-to-end.' };
-  if (actionItem.roles && !actionItem.roles.includes(role)) return { allowed: false, reason: `${role} is not authorized for this action.` };
+  const bankFinanceOperator = Boolean(payload?.permissions.canPost) && BANK_FINANCE_OPERATOR_ACTIONS.has(actionItem.id);
+  if (actionItem.roles && !actionItem.roles.includes(role) && !bankFinanceOperator) return { allowed: false, reason: `${role} is not authorized for this action.` };
   const run = payrollRunFor(payload);
   const status = run?.status || payload?.workflow?.currentStatus || 'Draft';
   const blockedEmployees = payload?.summary.blockedEmployees || 0;
@@ -941,18 +955,10 @@ const canRunAction = (actionItem: PayrollAction, role: Role, payload: PayrollPay
   }
   const isSuperAdmin = role === 'Super Admin';
   if (!isSuperAdmin) {
-    if (actionItem.id === 'hr-manager-approve' && !['Submitted', 'Under Review'].includes(status)) {
-      return { allowed: false, reason: 'HR Manager approval activates after payroll submission.' };
-    }
-    if (actionItem.id === 'finance-manager-approve' && status !== 'HR Approved') {
-      return { allowed: false, reason: 'Finance Manager approval requires HR Manager sign-off first.' };
-    }
-    if (actionItem.id === 'cfo-approve' && status !== 'Finance Approved') {
-      return { allowed: false, reason: 'CFO approval requires Finance Manager sign-off first.' };
-    }
-    if (['md-ceo-approve', 'approve-run'].includes(actionItem.id) && status !== 'CFO Approved') {
-      return { allowed: false, reason: 'MD / CEO approval requires CFO sign-off first.' };
-    }
+    const stageGate = ['hr-manager-approve', 'finance-manager-approve', 'cfo-approve', 'md-ceo-approve', 'approve-run'].includes(actionItem.id)
+      ? payrollApprovalStageGateMessage(actionItem.id, status)
+      : null;
+    if (stageGate) return { allowed: false, reason: stageGate };
   }
   if (actionItem.id === 'validate-payroll' && !payrollRunIsPreSubmission(status)) return { allowed: false, reason: 'Validation can only be repeated before payroll is submitted for approval.' };
   if (actionItem.id === 'submit-run' && !['Computed', 'Calculated', 'Ready for Approval', 'Validated'].includes(status)) return { allowed: false, reason: 'Process payroll first. Submit activates after computation is complete.' };
@@ -2044,7 +2050,7 @@ function ProcessPayrollWorkspace({
     const base = processView === 'issues' ? issueRows : processView === 'outputs' ? records.filter((record) => record.payrollStatus === 'Ready').slice(0, 20) : readyRows;
     const q = registerQuery.trim().toLowerCase();
     if (!q) return base;
-    return base.filter((record) => [record.employeeId, record.fullName, record.department, record.payrollGroup, record.employmentType].some((item) => String(item || '').toLowerCase().includes(q)));
+    return base.filter((record) => [record.employeeId, record.fullName, record.accountName, record.department, record.payrollGroup, record.employmentType].some((item) => String(item || '').toLowerCase().includes(q)));
   }, [issueRows, processView, readyRows, records, registerQuery]);
   const visibleRows = registerFilteredRows;
   const chartTooltip = (value: unknown, name: unknown) => {
@@ -2378,7 +2384,7 @@ function ProcessPayrollWorkspace({
                     type="search"
                     value={registerQuery}
                     onChange={(e) => setRegisterQuery(e.target.value)}
-                    placeholder="Search by name, emp ID..."
+                    placeholder="Search by name, emp ID, account name..."
                     className="min-w-0 flex-1 bg-transparent text-xs font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none"
                   />
                 </label>
@@ -7031,8 +7037,12 @@ function WorkflowStepper({ payload, onAction }: { payload: PayrollPayload | null
 }
 
 function ConfirmationModal({ actionItem, payload, reason, setReason, busy = false, onCancel, onConfirm }: { actionItem: PayrollAction; payload: PayrollPayload | null; reason: string; setReason: (value: string) => void; busy?: boolean; onCancel: () => void; onConfirm: () => void }) {
-  const requiresReason = actionItem.reasonRequired || ['reject-run', 'request-revision', 'reopen-period', 'reverse-payroll', 'reverse-journal-posting'].includes(actionItem.id);
-  const canConfirm = !requiresReason || reason.trim().length > 2;
+  const runStatus = payrollRunFor(payload)?.status || '';
+  const rerunClearsApprovals = ['calculate', 'create-run', 'validate-payroll'].includes(actionItem.id)
+    && PAYROLL_IN_APPROVAL_STATUSES.includes(runStatus as never);
+  const requiresReason = rerunClearsApprovals || actionItem.reasonRequired || ['reject-run', 'request-revision', 'reopen-period', 'reverse-payroll', 'reverse-journal-posting'].includes(actionItem.id);
+  const minReasonLength = rerunClearsApprovals ? PAYROLL_RERUN_REASON_MIN_LENGTH : 3;
+  const canConfirm = !requiresReason || reason.trim().length >= minReasonLength;
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/45 p-4">
       <div className="w-full max-w-lg rounded-lg bg-white shadow-2xl">
@@ -7045,6 +7055,11 @@ function ConfirmationModal({ actionItem, payload, reason, setReason, busy = fals
           <InfoTile label="Affected Employees" value={number(payload?.summary.payrollEligible)} detail={`${number(payload?.summary.exceptionCount)} exceptions currently visible`} tone={(payload?.summary.exceptionCount || 0) ? 'amber' : 'green'} />
           <InfoTile label="Financial Amount" value={money(payload?.summary.netPay, payload?.permissions.canViewMoney)} detail="Current net payroll exposure" tone="violet" />
           <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs font-bold text-red-800">Sensitive payroll actions can affect employee pay, ESS visibility, bank files, journals, statutory schedules, and period locks.</div>
+          {rerunClearsApprovals ? (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs font-bold text-amber-900">
+              This pack is {runStatus}. Re-running it clears every approval and sends it back for resubmission. The approvers will be emailed your reason (at least {PAYROLL_RERUN_REASON_MIN_LENGTH} characters).
+            </div>
+          ) : null}
           {requiresReason ? (
             <label className="block">
               <span className="text-xs font-black uppercase text-slate-500">Required reason</span>

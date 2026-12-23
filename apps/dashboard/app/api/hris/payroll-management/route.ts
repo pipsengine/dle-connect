@@ -43,7 +43,7 @@ const roundMoney = (value: number) => Math.round((Number.isFinite(value) ? value
 const compact = (value: unknown) => String(value || '').trim();
 
 const emptyPayload = async (request: Request, error: unknown) => {
-  const { role } = await payrollSessionContext(request);
+  const { role, isGlobalAdmin, permissions } = await payrollSessionContext(request);
   const message = error instanceof Error ? error.message : 'Payroll data is temporarily unavailable.';
   const period = await getActivePayrollPeriod().catch(() => '2026-05');
   const auditTrail = await listPayrollAudit(50).catch(() => []);
@@ -52,7 +52,7 @@ const emptyPayload = async (request: Request, error: unknown) => {
     source: 'Payroll service fallback',
     dataSource: { source: 'Payroll service fallback', databaseAvailable: false, warning: message, employeeCount: 0 },
     role,
-    permissions: managementPermissions(role),
+    permissions: managementPermissions(role, { isGlobalAdmin, permissions }),
     access: { financeOnlyAccess: false, salaryReviewAccess: false },
     period,
     periodLabel: period,
@@ -140,9 +140,10 @@ const storedPackCalculation = async (
   period: string,
   pack: 'salaried' | 'daily-rate',
   company: 'DLE' | 'DLPC' | null,
+  scheduleId?: string | null,
 ) => {
   if (!period) return null;
-  const run = await getPayrollRunForPeriod(period, pack, company || 'DLE').catch(() => null);
+  const run = await getPayrollRunForPeriod(period, pack, company || 'DLE', scheduleId).catch(() => null);
   if (!run) return null;
   const snapshot = await readPayrollSnapshot(run.id);
   if (!snapshot?.records?.length) return null;
@@ -623,8 +624,9 @@ export async function GET(request: Request) {
           || (report === 'payroll-register' && (requestedPack === 'daily-rate' || payload.pack === 'daily-rate'));
         // Each pack export stays on that pack: DLE Salaries is DLE only, DLPC Salaries is DLPC only, and the same for day-rate.
         const packCompany = exportCompanyCode || 'DLE';
+        const isUsdScope = currencyScope === 'usd' || currencyScope === 'dle-usd' || currencyScope === 'dle_usd';
         const loadSalariedCompany = async (company: 'DLE' | 'DLPC') => (
-          await storedPackCalculation(livePeriod, 'salaried', company)
+          await storedPackCalculation(livePeriod, 'salaried', company, isUsdScope ? 'dle-usd' : null)
           || await calculatePayrollForPeriod(livePeriod, { pack: 'salaried', company }).catch(() => null)
         );
         const salariedRawCalc = livePeriod && needSalaried
@@ -798,7 +800,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const { role, actor, ip, isGlobalAdmin, processingPerms, permissions, session } = await payrollSessionContext(request);
-  const perms = managementPermissions(role);
+  const perms = managementPermissions(role, { isGlobalAdmin, permissions });
   const body = await request.json().catch(() => ({}));
   const action = normalizePayrollApprovalAction(compact(body.action));
   const period = compact(body.period) || (await getActivePayrollPeriod());

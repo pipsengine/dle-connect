@@ -38,7 +38,7 @@ export async function GET(request: NextRequest) {
       status: 'success',
       data: {
         generatedAt: new Date().toISOString(),
-        source: 'DLE Enterprise · finance.PaymentRequests',
+        source: 'DLE Enterprise · finance.PaymentRequests + payroll labour',
         totals: {
           actual,
           commitments,

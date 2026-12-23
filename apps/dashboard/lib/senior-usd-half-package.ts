@@ -9,8 +9,11 @@ import { roundMoney } from '@/lib/payroll-package-lines';
  * payroll USD/NGN rate for the month. PAYE is Nigerian tax on the naira
  * gross; dollar PAYE is that naira PAYE divided by the same rate, so the
  * dollar PAYE and net move when the rate moves.
+ * From December 2026, employee pension reduces chargeable income, the same
+ * as other permanent staff. November stays on the paid figures.
  */
 export const SENIOR_USD_HALF_FROM_PERIOD = '2026-11';
+export const SENIOR_USD_HALF_PENSION_RELIEF_FROM_PERIOD = '2026-12';
 export const SENIOR_USD_HALF_ANNUAL_GROSS_USD = 106_060;
 export const SENIOR_USD_HALF_MONTHLY_GROSS_USD = roundMoney(SENIOR_USD_HALF_ANNUAL_GROSS_USD / 2 / 12);
 export const SENIOR_USD_HALF_ANNUAL_RENT_RELIEF = 500_000;
@@ -108,8 +111,14 @@ const splitUsdLines = (grossUsd: number) => {
   };
 };
 
-/** PAYE on annual naira gross minus ₦500,000 rent relief. Pension does not reduce the chargeable income. */
-export const evaluateSeniorUsdHalfPackage = (fxRate: number) => {
+const pensionReliefApplies = (period?: string | null) => {
+  const key = periodKey(period);
+  if (!key) return true;
+  return key >= SENIOR_USD_HALF_PENSION_RELIEF_FROM_PERIOD;
+};
+
+/** PAYE on annual naira gross after pension relief (from December 2026) and ₦500,000 rent relief. NHF does not apply. */
+export const evaluateSeniorUsdHalfPackage = (fxRate: number, period?: string | null) => {
   const fx = Number(fxRate) > 0 ? Number(fxRate) : GM_OPERATIONS_FALLBACK_FX;
   const usd = splitUsdLines(SENIOR_USD_HALF_MONTHLY_GROSS_USD);
   const nBasic = roundMoney(usd.basic * fx);
@@ -120,7 +129,9 @@ export const evaluateSeniorUsdHalfPackage = (fxRate: number) => {
   const bht = nBasic + nHousing + nTransport;
   const pensionEmployeeNgn = roundMoney(bht * PENSION_EMPLOYEE_RATE);
   const pensionEmployerNgn = roundMoney(bht * PENSION_EMPLOYER_RATE);
-  const chargeable = ngnGross * 12 - SENIOR_USD_HALF_ANNUAL_RENT_RELIEF;
+  // Keep the 8% product exact until monthly PAYE is rounded, matching permanent staff.
+  const annualPensionRelief = pensionReliefApplies(period) ? bht * PENSION_EMPLOYEE_RATE * 12 : 0;
+  const chargeable = Math.max(0, ngnGross * 12 - annualPensionRelief - SENIOR_USD_HALF_ANNUAL_RENT_RELIEF);
   const payeNgn = roundMoney(payeAnnualFromChargeable(chargeable) / 12);
   const payeUsd = roundMoney(payeNgn / fx);
   const netNgn = roundMoney(ngnGross - payeNgn - bht * PENSION_EMPLOYEE_RATE);
@@ -150,7 +161,7 @@ export const seniorUsdHalfPackageFor = (
   fxRate?: number | null,
 ): SeniorUsdHalfPackage | null => {
   if (!seniorUsdHalfPackageApplies(employee, period)) return null;
-  const solved = evaluateSeniorUsdHalfPackage(Number(fxRate) > 0 ? Number(fxRate) : GM_OPERATIONS_FALLBACK_FX);
+  const solved = evaluateSeniorUsdHalfPackage(Number(fxRate) > 0 ? Number(fxRate) : GM_OPERATIONS_FALLBACK_FX, period);
   const codes = [employee.employeeCode, employee.employeeId, employee.sourceEmployeeId]
     .map((value) => String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, ''));
   const name = String(employee.fullName || '').toUpperCase();

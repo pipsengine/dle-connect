@@ -13,6 +13,14 @@ import type { Placement } from './types';
 type PdfJs = typeof import('pdfjs-dist');
 let pdfjsPromise: Promise<PdfJs> | null = null;
 
+/** Scanned PDFs store pages as JBIG2 or JPEG 2000 images. pdf.js decodes those only when these files are served. */
+export const PDFJS_DOCUMENT_OPTIONS = {
+  wasmUrl: '/pdfjs/wasm/',
+  cMapUrl: '/pdfjs/cmaps/',
+  cMapPacked: true,
+  standardFontDataUrl: '/pdfjs/standard_fonts/',
+} as const;
+
 export function loadPdfjs(): Promise<PdfJs> {
   if (!pdfjsPromise) {
     pdfjsPromise = import('pdfjs-dist').then((pdfjs) => {
@@ -47,6 +55,20 @@ export async function mergePdfs(parts: Blob[]): Promise<{ pdf: Blob; pages: numb
   if (!pages) throw new Error('The combined PDF has no pages.');
   const bytes = await out.save();
   return { pdf: new Blob([bytes as BlobPart], { type: 'application/pdf' }), pages };
+}
+
+/** Turns one page, or every page, by 90 degrees. The saved PDF keeps that orientation. */
+export async function rotatePdf(blob: Blob, page: number | 'all', delta: 90 | -90): Promise<Blob> {
+  const { PDFDocument, degrees } = await import('pdf-lib');
+  const doc = await PDFDocument.load(await blob.arrayBuffer());
+  const pages = page === 'all' ? doc.getPages() : [doc.getPage(page - 1)];
+  for (const item of pages) {
+    if (!item) throw new Error('That page is not in the document.');
+    const next = (((item.getRotation().angle + delta) % 360) + 360) % 360;
+    item.setRotation(degrees(next));
+  }
+  const bytes = await doc.save();
+  return new Blob([bytes as BlobPart], { type: 'application/pdf' });
 }
 
 /** Returns a reason the PDF cannot be used for signing, or null when it is fine. */

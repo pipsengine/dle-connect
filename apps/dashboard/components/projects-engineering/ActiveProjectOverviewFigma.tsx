@@ -25,6 +25,7 @@ import {
 } from 'recharts';
 import { deriveProjectCostSnapshot } from '@/lib/projects-engineering/cost-control';
 import { useProjectPaymentPosition } from '@/lib/projects-engineering/use-project-payment-costs';
+import { contractDetail, contractLabel } from '@/lib/projects-engineering/dual-currency';
 import { compactNaira, dmy, hours, money, pct } from '@/lib/projects-engineering/format';
 import type { ProjectManHourUtilization } from '@/lib/projects-engineering/man-hour-types';
 import { deriveProjectHealth } from '@/lib/projects-engineering/project-health';
@@ -196,9 +197,9 @@ export function ActiveProjectOverviewFigma({ project }: Props) {
         {[
           { label: 'Actual Progress', value: pct(actual), meta: `${pct(planned)} planned`, icon: CheckCircle2, href: `/projects-engineering/projects/${project.id}/progress` },
           { label: 'Schedule Index (SPI)', value: spi.toFixed(2), meta: spi < 0.98 ? 'Below threshold' : 'On track', icon: ClipboardCheck, href: `/projects-engineering/projects/${project.id}/planning` },
-          { label: 'Cost Index (CPI)', value: snap.cpi.toFixed(2), meta: snap.fromPayments ? 'From project payments' : 'Loading payments', icon: ChartNoAxesCombined, href: `/projects-engineering/projects/${project.id}/cost-control/overview` },
+          { label: 'Cost Index (CPI)', value: snap.cpi.toFixed(2), meta: snap.fromPayments ? 'Payments and payroll labour' : 'Loading payments', icon: ChartNoAxesCombined, href: `/projects-engineering/projects/${project.id}/cost-control/overview` },
           { label: 'Man-Hours', value: mhPrimary, meta: hasBudget ? `${pct(Number(summary?.utilizationPct || 0))} utilised` : 'No approved budget', icon: Timer, href: `/projects-engineering/projects/${project.id}/resources` },
-          { label: 'Contract Value', value: compactNaira(Number(project.contractValue || 0)), meta: project.client || '—', icon: Wallet, href: '/projects-engineering/projects' },
+          { label: 'Contract Value', value: contractLabel(project), meta: contractDetail(project), icon: Wallet, href: '/projects-engineering/projects' },
         ].map((kpi) => {
           const Icon = kpi.icon;
           return (
@@ -355,7 +356,7 @@ export function ActiveProjectOverviewFigma({ project }: Props) {
               ['Project Code', project.code],
               ['Contract Type', '—'],
               ['Project Name', project.name],
-              ['Contract Value', money(Number(project.contractValue || 0), project.currency || 'NGN')],
+              ['Contract Value', contractLabel(project)],
               ['Client', project.client || '—'],
               ['Start Date', dmy(project.start)],
               ['Project Type', project.projectType || project.phase || '—'],

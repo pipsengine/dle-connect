@@ -2,8 +2,10 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { DleEmployeeDirectoryRow } from '@/lib/dle-enterprise-db';
+import { gmOperationsGoalSeekApplies } from '@/lib/gm-operations-goal-seek';
 import { isPensionEligibleStaff } from '@/lib/payroll-employee-classification';
 import { pensionablePayrollInputFromEmployee, resolvePayrollEarningProfile, type PayrollEarningsOptions } from '@/lib/payroll-earnings-engine';
+import { seniorUsdHalfPackageApplies } from '@/lib/senior-usd-half-package';
 
 export type PensionStatus = 'Draft' | 'Active' | 'Retired';
 export type PensionRules = {
@@ -111,6 +113,60 @@ export const nairaPensionBasisEmployee = <T extends DleEmployeeDirectoryRow>(emp
     sagePayrollEarnings: localLines,
   };
 };
+
+const GENERIC_PFA_TOKENS = new Set([
+  'pension', 'pensions', 'pfa', 'limited', 'ltd', 'managers', 'manager', 'fund',
+  'administrator', 'administrators', 'the', 'and', 'nigeria', 'nigerian',
+]);
+
+/** Match a stored PFA label to a configured provider. PenCom codes win over loose words such as "Pension". */
+export const matchPensionProviderId = (
+  labels: Array<string | null | undefined>,
+  providers: Array<{ id: string; name: string }>,
+) => {
+  const blob = labels.map(compact).filter(Boolean).join(' ').toLowerCase();
+  if (!blob) return '';
+  const active = (providers || []).filter((provider) => provider.id !== 'unassigned' && compact(provider.name));
+  const codeMatch = blob.match(/\b0*(\d{2})\b/);
+  if (codeMatch) {
+    const code = codeMatch[1];
+    const byCode = active.find((provider) => provider.id.replace(/\D/g, '').replace(/^0+/, '') === code.replace(/^0+/, ''));
+    if (byCode) return byCode.id;
+  }
+  const exact = active.find((provider) => {
+    const name = provider.name.toLowerCase();
+    return blob === name || blob.includes(name);
+  });
+  if (exact) return exact.id;
+  const tokens = blob.split(/[^a-z0-9]+/).filter((token) => token.length > 2 && !GENERIC_PFA_TOKENS.has(token));
+  const scored = active
+    .map((provider) => ({
+      id: provider.id,
+      name: provider.name.toLowerCase(),
+      hits: tokens.filter((token) => provider.name.toLowerCase().includes(token)).length,
+    }))
+    .filter((provider) => provider.hits > 0)
+    .sort((a, b) => b.hits - a.hits || a.name.length - b.name.length);
+  if (!scored.length) return '';
+  if (scored.length > 1 && scored[0].hits === scored[1].hits) {
+    const starter = scored.find((provider) => tokens.some((token) => provider.name.startsWith(token)));
+    return starter?.id || '';
+  }
+  return scored[0].id;
+};
+
+/**
+ * Nkeiru/Mamora and GM Operations are paid 50% USD and 50% NGN.
+ * Payroll deducts pension on the naira half only. The PenCom schedule remits both halves.
+ */
+export const pensionRemittanceCoversBothCurrencyLegs = (
+  employee: {
+    employeeCode?: string | null;
+    employeeId?: string | null;
+    fullName?: string | null;
+  },
+  period?: string | null,
+) => seniorUsdHalfPackageApplies(employee, period) || gmOperationsGoalSeekApplies(employee, period);
 
 /** A naira payroll row always wins over a dollar row for the same employee. */
 export const shouldUsePensionSnapshot = (

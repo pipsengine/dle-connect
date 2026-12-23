@@ -268,6 +268,7 @@ export const isPublicPath = (pathname: string) => (
   pathname.startsWith('/document-management/external/sign/') ||
   pathname.startsWith('/api/document-management/external') ||
   pathname === '/pdf.worker.min.mjs' ||
+  pathname.startsWith('/pdfjs/') ||
   /\.(png|jpg|jpeg|gif|webp|svg|ico|css|js|map|txt)$/.test(pathname)
 );
 

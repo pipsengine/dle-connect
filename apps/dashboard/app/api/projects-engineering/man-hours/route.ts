@@ -25,11 +25,13 @@ export async function GET(request: NextRequest) {
   const gate: UtilizationGate = ['all', 'pmApproved', 'costValidated', 'payrollReady'].includes(gateParam)
     ? gateParam
     : 'pmApproved';
+  const period = String(request.nextUrl.searchParams.get('period') || '');
+  const through = /^\d{4}-(0[1-9]|1[0-2])$/.test(period) ? period : undefined;
 
   try {
     const all = await listAllProjects();
     const visible = filterProjectsForSession(session, all);
-    const rows = await buildPortfolioManHourSummaries(visible, { gate });
+    const rows = await buildPortfolioManHourSummaries(visible, { gate, through });
     const totals = rows.reduce(
       (acc, row) => {
         acc.productiveHours += row.productiveHours;

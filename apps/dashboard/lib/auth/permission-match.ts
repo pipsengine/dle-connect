@@ -379,5 +379,10 @@ export const expandPublishedPermissions = (permissions: string[]) => {
     out.add('view_finance_accounting');
   }
 
+  if (list.some((permission) => permission.startsWith('page.document-management.') || permission === 'documents' || permission.startsWith('documents.'))) {
+    out.add('view_document_management');
+    out.add('documents.view');
+  }
+
   return Array.from(out);
 };

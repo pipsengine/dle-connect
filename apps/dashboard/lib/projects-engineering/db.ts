@@ -64,6 +64,18 @@ IF COL_LENGTH(N'pm.Projects', N'ProjectManagerUsername') IS NULL
   ALTER TABLE [pm].[Projects] ADD [ProjectManagerUsername] nvarchar(120) NULL;
 IF COL_LENGTH(N'pm.Projects', N'BudgetedValue') IS NULL
   ALTER TABLE [pm].[Projects] ADD [BudgetedValue] decimal(19,4) NOT NULL CONSTRAINT [DF_pm_Projects_BudgetedValue] DEFAULT 0;
+IF COL_LENGTH(N'pm.Projects', N'ContractValueUsd') IS NULL
+  ALTER TABLE [pm].[Projects] ADD [ContractValueUsd] decimal(19,4) NULL;
+IF COL_LENGTH(N'pm.Projects', N'ContractValueNgn') IS NULL
+  ALTER TABLE [pm].[Projects] ADD [ContractValueNgn] decimal(19,4) NULL;
+IF COL_LENGTH(N'pm.Projects', N'BudgetValueUsd') IS NULL
+  ALTER TABLE [pm].[Projects] ADD [BudgetValueUsd] decimal(19,4) NULL;
+IF COL_LENGTH(N'pm.Projects', N'BudgetValueNgn') IS NULL
+  ALTER TABLE [pm].[Projects] ADD [BudgetValueNgn] decimal(19,4) NULL;
+IF COL_LENGTH(N'pm.Projects', N'BudgetRate') IS NULL
+  ALTER TABLE [pm].[Projects] ADD [BudgetRate] decimal(19,6) NULL;
+IF COL_LENGTH(N'pm.Projects', N'BudgetRateDate') IS NULL
+  ALTER TABLE [pm].[Projects] ADD [BudgetRateDate] date NULL;
 
 IF OBJECT_ID(N'[pm].[ManHourBudgets]', N'U') IS NULL
 BEGIN

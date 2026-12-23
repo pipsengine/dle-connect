@@ -34,6 +34,19 @@ export type Project = {
   /** Internal cost budget (BAC). Separate from commercial contract value. */
   budgetedValue?: number;
   currency: string;
+  /** Client price stated in dollars. Zero when the contract has no dollar amount. */
+  contractValueUsd?: number;
+  /** Client price stated in naira. Zero when the contract has no naira amount. */
+  contractValueNgn?: number;
+  /** Internal cost budget in dollars. */
+  budgetValueUsd?: number;
+  /** Internal cost budget in naira. */
+  budgetValueNgn?: number;
+  /** Frozen naira per 1 USD, used only to report dollar amounts in naira. */
+  budgetRate?: number | null;
+  budgetRateDate?: string | null;
+  /** True once the dual-currency columns have been saved. */
+  dualCurrencySet?: boolean;
   start: string;
   finish: string;
   planned: number;

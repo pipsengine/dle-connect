@@ -11,6 +11,10 @@ export type ProjectPaymentLine = {
   description: string;
   expenseCode: string;
   amountNgn: number;
+  /** Amount in currencyCode. Dollar lines keep the original dollars here. */
+  amountNative?: number;
+  /** False when a foreign payment has no naira amount stored on the request. */
+  fxKnown?: boolean;
   currencyCode: string;
   status: string;
   kind: ProjectPaymentKind;
@@ -30,6 +34,16 @@ export type ProjectPaymentPosition = {
 export type ProjectPaymentLedger = {
   actual: number;
   commitments: number;
+};
+
+/** Expense code for payroll labour allocated onto a project. Not a finance payment request. */
+export const LABOUR_EXPENSE_CODE = 'LABOUR';
+
+export type ProjectLabourActual = {
+  projectCode: string;
+  amountNgn: number;
+  hours: number;
+  employees: number;
 };
 
 const compact = (value: unknown) => String(value ?? '').trim();
@@ -107,3 +121,66 @@ export const ledgerFromPosition = (position?: ProjectPaymentPosition | null): Pr
   actual: Number(position?.actual || 0),
   commitments: Number(position?.commitments || 0),
 });
+
+const roundMoney = (value: number) => Math.round(value * 100) / 100;
+
+const withoutLabour = (position: ProjectPaymentPosition): ProjectPaymentPosition => {
+  const lines = position.lines.filter((line) => line.expenseCode !== LABOUR_EXPENSE_CODE);
+  let actual = 0;
+  let commitments = 0;
+  let actualCount = 0;
+  let commitmentCount = 0;
+  for (const line of lines) {
+    if (line.kind === 'actual') {
+      actual += line.amountNgn;
+      actualCount += 1;
+    } else {
+      commitments += line.amountNgn;
+      commitmentCount += 1;
+    }
+  }
+  return {
+    ...position,
+    lines,
+    actual: roundMoney(actual),
+    commitments: roundMoney(commitments),
+    actualCount,
+    commitmentCount,
+  };
+};
+
+/** Add payroll labour onto each project's disbursed actual. Safe to call again. */
+export const mergeLabourActuals = (
+  positions: Map<string, ProjectPaymentPosition>,
+  labour: ProjectLabourActual[],
+) => {
+  const next = new Map<string, ProjectPaymentPosition>();
+  for (const [code, position] of positions) next.set(code, withoutLabour(position));
+  for (const row of labour) {
+    const code = canonicalPaymentProjectCode(row.projectCode);
+    if (!code || isCorporateOrPlaceholderProjectCode(code)) continue;
+    const amount = roundMoney(Number(row.amountNgn || 0));
+    if (amount <= 0) continue;
+    const current = next.get(code) || emptyPaymentPosition(code);
+    const employees = Math.max(0, Math.round(Number(row.employees || 0)));
+    current.lines.push({
+      requestId: `labour:${code}`,
+      requestNumber: 'PAYROLL',
+      projectCode: code,
+      paymentType: 'Employee labour',
+      beneficiaryName: employees ? `${employees.toLocaleString('en-NG')} employees` : 'Project staff',
+      description: 'Payroll cost allocated from timesheet hours',
+      expenseCode: LABOUR_EXPENSE_CODE,
+      amountNgn: amount,
+      currencyCode: 'NGN',
+      status: 'Payroll generated',
+      kind: 'actual',
+      paidAt: null,
+      postedAt: null,
+    });
+    current.actual = roundMoney(current.actual + amount);
+    current.actualCount += 1;
+    next.set(code, current);
+  }
+  return next;
+};

@@ -11,7 +11,8 @@ import type { DleEmployeeDirectoryRow } from '@/lib/dle-enterprise-db';
 import { enterprisePayrollSourceLabel, isEnterprisePayrollPeriod } from '@/lib/payroll-enterprise-source';
 import { calculatePayrollForPeriod } from '@/lib/payroll-calculation-service';
 import { invalidateHrisEmployeeCaches } from '@/lib/hris-employee-cache';
-import { capturePayrollSnapshot, ensurePayrollRun, getPayrollRunForPeriod, savePayrollRun } from '@/lib/payroll-run-store';
+import { capturePayrollSnapshot, ensurePayrollRun, getPayrollRunForPeriod, readPayrollSnapshot, savePayrollRun } from '@/lib/payroll-run-store';
+import { recordsForPayslipPublication } from '@/lib/payroll-payslip-publication';
 import { syncLeaveAllowanceEventsForPayroll } from '@/lib/payroll-leave-allowance-store';
 import { activePayrollPeriod } from '@/lib/payroll-periods';
 import { calculateTimesheetPeriod, buildTimesheetHoursMapForPayrollPeriod, readTimesheetPeriods } from '@/lib/timesheet-entry-store';
@@ -547,21 +548,35 @@ export async function POST(request: Request) {
     await writeBatches([batch, ...batches.filter((item) => item.period !== period)].sort((a, b) => b.generatedAt.localeCompare(a.generatedAt)));
 
     if (action === 'release') {
-      const calculation = await calculatePayrollForPeriod(period);
       const run = (await getPayrollRunForPeriod(period)) || (await ensurePayrollRun(period, payload.periodLabel, role));
+      const releasedSnapshot = await readPayrollSnapshot(run.id);
+      const releasedRecords = releasedSnapshot?.records?.length
+        ? recordsForPayslipPublication(releasedSnapshot.records)
+        : null;
+      const calculation = releasedRecords
+        ? null
+        : await calculatePayrollForPeriod(period);
       const stamp = now;
       run.status = status === 'Partial' ? 'Released' : 'Released';
       run.releasedAt = run.releasedAt || stamp;
       run.releasedBy = role;
       run.payslipsGeneratedAt = stamp;
       run.payslipsGeneratedBy = role;
-      run.employeeCount = payload.summary.employees;
-      run.grossPay = Number(payload.summary.grossPay || calculation.summary.grossPay || 0);
-      run.deductions = Number(payload.summary.deductions || calculation.summary.deductions || 0);
-      run.netPay = Number(payload.summary.netPay || calculation.summary.netPay || 0);
+      if (!releasedRecords) {
+        run.employeeCount = payload.summary.employees;
+        run.grossPay = Number(payload.summary.grossPay || calculation?.summary.grossPay || 0);
+        run.deductions = Number(payload.summary.deductions || calculation?.summary.deductions || 0);
+        run.netPay = Number(payload.summary.netPay || calculation?.summary.netPay || 0);
+      }
       run.updatedBy = role;
       await savePayrollRun(run);
-      await capturePayrollSnapshot(run.id, 'payslip-generation-release', role, calculation.summary as unknown as Record<string, unknown>, calculation.records);
+      await capturePayrollSnapshot(
+        run.id,
+        'payslip-generation-release',
+        role,
+        (releasedSnapshot?.summary || calculation?.summary || {}) as Record<string, unknown>,
+        releasedRecords || calculation?.records || [],
+      );
       invalidateHrisEmployeeCaches();
     }
 

@@ -29,6 +29,7 @@ import {
   resolvePaymentDepartmentHat,
 } from '@/lib/finance-intelligence/payment-department-hats';
 import { lookupPaymentProjectMeta } from '@/lib/finance-intelligence/payment-project-name';
+import { analyzeProjectPayment, type ProjectPaymentAnalysis } from '@/lib/projects-engineering/dual-currency';
 import { paymentPositionForProject } from '@/lib/projects-engineering/payment-cost-store';
 
 export const ALLOWED_PAYMENT_CURRENCIES = ['NGN', 'USD', 'EUR', 'GBP'] as const;
@@ -216,8 +217,10 @@ export type PaymentRequestRow = {
   projectClient?: string;
   /** Resolved from the project register for financial context. Not stored on the request. */
   projectBudgetedValue?: number;
-  /** Live disbursed payment spend for the project. Not stored on the request. */
-  projectActualSpend?: number;
+  /** Live committed project spend in this payment's currency, including this request. Not stored on the request. */
+  projectCommittedSpend?: number;
+  /** Budget in both currencies, plus commitments in this payment's currency. Not stored on the request. */
+  projectCostAnalysis?: ProjectPaymentAnalysis;
   priority: string;
   requiredDate: string | null;
   requesterCode: string;
@@ -734,6 +737,32 @@ ORDER BY COALESCE([SubmittedAt], [CreatedAt]) DESC
   }
 };
 
+const attachProjectCostAnalysis = async (request: PaymentRequestRow) => {
+  const projectMeta = await lookupPaymentProjectMeta(request.projectCode);
+  request.projectName = projectMeta.name || request.projectName;
+  request.projectClient = projectMeta.client || request.projectClient;
+  if (!request.projectCode || isCorporateOrPlaceholderProjectCode(request.projectCode)) {
+    request.projectBudgetedValue = undefined;
+    request.projectCommittedSpend = undefined;
+    request.projectCostAnalysis = undefined;
+    return;
+  }
+  const position = await paymentPositionForProject(request.projectCode).catch(() => null);
+  const analysis = analyzeProjectPayment({
+    project: projectMeta,
+    lines: position?.lines || [],
+    requestId: request.requestId,
+    currencyCode: request.currencyCode,
+    netAmount: request.netAmount,
+    paymentType: request.paymentType,
+    amountNgn: Number(request.payload?.amountNgn),
+    status: request.status,
+  });
+  request.projectCostAnalysis = analysis;
+  request.projectBudgetedValue = analysis.budget;
+  request.projectCommittedSpend = analysis.committed;
+};
+
 export const getPaymentRequestById = async (requestId: string): Promise<PaymentRequestRow | null> => {
   const id = compact(requestId);
   if (!id) return null;
@@ -750,16 +779,7 @@ WHERE [RequestId] = @RequestId OR [RequestNumber] = @RequestId
     const row = result.recordset?.[0] as Record<string, unknown> | undefined;
     if (!row) return null;
     const mapped = mapRow(row);
-    const projectMeta = await lookupPaymentProjectMeta(mapped.projectCode);
-    mapped.projectName = projectMeta.name;
-    mapped.projectClient = projectMeta.client;
-    mapped.projectBudgetedValue = projectMeta.budgetedValue;
-    if (mapped.projectCode && !isCorporateOrPlaceholderProjectCode(mapped.projectCode)) {
-      const position = await paymentPositionForProject(mapped.projectCode).catch(() => null);
-      mapped.projectActualSpend = Number(position?.actual || 0);
-    } else {
-      mapped.projectActualSpend = undefined;
-    }
+    await attachProjectCostAnalysis(mapped);
     return mapped;
   } catch {
     return null;
@@ -4641,19 +4661,6 @@ WHERE [RequestId] = @RequestId
   }
 
   refreshProjectPaymentCosts();
-  if (!request.projectName || !request.projectClient || request.projectBudgetedValue == null) {
-    const projectMeta = await lookupPaymentProjectMeta(request.projectCode);
-    request.projectName = request.projectName || projectMeta.name;
-    request.projectClient = request.projectClient || projectMeta.client;
-    if (request.projectBudgetedValue == null) request.projectBudgetedValue = projectMeta.budgetedValue;
-  }
-  if (
-    request.projectActualSpend == null
-    && request.projectCode
-    && !isCorporateOrPlaceholderProjectCode(request.projectCode)
-  ) {
-    const position = await paymentPositionForProject(request.projectCode).catch(() => null);
-    request.projectActualSpend = Number(position?.actual || 0);
-  }
+  await attachProjectCostAnalysis(request);
   return { request };
 };

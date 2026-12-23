@@ -152,7 +152,7 @@ export function PlacementBoxes({
  * For the submitter: shows the PDF and lets them set where each signing approver signs. Approvers then
  * sign at that position. New signers get a free spot on the last page.
  */
-export function PlacementEditor({ blob, route, onChange }: { blob: Blob | null | undefined; route: RouteInput; onChange: (r: RouteInput) => void }) {
+export function PlacementEditor({ blob, route, onChange, onRotate }: { blob: Blob | null | undefined; route: RouteInput; onChange: (r: RouteInput) => void; onRotate?: (page: number, delta: 90 | -90, allPages: boolean) => void | Promise<void> }) {
   const [pages, setPages] = useState(0);
   const [page, setPage] = useState(1);
   const [chosen, setChosen] = useState<number | null>(null);
@@ -205,6 +205,7 @@ export function PlacementEditor({ blob, route, onChange }: { blob: Blob | null |
       <PdfViewer
         blob={blob}
         page={page}
+        onRotate={onRotate}
         onPageChange={setPage}
         onPages={(n) => {
           setPages(n);

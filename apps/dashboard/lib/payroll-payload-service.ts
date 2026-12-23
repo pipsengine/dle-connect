@@ -918,7 +918,7 @@ export const buildManagementPayload = async (
   requestedCompany?: string | null,
 ) => {
   const { role, permissions, isGlobalAdmin, session } = await payrollSessionContext(request);
-  const perms = managementPermissions(role, { isGlobalAdmin });
+  const perms = managementPermissions(role, { isGlobalAdmin, permissions });
   const identity = {
     isGlobalAdmin,
     roles: session?.roles || [],

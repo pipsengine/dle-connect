@@ -12,12 +12,22 @@ export interface SignaturePadHandle {
 
 type Stroke = { x: number; y: number }[];
 
+export const SIGNATURE_INKS = [
+  { id: 'navy', label: 'Navy', color: '#0f1f4d' },
+  { id: 'black', label: 'Black', color: '#111827' },
+  { id: 'blue', label: 'Blue', color: '#1d4ed8' },
+  { id: 'red', label: 'Dark red', color: '#9f1239' },
+] as const;
+
 /** On-screen signature pad for mouse, touch screen or stylus. */
 export const SignaturePad = forwardRef<SignaturePadHandle, { onChange?: (hasInk: boolean) => void; height?: number }>(function SignaturePad({ onChange, height = 190 }, ref) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const strokes = useRef<Stroke[]>([]);
   const drawing = useRef(false);
   const [count, setCount] = useState(0);
+  const [ink, setInk] = useState<string>(SIGNATURE_INKS[0].color);
+  const inkRef = useRef(ink);
+  inkRef.current = ink;
   const onChangeRef = useRef(onChange);
   useEffect(() => {
     onChangeRef.current = onChange;
@@ -35,7 +45,7 @@ export const SignaturePad = forwardRef<SignaturePadHandle, { onChange?: (hasInk:
     const ctx = c.getContext('2d')!;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, rect.width, rect.height);
-    ctx.strokeStyle = '#0f1f4d';
+    ctx.strokeStyle = inkRef.current;
     ctx.lineWidth = 2.6;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -43,7 +53,7 @@ export const SignaturePad = forwardRef<SignaturePadHandle, { onChange?: (hasInk:
       ctx.beginPath();
       if (s.length === 1) {
         ctx.arc(s[0].x, s[0].y, 1.3, 0, Math.PI * 2);
-        ctx.fillStyle = '#0f1f4d';
+        ctx.fillStyle = inkRef.current;
         ctx.fill();
         continue;
       }
@@ -66,6 +76,10 @@ export const SignaturePad = forwardRef<SignaturePadHandle, { onChange?: (hasInk:
     if (canvas.current) ro.observe(canvas.current);
     return () => ro.disconnect();
   }, [redraw]);
+
+  useEffect(() => {
+    redraw();
+  }, [ink, redraw]);
 
   const changed = () => {
     setCount(strokes.current.length);
@@ -92,6 +106,22 @@ export const SignaturePad = forwardRef<SignaturePadHandle, { onChange?: (hasInk:
 
   return (
     <div>
+      <div className="mb-2 flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Signature colour">
+        <span className="text-xs font-medium text-slate-600">Colour</span>
+        {SIGNATURE_INKS.map((option) => (
+          <button
+            key={option.id}
+            type="button"
+            role="radio"
+            aria-checked={ink === option.color}
+            aria-label={option.label}
+            title={option.label}
+            onClick={() => setInk(option.color)}
+            className={`h-7 w-7 rounded-full border-2 ${ink === option.color ? 'border-slate-900' : 'border-white'} shadow-sm`}
+            style={{ background: option.color }}
+          />
+        ))}
+      </div>
       <div className="relative rounded-xl border-2 border-dashed border-slate-300 bg-white">
         <canvas
           ref={canvas}

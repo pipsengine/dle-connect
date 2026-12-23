@@ -1,3 +1,4 @@
+import { legacyMirror, rateRequired, type DualCurrencyAmounts } from '@/lib/projects-engineering/dual-currency';
 import {
   PROJECT_HEALTH_OPTIONS,
   PROJECT_STATUS_OPTIONS,
@@ -14,6 +15,12 @@ export type ProjectCreateInput = {
   currency: 'NGN' | 'USD' | 'EUR' | 'GBP';
   contractValue: number;
   budgetedValue?: number;
+  contractValueUsd?: number;
+  contractValueNgn?: number;
+  budgetValueUsd?: number;
+  budgetValueNgn?: number;
+  budgetRate?: number | null;
+  budgetRateDate?: string | null;
   plannedStart: string;
   plannedFinish: string;
   projectManagerId: string;
@@ -63,6 +70,47 @@ const parseOptionalNumber = (value: unknown) => {
   return Number.isFinite(n) ? n : undefined;
 };
 
+const nonNegative = (value: unknown) => {
+  const number = Number(value || 0);
+  return Number.isFinite(number) && number > 0 ? number : 0;
+};
+
+const parseDualAmounts = (input: Record<string, unknown>, currency: string, contractValue: number, budgetedValue: number | undefined) => {
+  const explicit = input.contractValueUsd !== undefined || input.contractValueNgn !== undefined
+    || input.budgetValueUsd !== undefined || input.budgetValueNgn !== undefined;
+  if (!explicit && currency !== 'USD' && currency !== 'NGN') {
+    return {
+      contractValueUsd: 0,
+      contractValueNgn: 0,
+      budgetValueUsd: 0,
+      budgetValueNgn: 0,
+      budgetRate: null,
+      budgetRateDate: null,
+      dualCurrencySet: false,
+    };
+  }
+  const amounts: DualCurrencyAmounts = explicit
+    ? {
+      contractValueUsd: nonNegative(input.contractValueUsd),
+      contractValueNgn: nonNegative(input.contractValueNgn),
+      budgetValueUsd: nonNegative(input.budgetValueUsd),
+      budgetValueNgn: nonNegative(input.budgetValueNgn),
+      budgetRate: nonNegative(input.budgetRate) || null,
+      budgetRateDate: String(input.budgetRateDate || '').trim().slice(0, 10) || null,
+      dualCurrencySet: true,
+    }
+    : {
+      contractValueUsd: currency === 'USD' ? nonNegative(contractValue) : 0,
+      contractValueNgn: currency === 'NGN' ? nonNegative(contractValue) : 0,
+      budgetValueUsd: currency === 'USD' ? nonNegative(budgetedValue) : 0,
+      budgetValueNgn: currency === 'NGN' ? nonNegative(budgetedValue) : 0,
+      budgetRate: null,
+      budgetRateDate: null,
+      dualCurrencySet: true,
+    };
+  return amounts;
+};
+
 export const parseProjectCreate = (body: unknown): { data?: ProjectCreateInput; error?: string } => {
   const input = asObject(body);
   if (!input) return { error: 'Invalid project payload' };
@@ -101,6 +149,13 @@ export const parseProjectCreate = (body: unknown): { data?: ProjectCreateInput; 
   if (budgetedValue !== undefined && (!Number.isFinite(budgetedValue) || budgetedValue < 0)) {
     return { error: 'Budgeted value must be non-negative' };
   }
+  const dual = parseDualAmounts(input, currency, contractValue, budgetedValue);
+  if (dual.dualCurrencySet && dual.contractValueUsd <= 0 && dual.contractValueNgn <= 0) {
+    return { error: 'Enter the USD contract value, the NGN contract value, or both' };
+  }
+  if (dual.dualCurrencySet && rateRequired(dual) && !dual.budgetRate) return { error: 'Enter the budget rate in naira per 1 USD' };
+  if (dual.budgetRate && !dual.budgetRateDate) return { error: 'Enter the date the budget rate was approved' };
+  const mirror = dual.dualCurrencySet ? legacyMirror(dual) : { currency: currency as 'NGN' | 'USD' | 'EUR' | 'GBP', contractValue, budgetedValue: budgetedValue ?? 0 };
   if (!plannedStart || !plannedFinish) return { error: 'Planned start and finish are required' };
   if (Number.isNaN(Date.parse(plannedStart)) || Number.isNaN(Date.parse(plannedFinish))) {
     return { error: 'Planned dates must be valid' };
@@ -129,9 +184,15 @@ export const parseProjectCreate = (body: unknown): { data?: ProjectCreateInput; 
       clientId: input.clientId ? String(input.clientId) : undefined,
       clientName,
       projectType: projectType as ProjectCreateInput['projectType'],
-      currency: currency as ProjectCreateInput['currency'],
-      contractValue,
-      budgetedValue: budgetedValue ?? 0,
+      currency: mirror.currency,
+      contractValue: mirror.contractValue,
+      budgetedValue: mirror.budgetedValue,
+      contractValueUsd: dual.contractValueUsd,
+      contractValueNgn: dual.contractValueNgn,
+      budgetValueUsd: dual.budgetValueUsd,
+      budgetValueNgn: dual.budgetValueNgn,
+      budgetRate: dual.budgetRate,
+      budgetRateDate: dual.budgetRateDate,
       plannedStart,
       plannedFinish,
       projectManagerId: projectManagerId || projectManagerEmployeeCode || projectManagerName,
@@ -170,6 +231,12 @@ export const parseProjectUpdate = (body: unknown): { data?: ProjectUpdateInput; 
   }
   if (input.contractValue !== undefined) data.contractValue = Number(input.contractValue);
   if (input.budgetedValue !== undefined) data.budgetedValue = parseOptionalNumber(input.budgetedValue);
+  if (input.contractValueUsd !== undefined) data.contractValueUsd = nonNegative(input.contractValueUsd);
+  if (input.contractValueNgn !== undefined) data.contractValueNgn = nonNegative(input.contractValueNgn);
+  if (input.budgetValueUsd !== undefined) data.budgetValueUsd = nonNegative(input.budgetValueUsd);
+  if (input.budgetValueNgn !== undefined) data.budgetValueNgn = nonNegative(input.budgetValueNgn);
+  if (input.budgetRate !== undefined) data.budgetRate = nonNegative(input.budgetRate) || null;
+  if (input.budgetRateDate !== undefined) data.budgetRateDate = String(input.budgetRateDate || '').trim().slice(0, 10) || null;
   if (input.plannedStart !== undefined) data.plannedStart = String(input.plannedStart || '').trim();
   if (input.plannedFinish !== undefined) data.plannedFinish = String(input.plannedFinish || '').trim();
   if (input.projectManagerId !== undefined) data.projectManagerId = String(input.projectManagerId || '').trim();
@@ -227,6 +294,15 @@ export const parseProjectUpdate = (body: unknown): { data?: ProjectUpdateInput; 
   if (data.budgetedValue !== undefined && (!Number.isFinite(data.budgetedValue) || data.budgetedValue < 0)) {
     return { error: 'Budgeted value must be non-negative' };
   }
+  const dualTouched = data.contractValueUsd !== undefined || data.contractValueNgn !== undefined
+    || data.budgetValueUsd !== undefined || data.budgetValueNgn !== undefined;
+  if (dualTouched && nonNegative(data.contractValueUsd) <= 0 && nonNegative(data.contractValueNgn) <= 0) {
+    return { error: 'Enter the USD contract value, the NGN contract value, or both' };
+  }
+  if (dualTouched && (nonNegative(data.contractValueUsd) > 0 || nonNegative(data.budgetValueUsd) > 0) && !data.budgetRate) {
+    return { error: 'Enter the budget rate in naira per 1 USD' };
+  }
+  if (data.budgetRate && !data.budgetRateDate) return { error: 'Enter the date the budget rate was approved' };
   if (data.plannedStart && Number.isNaN(Date.parse(data.plannedStart))) return { error: 'Planned start must be valid' };
   if (data.plannedFinish && Number.isNaN(Date.parse(data.plannedFinish))) return { error: 'Planned finish must be valid' };
   if (data.description !== undefined && (data.description.length < 10 || data.description.length > 4000)) {

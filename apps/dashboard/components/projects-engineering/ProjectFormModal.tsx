@@ -12,6 +12,7 @@ import {
   PROJECT_STATUS_OPTIONS,
   type Project,
 } from '@/lib/projects-engineering/types';
+import { normalizeAmounts, spendByCurrency } from '@/lib/projects-engineering/dual-currency';
 import { useProjectPaymentPosition } from '@/lib/projects-engineering/use-project-payment-costs';
 
 export type ProjectFormValues = {
@@ -25,6 +26,12 @@ export type ProjectFormValues = {
   contractValue: number;
   budgetedValue: number;
   currency: string;
+  contractValueUsd: number;
+  contractValueNgn: number;
+  budgetValueUsd: number;
+  budgetValueNgn: number;
+  budgetRate: number;
+  budgetRateDate: string;
   plannedStart: string;
   plannedFinish: string;
   projectManagerEmployeeCode: string;
@@ -51,6 +58,12 @@ const emptyForm = (): ProjectFormValues => ({
   contractValue: 0,
   budgetedValue: 0,
   currency: 'NGN',
+  contractValueUsd: 0,
+  contractValueNgn: 0,
+  budgetValueUsd: 0,
+  budgetValueNgn: 0,
+  budgetRate: 0,
+  budgetRateDate: '',
   plannedStart: '',
   plannedFinish: '',
   projectManagerEmployeeCode: '',
@@ -66,7 +79,9 @@ const emptyForm = (): ProjectFormValues => ({
   costPerformance: 1,
 });
 
-export const projectToFormValues = (project: Project): ProjectFormValues => ({
+export const projectToFormValues = (project: Project): ProjectFormValues => {
+  const amounts = normalizeAmounts(project);
+  return {
   code: project.code || '',
   name: project.name || '',
   projectType: project.projectType || 'ENGINEERING',
@@ -77,6 +92,12 @@ export const projectToFormValues = (project: Project): ProjectFormValues => ({
   contractValue: Number(project.contractValue || 0),
   budgetedValue: Number(project.budgetedValue || 0),
   currency: project.currency || 'NGN',
+  contractValueUsd: amounts.contractValueUsd,
+  contractValueNgn: amounts.contractValueNgn,
+  budgetValueUsd: amounts.budgetValueUsd,
+  budgetValueNgn: amounts.budgetValueNgn,
+  budgetRate: Number(amounts.budgetRate || 0),
+  budgetRateDate: amounts.budgetRateDate || '',
   plannedStart: (project.start || '').slice(0, 10),
   plannedFinish: (project.finish || '').slice(0, 10),
   projectManagerEmployeeCode: project.managerEmployeeCode || '',
@@ -90,7 +111,8 @@ export const projectToFormValues = (project: Project): ProjectFormValues => ({
   actualProgress: Number(project.actual || 0),
   schedulePerformance: Number(project.schedulePerformance || 1),
   costPerformance: Number(project.costPerformance || 1),
-});
+  };
+};
 
 type Props = {
   open: boolean;
@@ -108,6 +130,7 @@ export function ProjectFormModal({ open, mode, project, onClose, onSaved }: Prop
     ? (mode === 'edit' ? project?.code : form.code) || form.code || project?.code || ''
     : '';
   const payments = useProjectPaymentPosition(paymentCode);
+  const spend = spendByCurrency(payments.position.lines);
 
   useEffect(() => {
     if (!open) return;
@@ -160,11 +183,33 @@ export function ProjectFormModal({ open, mode, project, onClose, onSaved }: Prop
       setError('Select or enter a Client.');
       return;
     }
+    const needsRate = form.contractValueUsd > 0 || form.budgetValueUsd > 0;
+    if (form.contractValueUsd <= 0 && form.contractValueNgn <= 0 && ['USD', 'NGN'].includes(form.currency)) {
+      setError('Enter the USD contract value, the NGN contract value, or both.');
+      return;
+    }
+    if (needsRate && form.budgetRate <= 0) {
+      setError('Enter the budget rate in naira per 1 USD.');
+      return;
+    }
+    if (needsRate && !form.budgetRateDate) {
+      setError('Enter the date the budget rate was approved.');
+      return;
+    }
 
     setSubmitting(true);
     setError('');
+    const foreignLegacy = mode === 'edit'
+      && !['USD', 'NGN'].includes(form.currency)
+      && form.contractValueUsd <= 0
+      && form.contractValueNgn <= 0
+      && form.budgetValueUsd <= 0
+      && form.budgetValueNgn <= 0;
     const payload = {
       ...form,
+      ...(foreignLegacy
+        ? { contractValueUsd: undefined, contractValueNgn: undefined, budgetValueUsd: undefined, budgetValueNgn: undefined, budgetRate: undefined, budgetRateDate: undefined }
+        : {}),
       projectManagerId: form.projectManagerEmployeeId || form.projectManagerEmployeeCode,
       projectManagerEmployeeCode: form.projectManagerEmployeeCode,
       projectManagerName: form.projectManagerName,
@@ -299,24 +344,28 @@ export function ProjectFormModal({ open, mode, project, onClose, onSaved }: Prop
               <input value={form.phase} onChange={(e) => setField('phase', e.target.value)} />
             </label>
             <label className="field">
-              <span>Contract Value</span>
+              <span>Contract value (USD)</span>
               <input
                 type="number"
                 min={0}
                 step="0.01"
-                value={form.contractValue}
-                onChange={(e) => setField('contractValue', Number(e.target.value || 0))}
+                value={form.contractValueUsd}
+                onChange={(e) => setField('contractValueUsd', Number(e.target.value || 0))}
               />
             </label>
             <label className="field">
-              <span>Currency</span>
-              <select value={form.currency} onChange={(e) => setField('currency', e.target.value)}>
-                <option>NGN</option>
-                <option>USD</option>
-                <option>EUR</option>
-                <option>GBP</option>
-              </select>
+              <span>Contract value (NGN)</span>
+              <input
+                type="number"
+                min={0}
+                step="0.01"
+                value={form.contractValueNgn}
+                onChange={(e) => setField('contractValueNgn', Number(e.target.value || 0))}
+              />
             </label>
+            <p className="field-hint" style={{ gridColumn: '1 / -1', margin: 0 }}>
+              Enter each amount as the client stated it. Use 0 when that currency is not part of the price.
+            </p>
             <label className="field">
               <span>
                 Planned Start<b>*</b>
@@ -377,28 +426,55 @@ export function ProjectFormModal({ open, mode, project, onClose, onSaved }: Prop
               />
             </label>
             <label className="field">
-              <span>Budgeted Value</span>
+              <span>Budgeted value (USD)</span>
               <input
                 type="number"
                 min={0}
                 step="0.01"
-                value={form.budgetedValue}
-                onChange={(e) => setField('budgetedValue', Number(e.target.value || 0))}
+                value={form.budgetValueUsd}
+                onChange={(e) => setField('budgetValueUsd', Number(e.target.value || 0))}
               />
-              <small className="field-hint">Internal cost budget ({form.currency || 'NGN'}). Separate from Contract Value.</small>
             </label>
             <label className="field">
-              <span>Actual</span>
+              <span>Budgeted value (NGN)</span>
               <input
                 type="number"
-                readOnly
-                disabled
-                value={payments.ready ? payments.position.actual : 0}
+                min={0}
+                step="0.01"
+                value={form.budgetValueNgn}
+                onChange={(e) => setField('budgetValueNgn', Number(e.target.value || 0))}
               />
+              <small className="field-hint">Internal cost budget in each currency. Separate from the contract prices.</small>
+            </label>
+            <label className="field">
+              <span>Budget rate (NGN per 1 USD)</span>
+              <input
+                type="number"
+                min={0}
+                step="0.0001"
+                value={form.budgetRate}
+                onChange={(e) => setField('budgetRate', Number(e.target.value || 0))}
+              />
+              <small className="field-hint">Frozen when the budget is approved. Required when either dollar amount is above zero.</small>
+            </label>
+            <label className="field">
+              <span>Budget rate date</span>
+              <input
+                type="date"
+                value={form.budgetRateDate}
+                onChange={(e) => setField('budgetRateDate', e.target.value)}
+              />
+            </label>
+            <label className="field">
+              <span>Actual (USD)</span>
+              <input type="number" readOnly disabled value={payments.ready ? spend.actualUsd : 0} />
+              <small className="field-hint">Disbursed dollar payments, in dollars.</small>
+            </label>
+            <label className="field">
+              <span>Actual (NGN)</span>
+              <input type="number" readOnly disabled value={payments.ready ? spend.actualNgn : 0} />
               <small className="field-hint">
-                {payments.ready
-                  ? 'Disbursed project payments (NGN) — not editable'
-                  : 'Loading disbursed project payments…'}
+                {payments.ready ? 'Naira payments and payroll. Dollar payments stay in Actual (USD).' : 'Loading disbursed project payments…'}
               </small>
             </label>
             <label className="field">

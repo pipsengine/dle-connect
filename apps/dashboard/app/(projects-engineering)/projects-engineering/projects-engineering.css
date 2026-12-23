@@ -105,7 +105,10 @@
 .pm-portal .ppd-header p{margin:0;max-width:760px;color:var(--ppd-muted);font-size:12.5px;line-height:1.5}
 .pm-portal .ppd-header-actions{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
 .pm-portal .ppd-period{display:grid;gap:5px;font-size:10px;font-weight:750;color:#61758b}
-.pm-portal .ppd-select,.pm-portal .ppd-btn-primary,.pm-portal .ppd-btn-secondary,.pm-portal .ppd-btn-ghost{height:38px;border-radius:10px;display:inline-flex;align-items:center;gap:7px;padding:0 14px;font-size:12px;font-weight:750;border:1px solid var(--ppd-line);background:#fff;color:#203451;cursor:pointer}
+.pm-portal .ppd-btn-primary,.pm-portal .ppd-btn-secondary,.pm-portal .ppd-btn-ghost{height:38px;border-radius:10px;display:inline-flex;align-items:center;gap:7px;padding:0 14px;font-size:12px;font-weight:750;border:1px solid var(--ppd-line);background:#fff;color:#203451;cursor:pointer}
+.pm-portal select.ppd-select{display:block;box-sizing:border-box;width:100%;min-width:190px;max-width:420px;height:38px;border-radius:10px;padding:0 32px 0 12px;font-size:12px;font-weight:700;border:1px solid var(--ppd-line);background:#fff;color:#203451;cursor:pointer;appearance:auto}
+.pm-portal .ppd-period.project{min-width:280px}
+.pm-portal .ppd-period.project select.ppd-select{min-width:280px}
 .pm-portal .ppd-btn-primary{background:linear-gradient(180deg,#1a7cf5,#0f6df0);color:#fff;border-color:#0c61d8;box-shadow:0 6px 16px rgba(15,109,240,.22)}
 .pm-portal .ppd-btn-ghost{height:34px;padding:0 11px}
 .pm-portal .ppd-banner{border:1px solid #dbe7f4;background:#f5f9fd;border-radius:10px;padding:10px 12px;font-size:12px;color:#4d6685;margin-bottom:12px}
@@ -143,8 +146,8 @@
 .pm-portal .ppd-legend-row i{width:9px;height:9px;border-radius:50%}
 .pm-portal .ppd-chart{padding:8px 10px 12px;height:260px}
 .pm-portal .ppd-link{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:750;color:#0f6df0;text-decoration:none}
-.pm-portal .ppd-main{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(280px,.85fr);gap:12px;margin-bottom:14px;align-items:start}
-.pm-portal .ppd-side{display:grid;gap:12px}
+.pm-portal .ppd-main{display:block;margin-bottom:14px}
+.pm-portal .ppd-side{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start}
 .pm-portal .ppd-filters{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px;border-bottom:1px solid #eef2f7}
 .pm-portal .ppd-search{height:34px;border:1px solid #e0e7ef;border-radius:9px;display:flex;align-items:center;gap:7px;padding:0 10px;background:#f8fafc;min-width:220px;flex:1}
 .pm-portal .ppd-search input{border:0;outline:0;background:transparent;width:100%;font-size:12px;color:#31485f}
@@ -205,7 +208,7 @@
 .pm-portal .ppd-ai-btn{display:inline-flex;align-items:center;gap:5px;height:34px;padding:0 12px;border-radius:9px;background:#fff;border:1px solid #cfe0f8;color:#0f6df0;font-size:12px;font-weight:750;text-decoration:none;white-space:nowrap}
 .pm-portal .ppd-meta{font-size:10px;color:#8494a8;padding:0 2px 8px}
 @media(max-width:1400px){.pm-portal .ppd-kpi-row{grid-template-columns:repeat(3,1fr)}.pm-portal .ppd-kpi-row-sm{grid-template-columns:repeat(3,1fr)}.pm-portal .ppd-charts{grid-template-columns:1fr}}
-@media(max-width:1100px){.pm-portal .ppd-main{grid-template-columns:1fr}.pm-portal .ppd-header{flex-direction:column;align-items:flex-start}.pm-portal .ppd-donut-wrap{grid-template-columns:1fr}.pm-portal .ppd-ai{grid-template-columns:44px 1fr}}
+@media(max-width:1100px){.pm-portal .ppd-side{grid-template-columns:1fr}.pm-portal .ppd-header{flex-direction:column;align-items:flex-start}.pm-portal .ppd-donut-wrap{grid-template-columns:1fr}.pm-portal .ppd-ai{grid-template-columns:44px 1fr}}
 @media(max-width:700px){.pm-portal .ppd-kpi-row,.pm-portal .ppd-kpi-row-sm{grid-template-columns:1fr 1fr}.pm-portal .ppd-ai{grid-template-columns:1fr}.pm-portal .ppd-ai-btn{justify-self:start}}
 
 /* ---- Projects Register Figma ---- */

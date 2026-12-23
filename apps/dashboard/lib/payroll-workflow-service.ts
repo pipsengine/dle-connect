@@ -7,7 +7,8 @@ import {
   payrollPeriodLabel,
   reopenPayrollPeriodRecord,
 } from '@/lib/payroll-period-store';
-import { calculatePayrollForPeriod } from '@/lib/payroll-calculation-service';
+import { buildPayrollCalculationFromSnapshot, calculatePayrollForPeriod } from '@/lib/payroll-calculation-service';
+import { PAYSLIP_REQUIRES_RELEASED_RESULT, recordsForPayslipPublication } from '@/lib/payroll-payslip-publication';
 import { persistAppliedPayrollSchedulesToHris } from '@/lib/payroll-schedule-hris-persist';
 import { payrollExcelAmountOverlayApplies } from '@/lib/payroll-source-of-truth';
 import { assertStoredDayrateScheduleVisible } from '@/lib/dayrate-schedule-upload-sql';
@@ -17,7 +18,9 @@ import {
   appendPayrollAudit,
   capturePayrollSnapshot,
   ensurePayrollRun,
+  readPayrollSnapshot,
   ensurePayrollRunsForPeriod,
+  freezePayrollRunFx,
   getPayrollRun,
   getPayrollRunForPeriod,
   listPayrollRunsForPeriod,
@@ -51,12 +54,17 @@ import type { PayrollSessionRole } from '@/lib/payroll-session';
 import {
   clearPayrollApprovalReminder,
   clearPayrollApprovalSignoffs,
+  isPayrollRunInApproval,
   normalizePayrollApprovalAction,
+  PAYROLL_RERUN_REASON_MIN_LENGTH,
+  payrollApprovalStageGateMessage,
+  payrollApprovalSignoffsAffectedByRerun,
   resolvePayrollApprovalActionForRun,
   type PayrollApprovalStageId,
 } from '@/lib/payroll-approval-workflow';
 import {
   notifyNextPayrollApprovalStage,
+  notifyPayrollApprovalsReset,
   notifyPayrollFullyApproved,
   notifyPayrollRejected,
   notifyPayrollReleased,
@@ -145,7 +153,6 @@ const FORCE_REFRESH_ACTIONS = new Set([
   'hr-manager-approve',
   'finance-manager-approve',
   'release-run',
-  'generate-payslips',
   'post',
   'post-run',
   'close-period',
@@ -259,6 +266,15 @@ export const executePayrollWorkflowAction = async (input: WorkflowInput) => {
 
   // Calculate / create-run / validate for every schedule when pack+company are not specified.
   if (['calculate', 'create-run', 'validate-payroll'].includes(action) && processAllSchedules) {
+    if (String(reason || '').trim().length < PAYROLL_RERUN_REASON_MIN_LENGTH) {
+      const inApproval = (await listPayrollRunsForPeriod(period)).filter((item) => isPayrollRunInApproval(item));
+      if (inApproval.length) {
+        throw new Error(
+          `${inApproval.map((item) => `${item.periodLabel} (${item.status})`).join(', ')} ${inApproval.length === 1 ? 'is' : 'are'} in approval. `
+          + `Re-running clears their approvals. Enter a reason (at least ${PAYROLL_RERUN_REASON_MIN_LENGTH} characters), or re-run one pack at a time.`,
+        );
+      }
+    }
     if (payrollExcelAmountOverlayApplies(period)) await persistAppliedPayrollSchedulesToHris(period);
     const results: Array<{ run: UnifiedPayrollRun; calculation: Awaited<ReturnType<typeof calculatePayrollForPeriod>> }> = [];
     for (const scope of PAYROLL_SCHEDULE_SCOPES) {
@@ -393,12 +409,63 @@ export const executePayrollWorkflowAction = async (input: WorkflowInput) => {
     return { run, calculation: calculation as NonNullable<typeof calculation> };
   }
 
+  if (action === 'generate-payslips') {
+    if (!['Released', 'Locked', 'Posted', 'Published', 'Approved'].includes(run.status)) {
+      throw new Error('Payslips can only be published after payroll release.');
+    }
+    if (!run.bankScheduleGeneratedAt) {
+      throw new Error('Generate the bank schedule before publishing payslips.');
+    }
+    const releasedSnapshot = await readPayrollSnapshot(run.id);
+    if (!releasedSnapshot?.records?.length) throw new Error(PAYSLIP_REQUIRES_RELEASED_RESULT);
+    const releasedRecords = recordsForPayslipPublication(releasedSnapshot.records);
+    const payslipCalculation = await buildPayrollCalculationFromSnapshot(period, {
+      ...releasedSnapshot,
+      records: releasedRecords,
+    });
+    const before = run.status;
+    run.payslipsGeneratedAt = nowIso();
+    run.payslipsGeneratedBy = actor;
+    run.status = run.postedAt ? run.status : 'Published';
+    run.updatedBy = actor;
+    await savePayrollRun(run);
+    await capturePayrollSnapshot(
+      run.id,
+      action,
+      actor,
+      releasedSnapshot.summary as Record<string, unknown>,
+      releasedRecords,
+    );
+    invalidateHrisEmployeeCaches();
+    await appendPayrollArtifact(run.id, {
+      type: 'payslips',
+      label: 'Employee payslips published to ESS',
+      fileName: `payslips-${period}-${run.pack}-${run.company || 'DLE'}.json`,
+      generatedBy: actor,
+      meta: { employeeCount: payslipCalculation.summary.payrollEligible, pack: run.pack, company: run.company || 'DLE' },
+    });
+    await audit(action, before, run.status);
+    return { run, calculation: payslipCalculation };
+  }
+
+  const isRerunAction = ['calculate', 'create-run', 'validate-payroll'].includes(action);
+  const rerunReason = String(reason || '').trim();
+  const affectedSignoffs = isRerunAction ? payrollApprovalSignoffsAffectedByRerun(run) : [];
+  if (isRerunAction && isPayrollRunInApproval(run) && rerunReason.length < PAYROLL_RERUN_REASON_MIN_LENGTH) {
+    throw new Error(
+      `${run.periodLabel} is ${run.status}. Re-running it clears every approval and sends it back to Payroll for resubmission. `
+      + `Enter a reason (at least ${PAYROLL_RERUN_REASON_MIN_LENGTH} characters); the approvers will be emailed.`,
+    );
+  }
+
   calculation = await loadCalculation();
 
-  if (['calculate', 'create-run', 'validate-payroll'].includes(action)) {
+  if (isRerunAction) {
     if (payrollExcelAmountOverlayApplies(period)) await persistAppliedPayrollSchedulesToHris(period);
     assertNotBlocked(calculation.summary, action === 'validate-payroll' ? ['blocked-check'] : []);
     const before = run.status;
+    const clearsApprovals = Boolean(run.submittedAt)
+      || ['Submitted', 'Under Review', 'HR Approved', 'Finance Approved', 'CFO Approved', 'Approved', 'Revision Requested', 'Rejected'].includes(run.status);
     run.status = transitionProcessingStatus(action, run.status);
     syncRunTotals(run, calculation.summary);
     if (action === 'validate-payroll') {
@@ -408,16 +475,24 @@ export const executePayrollWorkflowAction = async (input: WorkflowInput) => {
     if (action === 'create-run') {
       run.validatedAt = run.validatedAt || nowIso();
       run.validatedBy = run.validatedBy || actor;
-      const needsApprovalReset = Boolean(run.submittedAt)
-        || ['Submitted', 'Under Review', 'HR Approved', 'Finance Approved', 'CFO Approved', 'Approved', 'Revision Requested', 'Rejected'].includes(run.status);
-      if (needsApprovalReset) {
-        clearPayrollApprovalSignoffs(run);
-      }
     }
+    if (clearsApprovals) clearPayrollApprovalSignoffs(run);
     run.updatedBy = actor;
+    const frozenFx = await freezePayrollRunFx(period);
+    if (frozenFx && !(Number(run.usdNgnFx?.rate) > 0)) run.usdNgnFx = frozenFx;
     await savePayrollRun(run);
     await capturePayrollSnapshot(run.id, action, actor, calculation.summary as unknown as Record<string, unknown>, calculation.records);
     await audit(action, before, run.status);
+    if (affectedSignoffs.length) {
+      await notifyStatus(() => notifyPayrollApprovalsReset({
+        run: run!,
+        actor,
+        reason: rerunReason,
+        previousStatus: before,
+        affected: affectedSignoffs,
+        baseUrl,
+      }));
+    }
     return { run, calculation };
   }
 
@@ -537,7 +612,7 @@ export const executePayrollWorkflowAction = async (input: WorkflowInput) => {
   if (action === 'hr-manager-approve') {
     assertNotBlocked(calculation.summary, ['blocked-check']);
     if (!isGlobalAdmin && !['Submitted', 'Under Review'].includes(run.status)) {
-      throw new Error(`HR Manager approval requires a submitted payroll run. Current status: ${run.status}.`);
+      throw new Error(payrollApprovalStageGateMessage(action, run.status) || `HR Manager approval is not available. Current status: ${run.status}.`);
     }
     const before = run.status;
     run.status = 'HR Approved';
@@ -556,7 +631,7 @@ export const executePayrollWorkflowAction = async (input: WorkflowInput) => {
   if (action === 'finance-manager-approve') {
     assertNotBlocked(calculation.summary, ['blocked-check']);
     if (!isGlobalAdmin && run.status !== 'HR Approved') {
-      throw new Error(`Finance Manager approval requires HR Manager sign-off first. Current status: ${run.status}.`);
+      throw new Error(payrollApprovalStageGateMessage(action, run.status) || `Finance Manager approval is not available. Current status: ${run.status}.`);
     }
     const before = run.status;
     run.status = 'Finance Approved';
@@ -575,7 +650,7 @@ export const executePayrollWorkflowAction = async (input: WorkflowInput) => {
   if (action === 'cfo-approve') {
     assertNotBlocked(calculation.summary, ['blocked-check']);
     if (!isGlobalAdmin && run.status !== 'Finance Approved') {
-      throw new Error(`CFO approval requires Finance Manager sign-off first. Current status: ${run.status}.`);
+      throw new Error(payrollApprovalStageGateMessage(action, run.status) || `CFO approval is not available. Current status: ${run.status}.`);
     }
     if (!isGlobalAdmin && (run.submittedBy === actor || run.createdBy === actor)) throw new Error('Self-approval is not allowed.');
     const before = run.status;
@@ -595,7 +670,7 @@ export const executePayrollWorkflowAction = async (input: WorkflowInput) => {
   if (action === 'md-ceo-approve') {
     assertNotBlocked(calculation.summary, ['blocked-check']);
     if (!isGlobalAdmin && run.status !== 'CFO Approved') {
-      throw new Error(`MD / CEO approval requires CFO sign-off first. Current status: ${run.status}.`);
+      throw new Error(payrollApprovalStageGateMessage(action, run.status) || `MD / CEO approval is not available. Current status: ${run.status}.`);
     }
     if (!isGlobalAdmin && (run.submittedBy === actor || run.createdBy === actor)) throw new Error('Self-approval is not allowed.');
     const before = run.status;
@@ -628,33 +703,6 @@ export const executePayrollWorkflowAction = async (input: WorkflowInput) => {
     invalidateHrisEmployeeCaches();
     await audit(action, before, run.status);
     await notifyStatus(() => notifyPayrollReleased({ run, actor, baseUrl }));
-    return { run, calculation };
-  }
-
-  if (action === 'generate-payslips') {
-    if (!['Released', 'Locked', 'Posted', 'Published', 'Approved'].includes(run.status)) {
-      throw new Error('Payslips can only be published after payroll release.');
-    }
-    if (!run.bankScheduleGeneratedAt) {
-      throw new Error('Generate the bank schedule before publishing payslips.');
-    }
-    const before = run.status;
-    run.payslipsGeneratedAt = nowIso();
-    run.payslipsGeneratedBy = actor;
-    run.status = run.postedAt ? run.status : 'Published';
-    run.updatedBy = actor;
-    syncRunTotals(run, calculation.summary);
-    await savePayrollRun(run);
-    await capturePayrollSnapshot(run.id, action, actor, calculation.summary as unknown as Record<string, unknown>, calculation.records);
-    invalidateHrisEmployeeCaches();
-    await appendPayrollArtifact(run.id, {
-      type: 'payslips',
-      label: 'Employee payslips published to ESS',
-      fileName: `payslips-${period}-${run.pack}-${run.company || 'DLE'}.json`,
-      generatedBy: actor,
-      meta: { employeeCount: calculation.summary.payrollEligible, pack: run.pack, company: run.company || 'DLE' },
-    });
-    await audit(action, before, run.status);
     return { run, calculation };
   }
 

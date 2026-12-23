@@ -99,7 +99,8 @@ export async function middleware(request: NextRequest) {
         || pathname.startsWith('/api/procurement')
         || pathname.startsWith('/api/projects-engineering')
         || pathname.startsWith('/api/commercial')
-        || pathname.startsWith('/api/galvanizing'))
+        || pathname.startsWith('/api/galvanizing')
+        || pathname.startsWith('/api/document-management'))
       && !canAccessRoute({ ...session, permissions }, pathname)
     ) {
       return denied(request, 403);

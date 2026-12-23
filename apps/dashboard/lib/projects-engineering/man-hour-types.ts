@@ -78,4 +78,6 @@ export type PortfolioManHourSummary = {
   budgetedHours: number;
   utilizationPct: number;
   consumedPct: number;
+  /** PM-approved hours in each YYYY-MM, for the reporting window. */
+  monthlyHours?: Array<{ month: string; hours: number }>;
 };
