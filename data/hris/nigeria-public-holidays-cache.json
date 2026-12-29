@@ -1,5 +1,5 @@
 {
-  "fetchedAt": "2026-09-10T07:40:03.196Z",
+  "fetchedAt": "2026-12-29T17:12:05.152Z",
   "sourceUrl": "https://calendar.google.com/calendar/ical/en.ng%23holiday%40group.v.calendar.google.com/public/basic.ics",
   "holidays": [
     {
@@ -942,6 +942,12 @@
       "id": "gcal-20261226_gpjk9c0aig66cr6a0jovdvp8ao_google_com",
       "label": "Boxing Day",
       "date": "2026-12-26",
+      "source": "google-calendar"
+    },
+    {
+      "id": "gcal-20261228_bsq70c3fohtjrq484c9r8kd49s_google_com",
+      "label": "Day off for Boxing Day",
+      "date": "2026-12-28",
       "source": "google-calendar"
     },
     {

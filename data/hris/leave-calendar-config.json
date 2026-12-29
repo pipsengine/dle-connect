@@ -442,6 +442,11 @@
       "date": "2026-12-26"
     },
     {
+      "id": "gcal-20261228_bsq70c3fohtjrq484c9r8kd49s_google_com",
+      "label": "Day off for Boxing Day",
+      "date": "2026-12-28"
+    },
+    {
       "id": "gcal-20270101_qiraikpj4id2sl1i81hk8u8j78_google_com",
       "label": "New Year's Day",
       "date": "2027-01-01"
@@ -763,9 +768,8 @@
     }
   ],
   "holidayFeed": {
-    "source": "cache",
+    "source": "google-calendar",
     "sourceUrl": "https://calendar.google.com/calendar/ical/en.ng%23holiday%40group.v.calendar.google.com/public/basic.ics",
-    "syncedAt": "2026-11-30T09:22:47.394Z",
-    "note": "Filtered non-statutory Google observances"
+    "syncedAt": "2026-12-29T17:12:05.173Z"
   }
 }
