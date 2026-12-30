@@ -2,7 +2,7 @@ param(
   [string]$ServerInstance = 'localhost',
   [string]$SaPassword,
   [string]$BackupCertificatePassword,
-  [string]$BackupRoot = 'C:\SQLBackups\DLE_Enterprise'
+  [string]$BackupRoot = 'F:\Backups'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -18,10 +18,12 @@ if ([string]::IsNullOrWhiteSpace($BackupCertificatePassword)) {
 $scriptRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $folders = @(
   $BackupRoot,
-  (Join-Path $BackupRoot 'Full'),
-  (Join-Path $BackupRoot 'Log'),
-  (Join-Path $BackupRoot 'Verify'),
-  (Join-Path $BackupRoot 'Keys')
+  (Join-Path $BackupRoot 'Applications'),
+  (Join-Path $BackupRoot 'SQL\Full'),
+  (Join-Path $BackupRoot 'SQL\Differential'),
+  (Join-Path $BackupRoot 'SQL\TransactionLogs'),
+  (Join-Path $BackupRoot 'SQL\Verify'),
+  (Join-Path $BackupRoot 'SQL\Keys')
 )
 
 foreach ($folder in $folders) {

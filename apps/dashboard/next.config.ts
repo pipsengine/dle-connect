@@ -40,7 +40,7 @@ const nextConfig: NextConfig = {
   output: 'standalone',
   // Windows returns EPERM when the file tracer readlinks Git pack files.
   outputFileTracingExcludes: {
-    '*': ['**/.git/**'],
+    '*': ['**/.git/**', 'F:/Backups/**', 'F:/Recovery/**', 'F:\\Backups\\**', 'F:\\Recovery\\**'],
   },
   transpilePackages: ['motion', 'motion-dom'],
   webpack: (config, {dev}) => {

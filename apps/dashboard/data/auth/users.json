@@ -27407,9 +27407,9 @@
     "passwordResetRequired": false,
     "failedAttempts": 0,
     "lockedUntil": null,
-    "lastLoginAt": "2026-12-09T16:13:10.209Z",
+    "lastLoginAt": "2026-12-30T08:40:35.627Z",
     "createdAt": "2026-06-14T12:32:30.629Z",
-    "updatedAt": "2026-12-09T16:13:10.209Z",
+    "updatedAt": "2026-12-30T08:40:35.627Z",
     "disabledAt": null,
     "deleted": false,
     "isGlobalAdmin": true

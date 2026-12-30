@@ -1,8 +1,17 @@
+import { existsSync } from 'node:fs';
 import type { BackupPolicy } from '@/lib/backup-disaster-recovery-types';
 
 /** Default on-disk backup root used when Primary Backup location is blank. */
-export const defaultBackupRoot = () =>
-  String(process.env.DLE_BACKUP_ROOT || process.env.BACKUP_ROOT || 'C:\\SQLBackups\\DLE_Enterprise').trim();
+export const defaultBackupRoot = () => {
+  const fromEnv = String(process.env.DLE_BACKUP_ROOT || process.env.BACKUP_ROOT || '').trim();
+  if (fromEnv) return fromEnv;
+  try {
+    if (existsSync('F:\\Backups')) return 'F:\\Backups';
+  } catch {
+    // Fall through to the legacy SQL backup folder.
+  }
+  return 'C:\\SQLBackups\\DLE_Enterprise';
+};
 
 /** Returns the repeating interval in ms for high-frequency schedules, else null (wall-clock schedules). */
 export const scheduleIntervalMs = (schedule: string): number | null => {

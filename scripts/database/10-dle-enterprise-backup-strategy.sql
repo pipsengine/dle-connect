@@ -33,8 +33,8 @@ END;
 GO
 
 DECLARE @BackupRoot nvarchar(260) = N'$(BACKUP_ROOT)';
-DECLARE @CertFile nvarchar(4000) = @BackupRoot + N'\Keys\DLE_Enterprise_BackupCert.cer';
-DECLARE @KeyFile nvarchar(4000) = @BackupRoot + N'\Keys\DLE_Enterprise_BackupCert_PrivateKey.pvk';
+DECLARE @CertFile nvarchar(4000) = @BackupRoot + N'\SQL\Keys\DLE_Enterprise_BackupCert.cer';
+DECLARE @KeyFile nvarchar(4000) = @BackupRoot + N'\SQL\Keys\DLE_Enterprise_BackupCert_PrivateKey.pvk';
 DECLARE @sql nvarchar(max);
 
 IF NOT EXISTS (
@@ -149,8 +149,9 @@ USE [msdb];
 GO
 
 DECLARE @BackupRoot nvarchar(260) = N'$(BACKUP_ROOT)';
-DECLARE @FullDir nvarchar(260) = @BackupRoot + N'\Full';
-DECLARE @LogDir nvarchar(260) = @BackupRoot + N'\Log';
+DECLARE @FullDir nvarchar(260) = @BackupRoot + N'\SQL\Full';
+DECLARE @LogDir nvarchar(260) = @BackupRoot + N'\SQL\TransactionLogs';
+DECLARE @DiffDir nvarchar(260) = @BackupRoot + N'\SQL\Differential';
 DECLARE @DataPath nvarchar(260) = CAST(SERVERPROPERTY('InstanceDefaultDataPath') AS nvarchar(260));
 DECLARE @LogPath nvarchar(260) = CAST(SERVERPROPERTY('InstanceDefaultLogPath') AS nvarchar(260));
 
@@ -177,7 +178,7 @@ EXEC msdb.dbo.sp_add_jobstep
   @database_name = N'master',
   @command = N'
 DECLARE @file nvarchar(4000) =
-  N''$(BACKUP_ROOT)\Full\DLE_Enterprise_FULL_'' +
+  N''$(BACKUP_ROOT)\SQL\Full\DLE_Enterprise_FULL_'' +
   REPLACE(REPLACE(CONVERT(varchar(19), SYSDATETIME(), 126), '':'', ''''), ''-'', '''') +
   N''.bak'';
 
@@ -189,7 +190,15 @@ WITH INIT,
      STATS = 10,
      ENCRYPTION (ALGORITHM = AES_256, SERVER CERTIFICATE = [DLE_Enterprise_BackupCert]);',
   @retry_attempts = 2,
-  @retry_interval = 5;
+  @retry_interval = 5,
+  @on_success_action = 3;
+
+EXEC msdb.dbo.sp_add_jobstep
+  @job_id = @jobId,
+  @step_name = N'Zip full backup files',
+  @subsystem = N'CmdExec',
+  @command = N'powershell.exe -NoProfile -NonInteractive -Command "Get-ChildItem -LiteralPath ''$(BACKUP_ROOT)\SQL\Full'' -Filter *.bak | ForEach-Object { $zip = $_.FullName + ''.zip''; if (-not (Test-Path -LiteralPath $zip) -or (Get-Item -LiteralPath $zip).LastWriteTime -lt $_.LastWriteTime) { tar.exe -a -cf $zip -C $_.DirectoryName $_.Name } }"',
+  @on_success_action = 1;
 
 EXEC msdb.dbo.sp_add_schedule
   @schedule_name = N'DLE_Enterprise - Daily 23:00 Full Backup',
@@ -237,7 +246,7 @@ BEGIN
 END;
 
 DECLARE @file nvarchar(4000) =
-  N''$(BACKUP_ROOT)\Log\DLE_Enterprise_LOG_'' +
+  N''$(BACKUP_ROOT)\SQL\TransactionLogs\DLE_Enterprise_LOG_'' +
   REPLACE(REPLACE(CONVERT(varchar(19), SYSDATETIME(), 126), '':'', ''''), ''-'', '''') +
   N''.trn'';
 
@@ -249,7 +258,15 @@ WITH INIT,
      STATS = 10,
      ENCRYPTION (ALGORITHM = AES_256, SERVER CERTIFICATE = [DLE_Enterprise_BackupCert]);',
   @retry_attempts = 2,
-  @retry_interval = 5;
+  @retry_interval = 5,
+  @on_success_action = 3;
+
+EXEC msdb.dbo.sp_add_jobstep
+  @job_id = @jobId,
+  @step_name = N'Zip transaction log backup files',
+  @subsystem = N'CmdExec',
+  @command = N'powershell.exe -NoProfile -NonInteractive -Command "Get-ChildItem -LiteralPath ''$(BACKUP_ROOT)\SQL\TransactionLogs'' -Filter *.trn | ForEach-Object { $zip = $_.FullName + ''.zip''; if (-not (Test-Path -LiteralPath $zip) -or (Get-Item -LiteralPath $zip).LastWriteTime -lt $_.LastWriteTime) { tar.exe -a -cf $zip -C $_.DirectoryName $_.Name } }"',
+  @on_success_action = 1;
 
 EXEC msdb.dbo.sp_add_schedule
   @schedule_name = N'DLE_Enterprise - Every 5 Minutes Log Backup',
@@ -355,8 +372,12 @@ EXEC msdb.dbo.sp_add_jobstep
 DECLARE @fullCutoff datetime = DATEADD(DAY, -35, GETDATE());
 DECLARE @logCutoff datetime = DATEADD(DAY, -8, GETDATE());
 
-EXEC master.dbo.xp_delete_file 0, N''$(BACKUP_ROOT)\Full'', N''bak'', @fullCutoff, 1;
-EXEC master.dbo.xp_delete_file 0, N''$(BACKUP_ROOT)\Log'', N''trn'', @logCutoff, 1;',
+EXEC master.dbo.xp_delete_file 0, N''$(BACKUP_ROOT)\SQL\Full'', N''bak'', @fullCutoff, 1;
+EXEC master.dbo.xp_delete_file 0, N''$(BACKUP_ROOT)\SQL\Full'', N''zip'', @fullCutoff, 1;
+EXEC master.dbo.xp_delete_file 0, N''$(BACKUP_ROOT)\SQL\TransactionLogs'', N''trn'', @logCutoff, 1;
+EXEC master.dbo.xp_delete_file 0, N''$(BACKUP_ROOT)\SQL\TransactionLogs'', N''zip'', @logCutoff, 1;
+EXEC master.dbo.xp_delete_file 0, N''$(BACKUP_ROOT)\SQL\Differential'', N''bak'', DATEADD(DAY, -14, GETDATE()), 1;
+EXEC master.dbo.xp_delete_file 0, N''$(BACKUP_ROOT)\SQL\Differential'', N''zip'', DATEADD(DAY, -14, GETDATE()), 1;',
   @retry_attempts = 1,
   @retry_interval = 10;
 

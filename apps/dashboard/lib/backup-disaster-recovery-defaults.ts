@@ -1,4 +1,6 @@
 import type { BackupDisasterRecoveryState, BackupPolicy } from '@/lib/backup-disaster-recovery-types';
+import { defaultCloudBackupLocation, defaultSecondaryBackupRoot } from '@/lib/backup-offsite';
+import { defaultDisasterRecoveryRoot } from '@/lib/backup-paths';
 import { defaultBackupRoot } from '@/lib/backup-schedule';
 
 export const defaultAutomatedBackupPolicies = (): BackupPolicy[] => [
@@ -17,9 +19,16 @@ export const defaultAutomatedBackupPolicies = (): BackupPolicy[] => [
     status: 'Automated',
   },
   {
+    type: 'Differential database backup',
+    schedule: 'Daily 12:00',
+    validation: 'RESTORE VERIFYONLY',
+    retention: '14 days',
+    status: 'Automated',
+  },
+  {
     type: 'Application backup',
-    schedule: 'Every 15 minutes',
-    validation: 'Manifest reconciliation',
+    schedule: 'Daily 22:00',
+    validation: 'Archive integrity check',
     retention: '14 days',
     status: 'Automated',
   },
@@ -33,6 +42,7 @@ export const defaultAutomatedBackupPolicies = (): BackupPolicy[] => [
 ];
 
 const defaultPrimaryLocation = () => defaultBackupRoot();
+const defaultDisasterRecoveryLocation = () => defaultDisasterRecoveryRoot();
 
 export const defaultBackupDisasterRecoveryState = (): BackupDisasterRecoveryState => ({
   schemaVersion: 1,
@@ -40,9 +50,9 @@ export const defaultBackupDisasterRecoveryState = (): BackupDisasterRecoveryStat
   backupPolicies: defaultAutomatedBackupPolicies(),
   replicationTargets: [
     { target: 'Primary Backup', location: defaultPrimaryLocation(), status: 'Configured', lastCopy: '', lag: '' },
-    { target: 'Secondary Backup', location: '', status: 'Not configured', lastCopy: '', lag: '' },
-    { target: 'Disaster Recovery Backup', location: '', status: 'Not configured', lastCopy: '', lag: '' },
-    { target: 'Cloud Backup', location: '', status: 'Not configured', lastCopy: '', lag: '' },
+    { target: 'Secondary Backup', location: defaultSecondaryBackupRoot(), status: defaultSecondaryBackupRoot() ? 'Configured' : 'Not configured', lastCopy: '', lag: '' },
+    { target: 'Disaster Recovery Backup', location: defaultDisasterRecoveryLocation(), status: defaultDisasterRecoveryLocation() ? 'Configured' : 'Not configured', lastCopy: '', lag: '' },
+    { target: 'Cloud Backup', location: defaultCloudBackupLocation(), status: defaultCloudBackupLocation() ? 'Configured' : 'Not configured', lastCopy: '', lag: '' },
   ],
   executionQueue: [],
   failureRecoveryRules: [],

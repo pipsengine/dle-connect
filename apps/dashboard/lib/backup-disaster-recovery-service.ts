@@ -5,6 +5,15 @@ import { getDleEnterpriseDbPool } from '@/lib/dle-enterprise-db';
 import { readBackupDisasterRecoveryState, validateBackupPolicies, writeBackupDisasterRecoveryState } from '@/lib/backup-disaster-recovery-store';
 import { computeNextRun, defaultBackupRoot, isAutomatedPolicy } from '@/lib/backup-schedule';
 import { runApplicationFileBackup } from '@/lib/application-backup-service';
+import {
+  backupRootFromLocation,
+  defaultDisasterRecoveryRoot,
+  payrollCutoverDirectory as resolvePayrollCutoverDirectory,
+  sqlDifferentialBackupDirectory,
+  sqlFullBackupDirectory,
+  sqlLogBackupDirectory,
+} from '@/lib/backup-paths';
+import { finalizeBackupArtifacts } from '@/lib/backup-zip';
 import type {
   BackupDisasterRecoveryState,
   BackupExecutionJob,
@@ -47,19 +56,38 @@ const backupFilePath = (location: string, databaseName: string) => {
   const cleaned = location.trim();
   if (/\.bak$/i.test(cleaned)) return cleaned;
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
-  const separator = cleaned.endsWith('\\') || cleaned.endsWith('/') ? '' : '\\';
-  return `${cleaned}${separator}${databaseName}_FULL_${stamp}.bak`;
+  const directory = sqlFullBackupDirectory(cleaned);
+  return `${directory}\\${databaseName}_FULL_${stamp}.bak`;
 };
 
-const backupDirectory = (location: string) => (/\.bak$/i.test(location.trim()) ? path.win32.dirname(location.trim()) : location.trim());
+const backupDirectory = (location: string) => {
+  const cleaned = location.trim();
+  if (/\.(bak|trn|zip)$/i.test(cleaned)) return path.win32.dirname(cleaned);
+  return cleaned;
+};
+
+const recoveryLocationFromState = (state: BackupDisasterRecoveryState) => {
+  const configured = state.replicationTargets.find((target) => target.target === 'Disaster Recovery Backup')?.location.trim();
+  return configured || defaultDisasterRecoveryRoot();
+};
+
+const finalizeSqlBackupArtifacts = async (filePath: string, primaryLocation: string, recoveryLocation: string) => {
+  const finalized = await finalizeBackupArtifacts({
+    sourcePath: filePath,
+    primaryRoot: backupRootFromLocation(primaryLocation),
+    recoveryRoot: recoveryLocation,
+  });
+  return finalized.zipPath;
+};
 
 /** Create backup folder on the SQL Server host — not on the app server. */
 const ensureSqlServerBackupDirectory = async (pool: sql.ConnectionPool, directory: string) => {
   const cleaned = directory.trim();
   if (!cleaned) throw new Error('Backup location is empty.');
-  await pool.request()
-    .input('DirPath', sql.NVarChar(4000), cleaned)
-    .query(`
+  try {
+    await pool.request()
+      .input('DirPath', sql.NVarChar(4000), cleaned)
+      .query(`
 BEGIN TRY
   EXEC master.dbo.xp_create_subdir @DirPath;
 END TRY
@@ -67,6 +95,22 @@ BEGIN CATCH
   IF ERROR_NUMBER() NOT IN (183, 517) THROW;
 END CATCH
 `);
+  } catch (error) {
+    if (existsSync(cleaned)) return;
+    try {
+      const exists = await pool.request()
+        .input('DirPath', sql.NVarChar(4000), cleaned)
+        .query(`
+DECLARE @fileExists int = 0;
+EXEC master.dbo.xp_fileexist @DirPath, @fileExists OUTPUT;
+SELECT @fileExists AS fileExists;
+`);
+      if (Number(exists.recordset?.[0]?.fileExists) === 1) return;
+    } catch {
+      // Fall through to the original directory-creation error.
+    }
+    throw error;
+  }
 };
 
 /** Best-effort local folder creation for paths reachable from the app host. Failures are ignored for SQL Server paths. */
@@ -126,11 +170,8 @@ const targetWithPrimary = (state: BackupDisasterRecoveryState) => {
 
 export const resolvePrimaryBackupTarget = (state: BackupDisasterRecoveryState) => targetWithPrimary(state);
 
-const payrollCutoverDirectory = (baseLocation: string, payrollPeriod: string) => {
-  const base = backupDirectory(baseLocation);
-  const periodToken = payrollPeriod.replace(/[^0-9-]/g, '') || 'period';
-  return `${base}\\PayrollCutover\\${periodToken}`;
-};
+const payrollCutoverDirectory = (baseLocation: string, payrollPeriod: string) =>
+  resolvePayrollCutoverDirectory(baseLocation, payrollPeriod);
 
 export const payrollCutoverBackupFilePath = (baseLocation: string, payrollPeriod: string, databaseName = DATABASE_NAME) => {
   const directory = payrollCutoverDirectory(baseLocation, payrollPeriod);
@@ -172,8 +213,8 @@ const executeDleEnterpriseBackupToPath = async (actor: string, filePath: string,
 
   const startedMs = Date.now();
   try {
-    await ensureSqlServerBackupDirectory(pool, backupDirectory(filePath));
     ensureLocalBackupDirectory(filePath);
+    await ensureSqlServerBackupDirectory(pool, backupDirectory(filePath));
 
     const request = pool.request();
     (request as typeof request & { timeout: number }).timeout = Number(process.env.DLE_ENTERPRISE_BACKUP_TIMEOUT_MS || 900000);
@@ -186,10 +227,16 @@ EXEC sp_executesql @BackupSql, N'@BackupPath nvarchar(4000)', @BackupPath = @Bac
 RESTORE VERIFYONLY FROM DISK = @BackupPath WITH CHECKSUM;
 `);
 
+    const latestAfterBackup = await readBackupDisasterRecoveryState();
+    const zipPath = await finalizeSqlBackupArtifacts(
+      filePath,
+      targetWithPrimary(latestAfterBackup)?.location || backupDirectory(filePath),
+      recoveryLocationFromState(latestAfterBackup),
+    );
     const completedAt = new Date().toISOString();
     const elapsedSeconds = Math.max(1, Math.round((Date.now() - startedMs) / 1000));
     const latest = await readBackupDisasterRecoveryState();
-    const successMessage = `Backup completed in ${elapsedSeconds}s. Verified with RESTORE VERIFYONLY.`;
+    const successMessage = `Backup completed in ${elapsedSeconds}s. Verified with RESTORE VERIFYONLY. Zip copy: ${zipPath}.`;
     const next = await writeBackupDisasterRecoveryState({
       ...latest,
       lastOperation: {
@@ -203,7 +250,7 @@ RESTORE VERIFYONLY FROM DISK = @BackupPath WITH CHECKSUM;
       executionQueue: compact([jobRecord(context.jobLabel, 'Completed', filePath, completedAt), ...latest.executionQueue.filter((job) => job.status !== 'Running')], 20),
       restoreReadiness: compact([restoreRecord(filePath, completedAt, 'Passed'), ...latest.restoreReadiness], 20),
       incidents: latest.incidents.filter((incident) => !/full database backup|mkdir|EINVAL/i.test(incident.message)),
-      audit: compact([{ at: completedAt, actor, action: context.successAuditAction, detail: filePath }, ...latest.audit], 100),
+      audit: compact([{ at: completedAt, actor, action: context.successAuditAction, detail: `${filePath} | ${zipPath}` }, ...latest.audit], 100),
     }, actor);
     return { filePath, completedAt, elapsedSeconds, state: await enrichBackupDisasterRecoveryState(next) };
   } catch (error) {
@@ -653,8 +700,8 @@ const executeSqlBackupCommand = async (
 
   const startedMs = Date.now();
   try {
-    await ensureSqlServerBackupDirectory(pool, backupDirectory(filePath));
     ensureLocalBackupDirectory(filePath);
+    await ensureSqlServerBackupDirectory(pool, backupDirectory(filePath));
     const databaseResult = await pool.request().query('SELECT DB_NAME() AS databaseName');
     const databaseName = String(databaseResult.recordset[0]?.databaseName || DATABASE_NAME);
     const request = pool.request();
@@ -663,10 +710,16 @@ const executeSqlBackupCommand = async (
       .input('BackupPath', sql.NVarChar(4000), filePath)
       .query(buildSql(databaseName));
 
+    const latestAfterBackup = await readBackupDisasterRecoveryState();
+    const zipPath = await finalizeSqlBackupArtifacts(
+      filePath,
+      targetWithPrimary(latestAfterBackup)?.location || backupDirectory(filePath),
+      recoveryLocationFromState(latestAfterBackup),
+    );
     const completedAt = new Date().toISOString();
     const elapsedSeconds = Math.max(1, Math.round((Date.now() - startedMs) / 1000));
     const latest = await readBackupDisasterRecoveryState();
-    const successMessage = `Backup completed in ${elapsedSeconds}s.`;
+    const successMessage = `Backup completed in ${elapsedSeconds}s. Zip copy: ${zipPath}.`;
     const next = await writeBackupDisasterRecoveryState({
       ...latest,
       lastOperation: {
@@ -678,7 +731,7 @@ const executeSqlBackupCommand = async (
       serviceMetrics: metricSnapshot('Completed', successMessage, completedAt),
       executionQueue: compact([jobRecord(context.jobLabel, 'Completed', filePath, completedAt), ...latest.executionQueue.filter((job) => job.status !== 'Running')], 20),
       incidents: latest.incidents.filter((incident) => !/log backup|differential backup/i.test(incident.message)),
-      audit: compact([{ at: completedAt, actor, action: context.successAuditAction, detail: filePath }, ...latest.audit], 100),
+      audit: compact([{ at: completedAt, actor, action: context.successAuditAction, detail: `${filePath} | ${zipPath}` }, ...latest.audit], 100),
     }, actor);
     return { filePath, completedAt, elapsedSeconds, state: await enrichBackupDisasterRecoveryState(next) };
   } catch (error) {
@@ -706,8 +759,7 @@ export const runDleEnterpriseLogBackup = async (actor: string) => {
   const state = await readBackupDisasterRecoveryState();
   const target = targetWithPrimary(state);
   if (!target?.location.trim()) throw new Error('Configure at least one backup location before running a log backup.');
-  const base = backupDirectory(target.location);
-  const filePath = `${base}\\Log\\DLE_Enterprise_LOG_${stampToken()}.trn`;
+  const filePath = `${sqlLogBackupDirectory(target.location)}\\DLE_Enterprise_LOG_${stampToken()}.trn`;
   return executeSqlBackupCommand(actor, filePath, {
     operationType: 'log-backup',
     jobLabel: 'DLE_Enterprise Transaction Log Backup',
@@ -732,8 +784,7 @@ export const runDleEnterpriseDifferentialBackup = async (actor: string) => {
   const state = await readBackupDisasterRecoveryState();
   const target = targetWithPrimary(state);
   if (!target?.location.trim()) throw new Error('Configure at least one backup location before running a differential backup.');
-  const base = backupDirectory(target.location);
-  const filePath = `${base}\\Diff\\DLE_Enterprise_DIFF_${stampToken()}.bak`;
+  const filePath = `${sqlDifferentialBackupDirectory(target.location)}\\DLE_Enterprise_DIFF_${stampToken()}.bak`;
   return executeSqlBackupCommand(actor, filePath, {
     operationType: 'differential-backup',
     jobLabel: 'DLE_Enterprise Differential Backup',
@@ -773,6 +824,7 @@ export const runApplicationBackup = async (
       primaryLocation: target.location,
       kind,
       retention,
+      recoveryLocation: recoveryLocationFromState(state),
     });
     const completedAt = new Date().toISOString();
     const latest = await readBackupDisasterRecoveryState();
@@ -786,7 +838,7 @@ export const runApplicationBackup = async (
       },
       serviceMetrics: metricSnapshot('Completed', result.message, completedAt),
       executionQueue: compact([jobRecord(jobLabel, 'Completed', result.targetDir, completedAt, 'DLE Backup Scheduler'), ...latest.executionQueue.filter((job) => job.status !== 'Running')], 20),
-      audit: compact([{ at: completedAt, actor, action: `${jobLabel} completed`, detail: result.targetDir }, ...latest.audit], 100),
+      audit: compact([{ at: completedAt, actor, action: `${jobLabel} completed`, detail: `${result.targetDir} | ${result.zipPath}` }, ...latest.audit], 100),
     }, actor);
     return { ...result, completedAt, state: await enrichBackupDisasterRecoveryState(next) };
   } catch (error) {

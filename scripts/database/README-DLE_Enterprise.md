@@ -12,7 +12,7 @@ $env:DLE_ENTERPRISE_SA_PASSWORD = '<secure password>'
   -ServerInstance localhost `
   -SaPassword $env:DLE_ENTERPRISE_SA_PASSWORD `
   -BackupCertificatePassword $env:DLE_ENTERPRISE_SA_PASSWORD `
-  -BackupRoot 'C:\SQLBackups\DLE_Enterprise'
+  -BackupRoot 'F:\Backups'
 ```
 
 ## Backup Policy
@@ -29,7 +29,13 @@ $env:DLE_ENTERPRISE_SA_PASSWORD = '<secure password>'
 
 ## Storage Recommendations
 
-- Keep `C:\SQLBackups\DLE_Enterprise` on storage separate from SQL data and log files in production.
+- Keep backups on the dedicated `F:` (`DLEBACKUP`) volume:
+  - `F:\Backups\SQL\Full`
+  - `F:\Backups\SQL\Differential`
+  - `F:\Backups\SQL\TransactionLogs`
+  - `F:\Backups\Applications`
+  - `F:\Recovery` for disaster-recovery copies
+- Every backup artifact is stored with a matching `.zip` beside the original file or folder.
 - Replicate backup files off-host after each successful job, ideally to immutable/object storage.
 - Restrict the `Keys` folder to SQL Server service account and DBA administrators only.
 - Store a separate offline copy of:
@@ -70,9 +76,13 @@ The dashboard also runs `DLE Backup Scheduler` (see `apps/dashboard/lib/backup-s
 - Re-enables SQL Agent DLE backup jobs when the scheduler ticks or policies are saved
 - Default near-real-time log policy: every 5 minutes
 - Default full database policy: Daily 23:00
-- Default application file backup: every 15 minutes to `{Primary Backup}\Application\`
+- Default application file backup: daily 22:00 full repository snapshot to `{Primary Backup}\Applications\application\` plus a matching `.zip`
+- Full repository snapshots include source, `.git`, and live `data\` stores. `node_modules` and `.next` are excluded because they can be rebuilt.
+- Default full database files: `{Primary Backup}\SQL\Full\` plus a matching `.zip`
+- Default transaction log files: `{Primary Backup}\SQL\TransactionLogs\` plus a matching `.zip`
+- Default differential files: `{Primary Backup}\SQL\Differential\` plus a matching `.zip`
 
-Configure the **Primary Backup** location (defaults to `DLE_BACKUP_ROOT` / `BACKUP_ROOT` / `C:\SQLBackups\DLE_Enterprise`) before automated runs succeed.
+Configure the **Primary Backup** location (defaults to `DLE_BACKUP_ROOT` / `BACKUP_ROOT` / `F:\Backups`) before automated runs succeed. Disaster-recovery copies go to `DLE_BACKUP_DR_ROOT` / `F:\Recovery`.
 
 Set policy **Status = Automated** for schedules to fire. Use **Run Schedules Now** to force an immediate pass.
 ## Payroll cutover backups (HRIS)
@@ -80,7 +90,7 @@ Set policy **Status = Automated** for schedules to fire. Use **Run Schedules Now
 When a payroll period is fully posted and closed through the payroll workflow, HRIS automatically:
 
 1. Runs a **verified full database backup** (`BACKUP DATABASE` + `RESTORE VERIFYONLY`)
-2. Stores the file under `{Primary Backup}\PayrollCutover\{YYYY-MM}\`
+2. Stores the file under `{Primary Backup}\SQL\Full\PayrollCutover\{YYYY-MM}\` with a matching `.zip`
 3. Records the cutover in Backup & Disaster Recovery audit history
 4. **Blocks opening the next payroll period** until that verified backup exists
 

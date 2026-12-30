@@ -1,6 +1,10 @@
 import sql from 'mssql';
 import { getDleEnterpriseDbPool } from '@/lib/dle-enterprise-db';
 import { defaultBackupDisasterRecoveryState } from '@/lib/backup-disaster-recovery-defaults';
+import { defaultCloudBackupLocation, defaultSecondaryBackupRoot } from '@/lib/backup-offsite';
+import { defaultDisasterRecoveryRoot } from '@/lib/backup-paths';
+import { defaultBackupRoot } from '@/lib/backup-schedule';
+import { existsSync } from 'node:fs';
 import type { BackupAuditEvent, BackupDisasterRecoveryState, BackupPolicy } from '@/lib/backup-disaster-recovery-types';
 
 const STATE_KEY = 'backup-disaster-recovery-centre';
@@ -9,6 +13,23 @@ const SEEDED_METRIC_LABELS = new Set(['Backup Service', 'Health Check', 'Storage
 const SEEDED_QUEUE_JOBS = new Set(['Transaction Log Backup', 'Health Probe', 'Document Repository Backup', 'Full Database Backup']);
 const SEEDED_RESTORE_CONTROLS = new Set(['Full database restore drill', 'Document repository recovery', 'Configuration rollback package', 'RPO / RTO status']);
 const SEEDED_REPLICATION_LOCATIONS = new Set(['D:\\DLE_Backups', '\\\\BackupServer\\DLEConnect', '\\\\DRServer\\DLEConnect', 'Azure Blob Storage']);
+const OBSOLETE_PRIMARY_LOCATIONS = new Set(['g:\\dle_connect', 'c:\\sqlbackups\\dle_enterprise']);
+
+const locationRootExists = (location: string) => {
+  const cleaned = location.trim();
+  if (!cleaned || cleaned.startsWith('\\\\')) return Boolean(cleaned);
+  const root = cleaned.slice(0, 2);
+  if (/^[a-zA-Z]:$/.test(root) && !existsSync(`${root}\\`)) return false;
+  return true;
+};
+
+const resolveConfiguredLocation = (location: string, fallback: string) => {
+  const cleaned = String(location || '').trim();
+  if (!cleaned) return fallback;
+  if (OBSOLETE_PRIMARY_LOCATIONS.has(cleaned.replace(/[\\/]+$/, '').toLowerCase())) return fallback || cleaned;
+  if (!locationRootExists(cleaned) && fallback) return fallback;
+  return cleaned;
+};
 
 const POLICY_TYPE_ALIASES: Record<string, string> = {
   'database full backup': 'Full database backup',
@@ -77,17 +98,35 @@ export const validateBackupPolicies = (policies: BackupPolicy[]) => {
 const normalizeState = (value: unknown): BackupDisasterRecoveryState => {
   const fallback = defaultBackupDisasterRecoveryState();
   const parsed = value && typeof value === 'object' ? value as Partial<BackupDisasterRecoveryState> : {};
+  const defaultPrimary = fallback.replicationTargets.find((item) => item.target === 'Primary Backup')?.location || defaultBackupRoot();
+  const defaultRecovery = fallback.replicationTargets.find((item) => item.target === 'Disaster Recovery Backup')?.location || defaultDisasterRecoveryRoot();
   const replicationTargets = Array.isArray(parsed.replicationTargets) ? parsed.replicationTargets.map((target) => {
     if (target && SEEDED_REPLICATION_LOCATIONS.has(target.location)) {
       return { ...target, location: '', status: 'Not configured', lastCopy: '', lag: '' };
     }
-    if (target?.target === 'Primary Backup' && !String(target.location || '').trim()) {
-      const location = fallback.replicationTargets.find((item) => item.target === 'Primary Backup')?.location || '';
+    if (target?.target === 'Primary Backup') {
+      const location = resolveConfiguredLocation(target.location, defaultPrimary);
+      return {
+        ...target,
+        location,
+        status: location ? (target.status === 'Verified' ? target.status : 'Configured') : 'Not configured',
+      };
+    }
+    if (target?.target === 'Disaster Recovery Backup') {
+      const location = resolveConfiguredLocation(target.location, defaultRecovery);
       return {
         ...target,
         location,
         status: location ? 'Configured' : 'Not configured',
       };
+    }
+    if (target?.target === 'Secondary Backup' && !String(target.location || '').trim()) {
+      const location = defaultSecondaryBackupRoot();
+      return { ...target, location, status: location ? 'Configured' : 'Not configured' };
+    }
+    if (target?.target === 'Cloud Backup' && !String(target.location || '').trim()) {
+      const location = defaultCloudBackupLocation();
+      return { ...target, location, status: location ? 'Configured' : 'Not configured' };
     }
     if (target?.location?.trim() && target.status === 'Not configured') {
       return { ...target, status: 'Configured' };
@@ -98,13 +137,19 @@ const normalizeState = (value: unknown): BackupDisasterRecoveryState => {
   const cleanedPolicies = Array.isArray(parsed.backupPolicies)
     ? parsed.backupPolicies.map(cleanPolicy).filter((policy) => Boolean(policy.type))
     : [];
+  const mergedPolicies = cleanedPolicies.length
+    ? [
+      ...cleanedPolicies,
+      ...fallback.backupPolicies.filter((policy) => !cleanedPolicies.some((item) => item.type.trim().toLowerCase() === policy.type.trim().toLowerCase())),
+    ]
+    : fallback.backupPolicies;
 
   return {
     ...fallback,
     ...parsed,
     schemaVersion: 1,
     serviceMetrics: Array.isArray(parsed.serviceMetrics) ? parsed.serviceMetrics.filter((metric) => !SEEDED_METRIC_LABELS.has(metric.label)) : fallback.serviceMetrics,
-    backupPolicies: cleanedPolicies.length ? cleanedPolicies : fallback.backupPolicies,
+    backupPolicies: mergedPolicies,
     replicationTargets: replicationTargets.length ? replicationTargets : fallback.replicationTargets,
     executionQueue: Array.isArray(parsed.executionQueue) ? parsed.executionQueue.filter((job) => !SEEDED_QUEUE_JOBS.has(job.job)) : fallback.executionQueue,
     failureRecoveryRules: Array.isArray(parsed.failureRecoveryRules) ? parsed.failureRecoveryRules : fallback.failureRecoveryRules,

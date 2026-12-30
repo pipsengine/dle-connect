@@ -1,4 +1,3931 @@
 {
-  "settlements": [],
-  "updatedAt": "2026-09-08T16:00:00.000Z"
+  "settlements": [
+    {
+      "id": "FPS-202609-P0370",
+      "period": "2026-09",
+      "employeeId": "P0370",
+      "employeeCode": "P0370",
+      "employeeName": "Mr JOHN EJEMBI OCHIGBO",
+      "department": "PRODUCTION",
+      "employmentType": "Permanent",
+      "jobTitle": "PJT09 - CONSTRUCTION SUPERITENDENT",
+      "grade": "MGT7",
+      "currency": "NGN",
+      "basicSalary": 364631.22,
+      "allowanceMonthly": 1093893.67,
+      "grossSalary": 1458524.89,
+      "dateOfJoining": null,
+      "serviceLength": "10 Years 0 Months",
+      "exitType": "Resignation",
+      "resignationDate": "2026-08-10",
+      "lastWorkingDay": "2026-09-09",
+      "noticePeriod": "1 Month",
+      "reasonForLeaving": "Career Growth",
+      "remarks": "",
+      "lastRegularPayroll": "Sep 2026",
+      "nextPayrollExcluded": true,
+      "status": "Approved",
+      "clearance": [
+        {
+          "id": "hr",
+          "label": "HR Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "it",
+          "label": "IT Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "finance",
+          "label": "Finance Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "admin",
+          "label": "Administration",
+          "status": "Pending"
+        },
+        {
+          "id": "asset",
+          "label": "Asset Return",
+          "status": "Pending",
+          "note": "Laptop outstanding."
+        },
+        {
+          "id": "access",
+          "label": "Access Deactivation",
+          "status": "Completed"
+        },
+        {
+          "id": "handover",
+          "label": "Handover Checklist",
+          "status": "Completed"
+        }
+      ],
+      "approvalStages": [
+        {
+          "id": "prep",
+          "label": "Payroll Preparation",
+          "status": "Completed"
+        },
+        {
+          "id": "hr",
+          "label": "HR Manager Approval",
+          "status": "Completed"
+        },
+        {
+          "id": "applied",
+          "label": "Payroll Applied & Employee Exited",
+          "status": "Completed"
+        }
+      ],
+      "earnings": [
+        {
+          "id": "gross-salary",
+          "label": "Gross Salary",
+          "description": "Pro-rated basic salary plus package allowances",
+          "policyBasis": "Actual days worked / pro-rated package",
+          "periodDays": "9 days",
+          "amount": 423861.91,
+          "remarks": "Prorated package lines for 9/30 days",
+          "included": true
+        },
+        {
+          "id": "outstanding-salary",
+          "label": "Outstanding Salary",
+          "description": "Unpaid salary (if any)",
+          "policyBasis": "Payroll records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "unpaid-arrears",
+          "label": "Unpaid Salary / Arrears",
+          "description": "Salary arrears due",
+          "policyBasis": "Payroll records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "leave-encashment",
+          "label": "Leave Encashment",
+          "description": "Unused annual leave (terminal benefit)",
+          "policyBasis": "HR / Payroll exit policy",
+          "periodDays": "20 days",
+          "amount": 0,
+          "remarks": "Daily basic × 20 unused days",
+          "included": true
+        },
+        {
+          "id": "overtime",
+          "label": "Overtime",
+          "description": "Approved overtime",
+          "policyBasis": "Timesheet records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "bonus",
+          "label": "Bonus / Commission",
+          "description": "Outstanding bonus/commission",
+          "policyBasis": "Approval records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "gratuity",
+          "label": "Gratuity",
+          "description": "Terminal gratuity benefit",
+          "policyBasis": "1× monthly basic × completed years (min 5 yrs)",
+          "periodDays": "10 yrs",
+          "amount": 2727650.3,
+          "remarks": "September 2026 salary schedule gratuity",
+          "included": true
+        },
+        {
+          "id": "severance",
+          "label": "Severance / Retrenchment Pay",
+          "description": "Terminal severance where exit type qualifies",
+          "policyBasis": "Company exit policy",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "Not applicable for this exit type",
+          "included": false
+        },
+        {
+          "id": "notice-pay",
+          "label": "Notice Pay (In Lieu)",
+          "description": "Employer pay in lieu of notice",
+          "policyBasis": "Exit case",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "Use Notice Period Recovery under deductions if employee short-serves",
+          "included": true
+        }
+      ],
+      "deductions": [
+        {
+          "id": "staff-loan",
+          "label": "Staff Loan Balance",
+          "description": "Outstanding staff loan",
+          "policyBasis": "Loan register",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "cash-advance",
+          "label": "Unretired Cash Advance",
+          "description": "Open cash advances",
+          "policyBasis": "Treasury records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "notice-recovery",
+          "label": "Notice Period Recovery",
+          "description": "Unserved notice days recovered from final pay",
+          "policyBasis": "Exit / resignation case",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "No unserved notice days",
+          "included": true
+        },
+        {
+          "id": "other-deductions",
+          "label": "Other Deductions",
+          "description": "Other recoveries",
+          "policyBasis": "HR / Finance",
+          "periodDays": "-",
+          "amount": 179690.27,
+          "remarks": "-",
+          "included": true
+        }
+      ],
+      "statutory": [
+        {
+          "id": "paye",
+          "label": "PAYE",
+          "description": "Pay-as-you-earn tax",
+          "policyBasis": "Statutory",
+          "periodDays": "9 days",
+          "amount": 47514.65,
+          "remarks": "PAYE on prorated earnings for the days worked",
+          "included": true
+        },
+        {
+          "id": "pension",
+          "label": "Pension (Employee)",
+          "description": "Employee pension contribution",
+          "policyBasis": "Statutory",
+          "periodDays": "9 days",
+          "amount": 21002.76,
+          "remarks": "8% of prorated basic, housing and transport",
+          "included": true
+        },
+        {
+          "id": "nhf",
+          "label": "NHF",
+          "description": "National Housing Fund",
+          "policyBasis": "Statutory",
+          "periodDays": "9 days",
+          "amount": 0,
+          "remarks": "Not applicable for this employee",
+          "included": false
+        }
+      ],
+      "comments": [
+        {
+          "id": "cmt-1789663539431-0",
+          "body": "Submitted for HR Manager approval. Email sent to olamidebadetan@dormanlongeng.com.",
+          "actor": "Ms OLAMIDE VICTORIA BADETAN",
+          "createdAt": "2026-09-17T16:45:39.431Z"
+        },
+        {
+          "id": "cmt-1789746467964-0",
+          "body": "Approved. Posted as Sep 2026 payroll and employee marked Inactive.",
+          "actor": "Ms OLAMIDE VICTORIA BADETAN",
+          "createdAt": "2026-09-18T15:47:47.964Z"
+        }
+      ],
+      "createdAt": "2026-09-17T16:41:29.165Z",
+      "updatedAt": "2026-09-28T13:41:51.076Z",
+      "createdBy": "Ms OLAMIDE VICTORIA BADETAN",
+      "updatedBy": "Ms OLAMIDE VICTORIA BADETAN",
+      "hrManagerName": "Ms OLAMIDE VICTORIA BADETAN",
+      "hrManagerCode": "P0432",
+      "notifyDetail": "Email sent to olamidebadetan@dormanlongeng.com.",
+      "approvedAt": "2026-09-18T15:47:47.963Z",
+      "approvedBy": "Ms OLAMIDE VICTORIA BADETAN",
+      "payrollAppliedAt": "2026-09-18T15:47:48.225Z",
+      "deactivatedAt": "2026-09-18T15:47:48.225Z"
+    },
+    {
+      "id": "FPS-202609-P0459",
+      "period": "2026-09",
+      "employeeId": "P0459",
+      "employeeCode": "P0459",
+      "employeeName": "FATUROTI ISAAC GBOLAHAN",
+      "department": "HUMAN RESOURCES",
+      "employmentType": "Permanent",
+      "jobTitle": "HRG - HR GENERALIST",
+      "grade": "SS5",
+      "currency": "NGN",
+      "basicSalary": 320389.72,
+      "allowanceMonthly": 492671.63,
+      "grossSalary": 813061.35,
+      "dateOfJoining": null,
+      "serviceLength": "0 Years 0 Months",
+      "exitType": "Resignation",
+      "resignationDate": "2026-08-10",
+      "lastWorkingDay": "2026-09-10",
+      "noticePeriod": "1 Month",
+      "reasonForLeaving": "Career Growth",
+      "remarks": "",
+      "lastRegularPayroll": "Sep 2026",
+      "nextPayrollExcluded": true,
+      "status": "Approved",
+      "clearance": [
+        {
+          "id": "hr",
+          "label": "HR Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "it",
+          "label": "IT Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "finance",
+          "label": "Finance Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "admin",
+          "label": "Administration",
+          "status": "Pending"
+        },
+        {
+          "id": "asset",
+          "label": "Asset Return",
+          "status": "Pending",
+          "note": "Laptop outstanding."
+        },
+        {
+          "id": "access",
+          "label": "Access Deactivation",
+          "status": "Completed"
+        },
+        {
+          "id": "handover",
+          "label": "Handover Checklist",
+          "status": "Completed"
+        }
+      ],
+      "approvalStages": [
+        {
+          "id": "prep",
+          "label": "Payroll Preparation",
+          "status": "Completed"
+        },
+        {
+          "id": "hr",
+          "label": "HR Manager Approval",
+          "status": "Completed"
+        },
+        {
+          "id": "applied",
+          "label": "Payroll Applied & Employee Exited",
+          "status": "Completed"
+        }
+      ],
+      "earnings": [
+        {
+          "id": "gross-salary",
+          "label": "Gross Salary",
+          "description": "Pro-rated basic salary plus package allowances",
+          "policyBasis": "Actual days worked / pro-rated package",
+          "periodDays": "10 days",
+          "amount": 277664.95,
+          "remarks": "Prorated package for 10 days, with the full meal allowance",
+          "included": true
+        },
+        {
+          "id": "outstanding-salary",
+          "label": "Outstanding Salary",
+          "description": "Unpaid salary (if any)",
+          "policyBasis": "Payroll records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "unpaid-arrears",
+          "label": "Unpaid Salary / Arrears",
+          "description": "Salary arrears due",
+          "policyBasis": "Payroll records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "leave-encashment",
+          "label": "Leave Encashment",
+          "description": "Unused annual leave (terminal benefit)",
+          "policyBasis": "HR / Payroll exit policy",
+          "periodDays": "20 days",
+          "amount": 0,
+          "remarks": "Daily basic × 20 unused days",
+          "included": true
+        },
+        {
+          "id": "overtime",
+          "label": "Overtime",
+          "description": "Approved overtime",
+          "policyBasis": "Timesheet records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "bonus",
+          "label": "Bonus / Commission",
+          "description": "Outstanding bonus/commission",
+          "policyBasis": "Approval records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "gratuity",
+          "label": "Gratuity",
+          "description": "Terminal gratuity benefit",
+          "policyBasis": "1× monthly basic × completed years (min 5 yrs)",
+          "periodDays": "0 yrs",
+          "amount": 0,
+          "remarks": "Service length not available — enter manually if due",
+          "included": true
+        },
+        {
+          "id": "severance",
+          "label": "Severance / Retrenchment Pay",
+          "description": "Terminal severance where exit type qualifies",
+          "policyBasis": "Company exit policy",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "Not applicable for this exit type",
+          "included": false
+        },
+        {
+          "id": "notice-pay",
+          "label": "Notice Pay (In Lieu)",
+          "description": "Employer pay in lieu of notice",
+          "policyBasis": "Exit case",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "Use Notice Period Recovery under deductions if employee short-serves",
+          "included": true
+        }
+      ],
+      "deductions": [
+        {
+          "id": "staff-loan",
+          "label": "Staff Loan Balance",
+          "description": "Outstanding staff loan",
+          "policyBasis": "Loan register",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "cash-advance",
+          "label": "Unretired Cash Advance",
+          "description": "Open cash advances",
+          "policyBasis": "Treasury records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "notice-recovery",
+          "label": "Notice Period Recovery",
+          "description": "Unserved notice days recovered from final pay",
+          "policyBasis": "Exit / resignation case",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "No unserved notice days",
+          "included": true
+        },
+        {
+          "id": "other-deductions",
+          "label": "Other Deductions",
+          "description": "Other recoveries",
+          "policyBasis": "HR / Finance",
+          "periodDays": "-",
+          "amount": 88666.65,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "union-dues",
+          "label": "Union Dues",
+          "description": "Monthly union dues",
+          "policyBasis": "Employee deduction",
+          "periodDays": "-",
+          "included": true,
+          "amount": 8009.74,
+          "remarks": "Standing union dues"
+        }
+      ],
+      "statutory": [
+        {
+          "id": "paye",
+          "label": "PAYE",
+          "description": "Pay-as-you-earn tax",
+          "policyBasis": "Statutory",
+          "periodDays": "10 days",
+          "amount": 23700.7,
+          "remarks": "PAYE on prorated earnings for the days worked",
+          "included": true
+        },
+        {
+          "id": "pension",
+          "label": "Pension (Employee)",
+          "description": "Employee pension contribution",
+          "policyBasis": "Statutory",
+          "periodDays": "10 days",
+          "amount": 11326.93,
+          "remarks": "8% of prorated basic, housing and transport",
+          "included": true
+        },
+        {
+          "id": "nhf",
+          "label": "NHF",
+          "description": "National Housing Fund",
+          "policyBasis": "Statutory",
+          "periodDays": "10 days",
+          "amount": 0,
+          "remarks": "Not applicable for this employee",
+          "included": false
+        }
+      ],
+      "comments": [
+        {
+          "id": "cmt-1790073690544-0",
+          "body": "Submitted for HR Manager approval. Email sent to olamidebadetan@dormanlongeng.com.",
+          "actor": "Ms. OLAMIDE VICTORIA BADETAN",
+          "createdAt": "2026-09-22T10:41:30.544Z"
+        },
+        {
+          "id": "cmt-1790073711859-0",
+          "body": "Approved. Posted as Sep 2026 payroll and employee marked Inactive.",
+          "actor": "Ms. OLAMIDE VICTORIA BADETAN",
+          "createdAt": "2026-09-22T10:41:51.859Z"
+        }
+      ],
+      "createdAt": "2026-09-22T10:41:08.457Z",
+      "updatedAt": "2026-09-28T13:41:51.092Z",
+      "createdBy": "Ms. OLAMIDE VICTORIA BADETAN",
+      "updatedBy": "Ms. OLAMIDE VICTORIA BADETAN",
+      "hrManagerName": "Ms OLAMIDE VICTORIA BADETAN",
+      "hrManagerCode": "P0432",
+      "notifyDetail": "Email sent to olamidebadetan@dormanlongeng.com.",
+      "approvedAt": "2026-09-22T10:41:51.859Z",
+      "approvedBy": "Ms. OLAMIDE VICTORIA BADETAN",
+      "payrollAppliedAt": "2026-09-22T10:41:51.914Z",
+      "deactivatedAt": "2026-09-22T10:41:51.914Z"
+    },
+    {
+      "id": "FPS-202609-P0466",
+      "period": "2026-09",
+      "employeeId": "P0466",
+      "employeeCode": "P0466",
+      "employeeName": "OLUWOLE BENJAMIN",
+      "department": "PLANNING",
+      "employmentType": "Permanent",
+      "jobTitle": "Planning Engineer",
+      "grade": "Permanent",
+      "currency": "NGN",
+      "basicSalary": 563647.91,
+      "allowanceMonthly": 1689111.23,
+      "grossSalary": 2254591.65,
+      "dateOfJoining": null,
+      "serviceLength": "0 Years 0 Months",
+      "exitType": "Resignation",
+      "resignationDate": "2026-09-18",
+      "lastWorkingDay": "2026-09-18",
+      "noticePeriod": "2 Weeks",
+      "reasonForLeaving": "Personal",
+      "remarks": "",
+      "lastRegularPayroll": "Sep 2026",
+      "nextPayrollExcluded": true,
+      "status": "Approved",
+      "clearance": [
+        {
+          "id": "hr",
+          "label": "HR Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "it",
+          "label": "IT Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "finance",
+          "label": "Finance Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "admin",
+          "label": "Administration",
+          "status": "Pending"
+        },
+        {
+          "id": "asset",
+          "label": "Asset Return",
+          "status": "Pending",
+          "note": "Laptop outstanding."
+        },
+        {
+          "id": "access",
+          "label": "Access Deactivation",
+          "status": "Completed"
+        },
+        {
+          "id": "handover",
+          "label": "Handover Checklist",
+          "status": "Completed"
+        }
+      ],
+      "approvalStages": [
+        {
+          "id": "prep",
+          "label": "Payroll Preparation",
+          "status": "Completed"
+        },
+        {
+          "id": "hr",
+          "label": "HR Manager Approval",
+          "status": "Completed"
+        },
+        {
+          "id": "applied",
+          "label": "Payroll Applied & Employee Exited",
+          "status": "Completed"
+        }
+      ],
+      "earnings": [
+        {
+          "id": "gross-salary",
+          "label": "Gross Salary",
+          "description": "Pro-rated basic salary plus package allowances",
+          "policyBasis": "Actual days worked / pro-rated package",
+          "periodDays": "18 days",
+          "amount": 1310413.77,
+          "remarks": "Management profile of period salary, prorated 18/30 days",
+          "included": true
+        },
+        {
+          "id": "outstanding-salary",
+          "label": "Outstanding Salary",
+          "description": "Unpaid salary (if any)",
+          "policyBasis": "Payroll records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "unpaid-arrears",
+          "label": "Unpaid Salary / Arrears",
+          "description": "Salary arrears due",
+          "policyBasis": "Payroll records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "leave-encashment",
+          "label": "Leave Encashment",
+          "description": "Unused annual leave (terminal benefit)",
+          "policyBasis": "HR / Payroll exit policy",
+          "periodDays": "0 days",
+          "amount": 0,
+          "remarks": "No eligible leave balance on file — adjust if approved",
+          "included": true
+        },
+        {
+          "id": "overtime",
+          "label": "Overtime",
+          "description": "Approved overtime",
+          "policyBasis": "Timesheet records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "bonus",
+          "label": "Bonus / Commission",
+          "description": "Outstanding bonus/commission",
+          "policyBasis": "Approval records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "gratuity",
+          "label": "Gratuity",
+          "description": "Terminal gratuity benefit",
+          "policyBasis": "1× monthly basic × completed years (min 5 yrs)",
+          "periodDays": "0 yrs",
+          "amount": 0,
+          "remarks": "Service length not available — enter manually if due",
+          "included": true
+        },
+        {
+          "id": "severance",
+          "label": "Severance / Retrenchment Pay",
+          "description": "Terminal severance where exit type qualifies",
+          "policyBasis": "Company exit policy",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "Not applicable for this exit type",
+          "included": false
+        },
+        {
+          "id": "notice-pay",
+          "label": "Notice Pay (In Lieu)",
+          "description": "Employer pay in lieu of notice",
+          "policyBasis": "Exit case",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "Use Notice Period Recovery under deductions if employee short-serves",
+          "included": true
+        }
+      ],
+      "deductions": [
+        {
+          "id": "staff-loan",
+          "label": "Staff Loan Balance",
+          "description": "Outstanding staff loan",
+          "policyBasis": "Loan register",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "cash-advance",
+          "label": "Unretired Cash Advance",
+          "description": "Open cash advances",
+          "policyBasis": "Treasury records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "notice-recovery",
+          "label": "Notice Period Recovery",
+          "description": "Unserved notice days recovered from final pay",
+          "policyBasis": "Exit / resignation case",
+          "periodDays": "14 days",
+          "amount": 263035.69,
+          "remarks": "Daily basic x 14 unserved notice days",
+          "included": true
+        },
+        {
+          "id": "other-deductions",
+          "label": "Other Deductions",
+          "description": "Other recoveries",
+          "policyBasis": "HR / Finance",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        }
+      ],
+      "statutory": [
+        {
+          "id": "paye",
+          "label": "PAYE",
+          "description": "Pay-as-you-earn tax",
+          "policyBasis": "Statutory",
+          "periodDays": "18 days",
+          "amount": 205301.12,
+          "remarks": "PAYE on prorated earnings for the days worked",
+          "included": true
+        },
+        {
+          "id": "pension",
+          "label": "Pension (Employee)",
+          "description": "Employee pension contribution",
+          "policyBasis": "Statutory",
+          "periodDays": "18 days",
+          "amount": 64932.24,
+          "remarks": "8% of prorated basic, housing and transport",
+          "included": true
+        },
+        {
+          "id": "nhf",
+          "label": "NHF",
+          "description": "National Housing Fund",
+          "policyBasis": "Statutory",
+          "periodDays": "18 days",
+          "amount": 0,
+          "remarks": "Not applicable for this employee",
+          "included": false
+        }
+      ],
+      "comments": [
+        {
+          "id": "cmt-1790079986803-0",
+          "body": "Submitted for HR Manager approval. Email sent to olamidebadetan@dormanlongeng.com.",
+          "actor": "Ms. OLAMIDE VICTORIA BADETAN",
+          "createdAt": "2026-09-22T12:26:26.803Z"
+        },
+        {
+          "id": "cmt-1790080015291-0",
+          "body": "Approved. Posted as Sep 2026 payroll and employee marked Inactive.",
+          "actor": "Ms. OLAMIDE VICTORIA BADETAN",
+          "createdAt": "2026-09-22T12:26:55.291Z"
+        },
+        {
+          "id": "cmt-1790091638830-0",
+          "body": "Submitted for HR Manager approval. Email sent to olamidebadetan@dormanlongeng.com.",
+          "actor": "Ms. BADETAN VICTORIA OLAMIDE",
+          "createdAt": "2026-09-22T15:40:38.830Z"
+        },
+        {
+          "id": "cmt-1790091883609-0",
+          "body": "Approved. Posted as Sep 2026 payroll and employee marked Inactive.",
+          "actor": "Ms. BADETAN VICTORIA OLAMIDE",
+          "createdAt": "2026-09-22T15:44:43.609Z"
+        }
+      ],
+      "createdAt": "2026-09-22T10:49:09.623Z",
+      "updatedAt": "2026-09-28T13:41:51.104Z",
+      "createdBy": "Ms. OLAMIDE VICTORIA BADETAN",
+      "updatedBy": "Ms. BADETAN VICTORIA OLAMIDE",
+      "hrManagerName": "Ms. BADETAN VICTORIA OLAMIDE",
+      "hrManagerCode": "P0432",
+      "notifyDetail": "Email sent to olamidebadetan@dormanlongeng.com.",
+      "approvedAt": "2026-09-22T15:44:43.608Z",
+      "approvedBy": "Ms. BADETAN VICTORIA OLAMIDE",
+      "payrollAppliedAt": "2026-09-22T15:44:43.640Z",
+      "deactivatedAt": "2026-09-22T15:44:43.640Z"
+    },
+    {
+      "id": "FPS-202610-L2216",
+      "period": "2026-10",
+      "employeeId": "L2216",
+      "employeeCode": "L2216",
+      "employeeName": "REUBEN AUDU",
+      "department": "ADMINSTRATION",
+      "employmentType": "Lumpsum",
+      "jobTitle": "DRIVER - DRIVER",
+      "grade": "LUMPSUM_REM - LUMPSUM REMUNERATION",
+      "currency": "NGN",
+      "basicSalary": 149000,
+      "allowanceMonthly": 11000,
+      "grossSalary": 160000,
+      "dateOfJoining": null,
+      "serviceLength": "4 Years 0 Months",
+      "exitType": "Termination",
+      "resignationDate": "2026-10-07",
+      "lastWorkingDay": "2026-10-07",
+      "noticePeriod": "2 Weeks",
+      "reasonForLeaving": "Other",
+      "remarks": "",
+      "lastRegularPayroll": "Oct 2026",
+      "nextPayrollExcluded": true,
+      "status": "Approved",
+      "clearance": [
+        {
+          "id": "hr",
+          "label": "HR Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "it",
+          "label": "IT Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "finance",
+          "label": "Finance Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "admin",
+          "label": "Administration",
+          "status": "Pending"
+        },
+        {
+          "id": "asset",
+          "label": "Asset Return",
+          "status": "Pending",
+          "note": "Laptop outstanding."
+        },
+        {
+          "id": "access",
+          "label": "Access Deactivation",
+          "status": "Completed"
+        },
+        {
+          "id": "handover",
+          "label": "Handover Checklist",
+          "status": "Completed"
+        }
+      ],
+      "approvalStages": [
+        {
+          "id": "prep",
+          "label": "Payroll Preparation",
+          "status": "Completed"
+        },
+        {
+          "id": "hr",
+          "label": "HR Manager Approval",
+          "status": "Completed"
+        },
+        {
+          "id": "applied",
+          "label": "Payroll Applied & Employee Exited",
+          "status": "Completed"
+        }
+      ],
+      "earnings": [
+        {
+          "id": "gross-salary",
+          "label": "Gross Salary",
+          "description": "Pro-rated basic salary plus package allowances",
+          "policyBasis": "Actual days worked / pro-rated package",
+          "periodDays": "7 days",
+          "amount": 36129.03,
+          "remarks": "Oct 1 – 07 Oct 2026 · Allowances: MEAL ALLOWANCE ₦11,000",
+          "included": true
+        },
+        {
+          "id": "outstanding-salary",
+          "label": "Outstanding Salary",
+          "description": "Unpaid salary (if any)",
+          "policyBasis": "Payroll records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "unpaid-arrears",
+          "label": "Unpaid Salary / Arrears",
+          "description": "Salary arrears due",
+          "policyBasis": "Payroll records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "leave-encashment",
+          "label": "Leave Encashment",
+          "description": "Unused annual leave (only if separately approved)",
+          "policyBasis": "HR / Payroll exit policy",
+          "periodDays": "14 days",
+          "amount": 0,
+          "remarks": "Official DLE sheet does not encash unused leave unless separately approved",
+          "included": true
+        },
+        {
+          "id": "overtime",
+          "label": "Overtime",
+          "description": "Approved overtime",
+          "policyBasis": "Timesheet records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "bonus",
+          "label": "Bonus / Commission",
+          "description": "Outstanding bonus/commission",
+          "policyBasis": "Approval records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "gratuity",
+          "label": "Gratuity",
+          "description": "Terminal gratuity benefit",
+          "policyBasis": "1× monthly basic × completed years (min 5 yrs)",
+          "periodDays": "4 yrs",
+          "amount": 0,
+          "remarks": "Below 5-year qualifying service (4 completed)",
+          "included": true
+        },
+        {
+          "id": "severance",
+          "label": "Severance / Retrenchment Pay",
+          "description": "Terminal severance where exit type qualifies",
+          "policyBasis": "Company exit policy",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "Not applicable for this exit type",
+          "included": false
+        },
+        {
+          "id": "notice-pay",
+          "label": "Notice Pay (In Lieu)",
+          "description": "Employer pay in lieu of notice",
+          "policyBasis": "Exit case",
+          "periodDays": "14 days",
+          "amount": 69533.38,
+          "remarks": "Daily basic × 14 days (employer-driven exit)",
+          "included": true
+        }
+      ],
+      "deductions": [
+        {
+          "id": "staff-loan",
+          "label": "Staff Loan Balance",
+          "description": "Outstanding staff loan",
+          "policyBasis": "Loan register",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "cash-advance",
+          "label": "Unretired Cash Advance",
+          "description": "Open cash advances",
+          "policyBasis": "Treasury records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "notice-recovery",
+          "label": "Notice Period Recovery",
+          "description": "Unserved notice days recovered from final pay",
+          "policyBasis": "Exit / resignation case",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "No unserved notice days",
+          "included": true
+        },
+        {
+          "id": "other-deductions",
+          "label": "Other Deductions",
+          "description": "Other recoveries",
+          "policyBasis": "HR / Finance",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        }
+      ],
+      "statutory": [
+        {
+          "id": "paye",
+          "label": "PAYE",
+          "description": "Pay-as-you-earn tax",
+          "policyBasis": "Statutory",
+          "periodDays": "7 days",
+          "amount": 0,
+          "remarks": "PAYE on prorated earnings for the days worked",
+          "included": true
+        },
+        {
+          "id": "pension",
+          "label": "Pension (Employee)",
+          "description": "Employee pension contribution",
+          "policyBasis": "Statutory",
+          "periodDays": "7 days",
+          "amount": 0,
+          "remarks": "Prorated 7/31 days on monthly statutory",
+          "included": true
+        },
+        {
+          "id": "nhf",
+          "label": "NHF",
+          "description": "National Housing Fund",
+          "policyBasis": "Statutory",
+          "periodDays": "7 days",
+          "amount": 0,
+          "remarks": "Not applicable for this employee",
+          "included": false
+        }
+      ],
+      "comments": [
+        {
+          "id": "cmt-1792487854410-0",
+          "body": "Submitted for HR Manager approval. Email sent to olamidebadetan@dormanlongeng.com.",
+          "actor": "Mr. ADESHINA ADESEGUN FAWAZ",
+          "createdAt": "2026-10-20T09:17:34.410Z"
+        },
+        {
+          "id": "cmt-1792702791654-0",
+          "body": "Approved. Posted as Oct 2026 payroll and employee marked Inactive.",
+          "actor": "Ms. BADETAN VICTORIA OLAMIDE",
+          "createdAt": "2026-10-22T20:59:51.655Z"
+        }
+      ],
+      "createdAt": "2026-10-20T09:17:32.596Z",
+      "updatedAt": "2026-10-22T20:59:51.655Z",
+      "createdBy": "Mr. ADESHINA ADESEGUN FAWAZ",
+      "updatedBy": "Ms. BADETAN VICTORIA OLAMIDE",
+      "hrManagerName": "Ms. BADETAN VICTORIA OLAMIDE",
+      "hrManagerCode": "P0432",
+      "notifyDetail": "Email sent to olamidebadetan@dormanlongeng.com.",
+      "approvedAt": "2026-10-22T20:59:51.654Z",
+      "approvedBy": "Ms. BADETAN VICTORIA OLAMIDE",
+      "payrollAppliedAt": "2026-10-22T20:59:51.734Z",
+      "deactivatedAt": "2026-10-22T20:59:51.734Z"
+    },
+    {
+      "id": "FPS-202610-L2787",
+      "period": "2026-10",
+      "employeeId": "L2787",
+      "employeeCode": "L2787",
+      "employeeName": "Mr. ANETOR OTAIGBE",
+      "department": "PROJECT",
+      "employmentType": "Lumpsum",
+      "jobTitle": "GRADTRA - GRADUATE TRAINEE",
+      "grade": "Lumpsum",
+      "currency": "NGN",
+      "basicSalary": 398780.49,
+      "allowanceMonthly": 0,
+      "grossSalary": 398780.49,
+      "dateOfJoining": null,
+      "serviceLength": "0 Years 0 Months",
+      "exitType": "Resignation",
+      "resignationDate": "2026-10-07",
+      "lastWorkingDay": "2026-10-06",
+      "noticePeriod": "2 Weeks",
+      "reasonForLeaving": "Other",
+      "remarks": "",
+      "lastRegularPayroll": "Oct 2026",
+      "nextPayrollExcluded": true,
+      "status": "Approved",
+      "clearance": [
+        {
+          "id": "hr",
+          "label": "HR Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "it",
+          "label": "IT Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "finance",
+          "label": "Finance Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "admin",
+          "label": "Administration",
+          "status": "Pending"
+        },
+        {
+          "id": "asset",
+          "label": "Asset Return",
+          "status": "Pending",
+          "note": "Laptop outstanding."
+        },
+        {
+          "id": "access",
+          "label": "Access Deactivation",
+          "status": "Completed"
+        },
+        {
+          "id": "handover",
+          "label": "Handover Checklist",
+          "status": "Completed"
+        }
+      ],
+      "approvalStages": [
+        {
+          "id": "prep",
+          "label": "Payroll Preparation",
+          "status": "Completed"
+        },
+        {
+          "id": "hr",
+          "label": "HR Manager Approval",
+          "status": "Completed"
+        },
+        {
+          "id": "applied",
+          "label": "Payroll Applied & Employee Exited",
+          "status": "Completed"
+        }
+      ],
+      "earnings": [
+        {
+          "id": "gross-salary",
+          "label": "Gross Salary",
+          "description": "Pro-rated basic salary plus package allowances",
+          "policyBasis": "Actual days worked / pro-rated package",
+          "periodDays": "6 days",
+          "amount": 77183.32,
+          "remarks": "Oct 1 – 06 Oct 2026 · Monthly allowances ₦0",
+          "included": true
+        },
+        {
+          "id": "outstanding-salary",
+          "label": "Outstanding Salary",
+          "description": "Unpaid salary (if any)",
+          "policyBasis": "Payroll records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "unpaid-arrears",
+          "label": "Unpaid Salary / Arrears",
+          "description": "Salary arrears due",
+          "policyBasis": "Payroll records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "leave-encashment",
+          "label": "Leave Encashment",
+          "description": "Unused annual leave (terminal benefit)",
+          "policyBasis": "HR / Payroll exit policy",
+          "periodDays": "14 days",
+          "amount": 0,
+          "remarks": "Daily basic × 14 unused days",
+          "included": true
+        },
+        {
+          "id": "overtime",
+          "label": "Overtime",
+          "description": "Approved overtime",
+          "policyBasis": "Timesheet records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "bonus",
+          "label": "Bonus / Commission",
+          "description": "Outstanding bonus/commission",
+          "policyBasis": "Approval records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "gratuity",
+          "label": "Gratuity",
+          "description": "Terminal gratuity benefit",
+          "policyBasis": "1× monthly basic × completed years (min 5 yrs)",
+          "periodDays": "0 yrs",
+          "amount": 0,
+          "remarks": "Service length not available — enter manually if due",
+          "included": true
+        },
+        {
+          "id": "severance",
+          "label": "Severance / Retrenchment Pay",
+          "description": "Terminal severance where exit type qualifies",
+          "policyBasis": "Company exit policy",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "Not applicable for this exit type",
+          "included": false
+        },
+        {
+          "id": "notice-pay",
+          "label": "Notice Pay (In Lieu)",
+          "description": "Employer pay in lieu of notice",
+          "policyBasis": "Exit case",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "Use Notice Period Recovery under deductions if employee short-serves",
+          "included": true
+        }
+      ],
+      "deductions": [
+        {
+          "id": "staff-loan",
+          "label": "Staff Loan Balance",
+          "description": "Outstanding staff loan",
+          "policyBasis": "Loan register",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "cash-advance",
+          "label": "Unretired Cash Advance",
+          "description": "Open cash advances",
+          "policyBasis": "Treasury records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "notice-recovery",
+          "label": "Notice Period Recovery",
+          "description": "Unserved notice days recovered from final pay",
+          "policyBasis": "Exit / resignation case",
+          "periodDays": "14 days",
+          "amount": 186097.56,
+          "remarks": "Daily basic × 14 unserved notice days",
+          "included": true
+        },
+        {
+          "id": "other-deductions",
+          "label": "Other Deductions",
+          "description": "Other recoveries",
+          "policyBasis": "HR / Finance",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        }
+      ],
+      "statutory": [
+        {
+          "id": "paye",
+          "label": "PAYE",
+          "description": "Pay-as-you-earn tax",
+          "policyBasis": "Statutory",
+          "periodDays": "6 days",
+          "amount": 0,
+          "remarks": "PAYE on prorated earnings for the days worked",
+          "included": true
+        },
+        {
+          "id": "pension",
+          "label": "Pension (Employee)",
+          "description": "Employee pension contribution",
+          "policyBasis": "Statutory",
+          "periodDays": "6 days",
+          "amount": 0,
+          "remarks": "Prorated 6/31 days on monthly statutory",
+          "included": true
+        },
+        {
+          "id": "nhf",
+          "label": "NHF",
+          "description": "National Housing Fund",
+          "policyBasis": "Statutory",
+          "periodDays": "6 days",
+          "amount": 0,
+          "remarks": "Not applicable for this employee",
+          "included": false
+        }
+      ],
+      "comments": [
+        {
+          "id": "cmt-1792488940662-0",
+          "body": "Submitted for HR Manager approval. Email sent to olamidebadetan@dormanlongeng.com.",
+          "actor": "Mr. ADESHINA ADESEGUN FAWAZ",
+          "createdAt": "2026-10-20T09:35:40.662Z"
+        },
+        {
+          "id": "cmt-1792681472321-0",
+          "body": "Approved. Posted as Oct 2026 payroll and employee marked Inactive.",
+          "actor": "Ms. BADETAN VICTORIA OLAMIDE",
+          "createdAt": "2026-10-22T15:04:32.321Z"
+        },
+        {
+          "id": "cmt-1792749023102-0",
+          "body": "Submitted for HR Manager approval. No HR Manager mailbox was resolved. The settlement is waiting on the Final Payroll register.",
+          "actor": "Mr. CHRISTIAN ONUWABHAGBE OGBAISI",
+          "createdAt": "2026-10-23T09:50:23.102Z"
+        },
+        {
+          "id": "cmt-1792753681679-0",
+          "body": "Approved. Posted as Oct 2026 payroll and employee marked Inactive.",
+          "actor": "Mr. ADESHINA ADESEGUN FAWAZ",
+          "createdAt": "2026-10-23T11:08:01.679Z"
+        }
+      ],
+      "createdAt": "2026-10-20T09:35:38.248Z",
+      "updatedAt": "2026-10-23T11:08:01.679Z",
+      "createdBy": "Mr. ADESHINA ADESEGUN FAWAZ",
+      "updatedBy": "Mr. ADESHINA ADESEGUN FAWAZ",
+      "hrManagerName": "HR Manager",
+      "hrManagerCode": "",
+      "notifyDetail": "No HR Manager mailbox was resolved. The settlement is waiting on the Final Payroll register.",
+      "approvedAt": "2026-10-23T11:08:01.678Z",
+      "approvedBy": "Mr. ADESHINA ADESEGUN FAWAZ",
+      "payrollAppliedAt": "2026-10-23T11:08:01.967Z",
+      "deactivatedAt": "2026-10-23T11:08:01.967Z"
+    },
+    {
+      "id": "FPS-202610-P0462",
+      "period": "2026-10",
+      "employeeId": "P0462",
+      "employeeCode": "P0462",
+      "employeeName": "Mr. OLORUNDA MICHAEL OLADOTUN",
+      "department": "ENGINEERING",
+      "employmentType": "Permanent",
+      "jobTitle": "JCJT77 - CAD TECHNICIAN",
+      "grade": "SS5",
+      "currency": "NGN",
+      "basicSalary": 311632.69,
+      "allowanceMonthly": 411178.83,
+      "grossSalary": 722811.52,
+      "dateOfJoining": "2026-04-01",
+      "serviceLength": "0 Years 6 Months",
+      "exitType": "Resignation",
+      "resignationDate": "2026-09-21",
+      "lastWorkingDay": "2026-10-16",
+      "noticePeriod": "2 Weeks",
+      "reasonForLeaving": "Career Growth",
+      "remarks": "",
+      "lastRegularPayroll": "Oct 2026",
+      "nextPayrollExcluded": true,
+      "status": "Approved",
+      "clearance": [
+        {
+          "id": "hr",
+          "label": "HR Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "it",
+          "label": "IT Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "finance",
+          "label": "Finance Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "admin",
+          "label": "Administration",
+          "status": "Pending"
+        },
+        {
+          "id": "asset",
+          "label": "Asset Return",
+          "status": "Pending",
+          "note": "Laptop outstanding."
+        },
+        {
+          "id": "access",
+          "label": "Access Deactivation",
+          "status": "Completed"
+        },
+        {
+          "id": "handover",
+          "label": "Handover Checklist",
+          "status": "Completed"
+        }
+      ],
+      "approvalStages": [
+        {
+          "id": "prep",
+          "label": "Payroll Preparation",
+          "status": "Completed"
+        },
+        {
+          "id": "hr",
+          "label": "HR Manager Approval",
+          "status": "Completed"
+        },
+        {
+          "id": "applied",
+          "label": "Payroll Applied & Employee Exited",
+          "status": "Completed"
+        }
+      ],
+      "earnings": [
+        {
+          "id": "leave-allowance",
+          "label": "2026 Leave Allowance",
+          "description": "Earned annual leave allowance for the exit year",
+          "policyBasis": "Days worked / 248 working days",
+          "periodDays": "2026",
+          "amount": 154299,
+          "remarks": "Earned portion of 2026 leave allowance",
+          "included": true
+        },
+        {
+          "id": "gross-salary",
+          "label": "Salary Earned",
+          "description": "Salary Earned (1st - 16th October 2026)",
+          "policyBasis": "Actual days worked / pro-rated package",
+          "periodDays": "16 days",
+          "amount": 373064.01,
+          "remarks": "Oct 1 – 16 Oct 2026 · Allowances: HOUSING ₦76,366 · Meal Allowance ₦22,000 · MEDICAL ₦34,730 · OTHER ALLOWANCE ₦221,380 · SNR UNION ₦15,000 · +2 more",
+          "included": true
+        },
+        {
+          "id": "outstanding-salary",
+          "label": "Outstanding Salary",
+          "description": "Unpaid salary (if any)",
+          "policyBasis": "Payroll records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "unpaid-arrears",
+          "label": "Unpaid Salary / Arrears",
+          "description": "Salary arrears due",
+          "policyBasis": "Payroll records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "leave-encashment",
+          "label": "Leave Encashment",
+          "description": "Unused annual leave (only if separately approved)",
+          "policyBasis": "Not encashable unless HR / Payroll approve",
+          "periodDays": "0 days",
+          "amount": 0,
+          "remarks": "Official DLE sheet does not encash unused leave unless separately approved",
+          "included": true
+        },
+        {
+          "id": "overtime",
+          "label": "Overtime",
+          "description": "Approved overtime",
+          "policyBasis": "Timesheet records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "bonus",
+          "label": "Bonus / Commission",
+          "description": "Outstanding bonus/commission",
+          "policyBasis": "Approval records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "gratuity",
+          "label": "Gratuity",
+          "description": "Terminal gratuity benefit",
+          "policyBasis": "1× monthly basic × completed years (min 5 yrs)",
+          "periodDays": "0 yrs",
+          "amount": 0,
+          "remarks": "Service length not available — enter manually if due",
+          "included": true
+        },
+        {
+          "id": "severance",
+          "label": "Severance / Retrenchment Pay",
+          "description": "Terminal severance where exit type qualifies",
+          "policyBasis": "Company exit policy",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "Not applicable for this exit type",
+          "included": false
+        },
+        {
+          "id": "notice-pay",
+          "label": "Notice Pay (In Lieu)",
+          "description": "Employer pay in lieu of notice",
+          "policyBasis": "Exit case",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "Use Notice Period Recovery under deductions if employee short-serves",
+          "included": true
+        }
+      ],
+      "deductions": [
+        {
+          "id": "staff-loan",
+          "label": "Staff Loan Balance",
+          "description": "Outstanding staff loan",
+          "policyBasis": "Loan register",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "cash-advance",
+          "label": "Unretired Cash Advance",
+          "description": "Open cash advances",
+          "policyBasis": "Treasury records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "prorated-leave",
+          "label": "Prorated Leave (less remaining days in 2026)",
+          "description": "Unearned leave allowance recovered from final pay",
+          "policyBasis": "Days remaining / 248 working days",
+          "periodDays": "112 days",
+          "amount": 0,
+          "remarks": "Leave allowance not yet paid, or no unearned days",
+          "included": true
+        },
+        {
+          "id": "notice-recovery",
+          "label": "Notice Period Recovery",
+          "description": "Unserved notice days recovered from final pay",
+          "policyBasis": "Exit / resignation case",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "No unserved notice days",
+          "included": true
+        },
+        {
+          "id": "other-deductions",
+          "label": "Other Deductions",
+          "description": "Other recoveries",
+          "policyBasis": "HR / Finance",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        }
+      ],
+      "entitlement": {
+        "leaveYear": 2026,
+        "daysWorkedInYear": 136,
+        "totalWorkingDays": 248,
+        "remainingWorkingDays": 112,
+        "annualLeaveAllowance": 281368.32,
+        "leaveAllowancePaid": false,
+        "leaveAllowanceCredit": 154299,
+        "proratedLeaveRecovery": 0
+      },
+      "statutory": [
+        {
+          "id": "paye",
+          "label": "PAYE",
+          "description": "Pay-as-you-earn tax",
+          "policyBasis": "Statutory",
+          "periodDays": "16 days",
+          "amount": 41375.5,
+          "remarks": "PAYE on prorated earnings, with leave allowance taxed once",
+          "included": true
+        },
+        {
+          "id": "pension",
+          "label": "Pension (Employee)",
+          "description": "Employee pension contribution",
+          "policyBasis": "Statutory",
+          "periodDays": "16 days",
+          "amount": 17169.48,
+          "remarks": "Prorated 16/31 days on monthly statutory",
+          "included": true
+        },
+        {
+          "id": "nhf",
+          "label": "NHF",
+          "description": "National Housing Fund",
+          "policyBasis": "Statutory",
+          "periodDays": "16 days",
+          "amount": 0,
+          "remarks": "Not applicable for this employee",
+          "included": false
+        },
+        {
+          "id": "union-dues",
+          "label": "Union Dues",
+          "description": "Employee union contribution",
+          "policyBasis": "Statutory",
+          "periodDays": "16 days",
+          "amount": 0,
+          "remarks": "Not applicable for this employee",
+          "included": false
+        }
+      ],
+      "comments": [
+        {
+          "id": "cmt-1792681394658-0",
+          "body": "Submitted for HR Manager approval. Email sent to olamidebadetan@dormanlongeng.com.",
+          "actor": "Mr. ADESHINA ADESEGUN FAWAZ",
+          "createdAt": "2026-10-22T15:03:14.658Z"
+        },
+        {
+          "id": "cmt-1792681918196-0",
+          "body": "Approved. Posted as Oct 2026 payroll and employee marked Inactive.",
+          "actor": "Ms. BADETAN VICTORIA OLAMIDE",
+          "createdAt": "2026-10-22T15:11:58.196Z"
+        }
+      ],
+      "createdAt": "2026-10-22T15:03:12.210Z",
+      "updatedAt": "2026-10-28T09:58:22.514Z",
+      "createdBy": "Mr. ADESHINA ADESEGUN FAWAZ",
+      "updatedBy": "Payroll correction",
+      "hrManagerName": "Ms. BADETAN VICTORIA OLAMIDE",
+      "hrManagerCode": "P0432",
+      "notifyDetail": "Email sent to olamidebadetan@dormanlongeng.com.",
+      "approvedAt": "2026-10-22T15:11:58.196Z",
+      "approvedBy": "Ms. BADETAN VICTORIA OLAMIDE",
+      "payrollAppliedAt": "2026-10-22T15:11:58.245Z",
+      "deactivatedAt": "2026-10-22T15:11:58.245Z"
+    },
+    {
+      "id": "FPS-202610-P0432",
+      "period": "2026-10",
+      "employeeId": "P0432",
+      "employeeCode": "P0432",
+      "employeeName": "Ms. BADETAN VICTORIA OLAMIDE",
+      "department": "HUMAN RESOURCES",
+      "employmentType": "Permanent",
+      "jobTitle": "HR MANAGER",
+      "grade": "MGT6",
+      "currency": "NGN",
+      "basicSalary": 304312.25,
+      "allowanceMonthly": 874836.86,
+      "grossSalary": 1179149.11,
+      "dateOfJoining": "2024-05-27",
+      "serviceLength": "2 Years 5 Months",
+      "exitType": "Resignation",
+      "resignationDate": "2026-09-07",
+      "lastWorkingDay": "2026-10-06",
+      "noticePeriod": "1 Month",
+      "reasonForLeaving": "Career Growth",
+      "remarks": "",
+      "lastRegularPayroll": "Oct 2026",
+      "nextPayrollExcluded": true,
+      "status": "Approved",
+      "clearance": [
+        {
+          "id": "hr",
+          "label": "HR Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "it",
+          "label": "IT Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "finance",
+          "label": "Finance Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "admin",
+          "label": "Administration",
+          "status": "Pending"
+        },
+        {
+          "id": "asset",
+          "label": "Asset Return",
+          "status": "Pending",
+          "note": "Laptop outstanding."
+        },
+        {
+          "id": "access",
+          "label": "Access Deactivation",
+          "status": "Completed"
+        },
+        {
+          "id": "handover",
+          "label": "Handover Checklist",
+          "status": "Completed"
+        }
+      ],
+      "approvalStages": [
+        {
+          "id": "prep",
+          "label": "Payroll Preparation",
+          "status": "Completed"
+        },
+        {
+          "id": "hr",
+          "label": "HR Manager Approval",
+          "status": "Completed"
+        },
+        {
+          "id": "applied",
+          "label": "Payroll Applied & Employee Exited",
+          "status": "Completed"
+        }
+      ],
+      "earnings": [
+        {
+          "id": "leave-allowance",
+          "label": "2026 Leave Allowance",
+          "description": "Earned annual leave allowance for the exit year",
+          "policyBasis": "Days worked / 248 working days",
+          "periodDays": "0",
+          "amount": 0,
+          "remarks": "Already paid for 2026 — unearned days recovered under deductions",
+          "included": true
+        },
+        {
+          "id": "gross-salary",
+          "label": "Salary Earned",
+          "description": "Salary Earned (1st - 6th October 2026)",
+          "policyBasis": "Actual days worked / pro-rated package",
+          "periodDays": "6 days",
+          "amount": 228222.41,
+          "remarks": "Oct 1 – 06 Oct 2026 · Allowances: FURNITURE ₦48,690 · HOUSING ₦243,450 · OTHER ALLOWANCE ₦353,002 · TRANSPORT ALLOWANCE ₦182,587 · UTILITIES ₦47,108",
+          "included": true
+        },
+        {
+          "id": "outstanding-salary",
+          "label": "Outstanding Salary",
+          "description": "Unpaid salary (if any)",
+          "policyBasis": "Payroll records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "unpaid-arrears",
+          "label": "Unpaid Salary / Arrears",
+          "description": "Salary arrears due",
+          "policyBasis": "Payroll records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "leave-encashment",
+          "label": "Leave Encashment",
+          "description": "Unused annual leave (only if separately approved)",
+          "policyBasis": "Not encashable unless HR / Payroll approve",
+          "periodDays": "16 days",
+          "amount": 0,
+          "remarks": "16 unused day(s) on file — official sheet uses leave-allowance recovery instead. Enter an amount only if encashment is approved.",
+          "included": true
+        },
+        {
+          "id": "overtime",
+          "label": "Overtime",
+          "description": "Approved overtime",
+          "policyBasis": "Timesheet records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "bonus",
+          "label": "Bonus / Commission",
+          "description": "Outstanding bonus/commission",
+          "policyBasis": "Approval records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "gratuity",
+          "label": "Gratuity",
+          "description": "Terminal gratuity benefit",
+          "policyBasis": "1× monthly basic × completed years (min 5 yrs)",
+          "periodDays": "2 yrs",
+          "amount": 0,
+          "remarks": "Below 5-year qualifying service (2 completed)",
+          "included": true
+        },
+        {
+          "id": "severance",
+          "label": "Severance / Retrenchment Pay",
+          "description": "Terminal severance where exit type qualifies",
+          "policyBasis": "Company exit policy",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "Not applicable for this exit type",
+          "included": false
+        },
+        {
+          "id": "notice-pay",
+          "label": "Notice Pay (In Lieu)",
+          "description": "Employer pay in lieu of notice",
+          "policyBasis": "Exit case",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "Use Notice Period Recovery under deductions if employee short-serves",
+          "included": true
+        }
+      ],
+      "deductions": [
+        {
+          "id": "staff-loan",
+          "label": "Staff Loan Balance",
+          "description": "Outstanding staff loan",
+          "policyBasis": "Loan register",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "cash-advance",
+          "label": "Unretired Cash Advance",
+          "description": "Open cash advances",
+          "policyBasis": "Treasury records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "prorated-leave",
+          "label": "Prorated Leave (less remaining days in 2026)",
+          "description": "Unearned leave allowance recovered from final pay",
+          "policyBasis": "Days remaining / 248 working days",
+          "periodDays": "59 days",
+          "amount": 108769,
+          "remarks": "Unearned 2026 leave allowance for 59 remaining working days",
+          "included": true
+        },
+        {
+          "id": "notice-recovery",
+          "label": "Notice Period Recovery",
+          "description": "Unserved notice days recovered from final pay",
+          "policyBasis": "Exit / resignation case",
+          "periodDays": "1 days",
+          "amount": 10143.74,
+          "remarks": "Daily basic × 1 unserved notice days",
+          "included": true
+        },
+        {
+          "id": "other-deductions",
+          "label": "Other Deductions",
+          "description": "Other recoveries",
+          "policyBasis": "HR / Finance",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        }
+      ],
+      "entitlement": {
+        "leaveYear": 2026,
+        "daysWorkedInYear": 189,
+        "totalWorkingDays": 248,
+        "remainingWorkingDays": 59,
+        "annualLeaveAllowance": 457198.68,
+        "leaveAllowancePaid": true,
+        "leaveAllowanceCredit": 0,
+        "proratedLeaveRecovery": 108769
+      },
+      "statutory": [
+        {
+          "id": "paye",
+          "label": "PAYE",
+          "description": "Pay-as-you-earn tax",
+          "policyBasis": "Statutory",
+          "periodDays": "6 days",
+          "amount": 16287.07,
+          "remarks": "PAYE on prorated earnings for the days worked",
+          "included": true
+        },
+        {
+          "id": "pension",
+          "label": "Pension (Employee)",
+          "description": "Employee pension contribution",
+          "policyBasis": "Statutory",
+          "periodDays": "6 days",
+          "amount": 11308.64,
+          "remarks": "Prorated 6/31 days on monthly statutory",
+          "included": true
+        },
+        {
+          "id": "nhf",
+          "label": "NHF",
+          "description": "National Housing Fund",
+          "policyBasis": "Statutory",
+          "periodDays": "6 days",
+          "amount": 0,
+          "remarks": "Not applicable for this employee",
+          "included": false
+        },
+        {
+          "id": "union-dues",
+          "label": "Union Dues",
+          "description": "Employee union contribution",
+          "policyBasis": "Statutory",
+          "periodDays": "6 days",
+          "amount": 0,
+          "remarks": "Not applicable for this employee",
+          "included": false
+        }
+      ],
+      "comments": [
+        {
+          "id": "cmt-1792740298864-0",
+          "body": "Submitted for HR Manager approval. Email sent to olamidebadetan@dormanlongeng.com.",
+          "actor": "Mr. ADESHINA ADESEGUN FAWAZ",
+          "createdAt": "2026-10-23T07:24:58.864Z"
+        },
+        {
+          "id": "cmt-1792743497385-0",
+          "body": "Approved. Posted as Oct 2026 payroll and employee marked Inactive.",
+          "actor": "Ms. BADETAN VICTORIA OLAMIDE",
+          "createdAt": "2026-10-23T08:18:17.385Z"
+        }
+      ],
+      "createdAt": "2026-10-23T07:24:55.616Z",
+      "updatedAt": "2026-10-23T08:18:17.385Z",
+      "createdBy": "Mr. ADESHINA ADESEGUN FAWAZ",
+      "updatedBy": "Ms. BADETAN VICTORIA OLAMIDE",
+      "hrManagerName": "Ms. BADETAN VICTORIA OLAMIDE",
+      "hrManagerCode": "P0432",
+      "notifyDetail": "Email sent to olamidebadetan@dormanlongeng.com.",
+      "approvedAt": "2026-10-23T08:18:17.385Z",
+      "approvedBy": "Ms. BADETAN VICTORIA OLAMIDE",
+      "payrollAppliedAt": "2026-10-23T08:18:17.444Z",
+      "deactivatedAt": "2026-10-23T08:18:17.444Z"
+    },
+    {
+      "id": "FPS-202611-L2644",
+      "period": "2026-11",
+      "employeeId": "L2644",
+      "employeeCode": "L2644",
+      "employeeName": "UCHECHUKWU HENRY NZEKWUE",
+      "department": "QUALITY ASSURANCE CONTROL",
+      "employmentType": "Lumpsum",
+      "jobTitle": "QCENG - QUALITY CONTROL ENGINEER",
+      "grade": "LUMPSUM_REM - LUMPSUM REMUNERATION",
+      "currency": "NGN",
+      "basicSalary": 1170697.79,
+      "allowanceMonthly": 0,
+      "grossSalary": 1170697.79,
+      "dateOfJoining": "2023-10-03",
+      "serviceLength": "3 Years 1 Month",
+      "exitType": "Resignation",
+      "resignationDate": "2026-10-23",
+      "lastWorkingDay": "2026-11-22",
+      "noticePeriod": "2 Weeks",
+      "reasonForLeaving": "Career Growth",
+      "remarks": "",
+      "lastRegularPayroll": "Nov 2026",
+      "nextPayrollExcluded": true,
+      "status": "Approved",
+      "clearance": [
+        {
+          "id": "hr",
+          "label": "HR Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "it",
+          "label": "IT Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "finance",
+          "label": "Finance Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "admin",
+          "label": "Administration",
+          "status": "Pending"
+        },
+        {
+          "id": "asset",
+          "label": "Asset Return",
+          "status": "Pending",
+          "note": "Laptop outstanding."
+        },
+        {
+          "id": "access",
+          "label": "Access Deactivation",
+          "status": "Completed"
+        },
+        {
+          "id": "handover",
+          "label": "Handover Checklist",
+          "status": "Completed"
+        }
+      ],
+      "approvalStages": [
+        {
+          "id": "prep",
+          "label": "Payroll Preparation",
+          "status": "Completed"
+        },
+        {
+          "id": "hr",
+          "label": "HR Manager Approval",
+          "status": "Completed"
+        },
+        {
+          "id": "applied",
+          "label": "Payroll Applied & Employee Exited",
+          "status": "Completed"
+        }
+      ],
+      "earnings": [
+        {
+          "id": "leave-allowance",
+          "label": "2026 Leave Allowance",
+          "description": "Earned annual leave allowance for the exit year",
+          "policyBasis": "Days worked / 248 working days",
+          "periodDays": "0",
+          "amount": 0,
+          "remarks": "No 2026 leave allowance on file",
+          "included": true
+        },
+        {
+          "id": "gross-salary",
+          "label": "Salary Earned",
+          "description": "Salary Earned (1st - 22nd November 2026)",
+          "policyBasis": "Actual days worked / pro-rated package",
+          "periodDays": "22 days",
+          "amount": 858511.71,
+          "remarks": "Nov 1 – 22 Nov 2026 · Monthly allowances ₦0",
+          "included": true
+        },
+        {
+          "id": "outstanding-salary",
+          "label": "Outstanding Salary",
+          "description": "Unpaid salary (if any)",
+          "policyBasis": "Payroll records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "unpaid-arrears",
+          "label": "Unpaid Salary / Arrears",
+          "description": "Salary arrears due",
+          "policyBasis": "Payroll records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "leave-encashment",
+          "label": "Leave Encashment",
+          "description": "Unused annual leave (only if separately approved)",
+          "policyBasis": "Not encashable unless HR / Payroll approve",
+          "periodDays": "7 days",
+          "amount": 0,
+          "remarks": "7 unused day(s) on file — official sheet uses leave-allowance recovery instead. Enter an amount only if encashment is approved.",
+          "included": true
+        },
+        {
+          "id": "overtime",
+          "label": "Overtime",
+          "description": "Approved overtime",
+          "policyBasis": "Timesheet records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "bonus",
+          "label": "Bonus / Commission",
+          "description": "Outstanding bonus/commission",
+          "policyBasis": "Approval records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "gratuity",
+          "label": "Gratuity",
+          "description": "Terminal gratuity benefit",
+          "policyBasis": "1× monthly basic × completed years (min 5 yrs)",
+          "periodDays": "3 yrs",
+          "amount": 0,
+          "remarks": "Below 5-year qualifying service (3 completed)",
+          "included": true
+        },
+        {
+          "id": "severance",
+          "label": "Severance / Retrenchment Pay",
+          "description": "Terminal severance where exit type qualifies",
+          "policyBasis": "Company exit policy",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "Not applicable for this exit type",
+          "included": false
+        },
+        {
+          "id": "notice-pay",
+          "label": "Notice Pay (In Lieu)",
+          "description": "Employer pay in lieu of notice",
+          "policyBasis": "Exit case",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "Use Notice Period Recovery under deductions if employee short-serves",
+          "included": true
+        }
+      ],
+      "deductions": [
+        {
+          "id": "staff-loan",
+          "label": "Staff Loan Balance",
+          "description": "Outstanding staff loan",
+          "policyBasis": "Loan register",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "cash-advance",
+          "label": "Unretired Cash Advance",
+          "description": "Open cash advances",
+          "policyBasis": "Treasury records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "prorated-leave",
+          "label": "Prorated Leave (less remaining days in 2026)",
+          "description": "Unearned leave allowance recovered from final pay",
+          "policyBasis": "Days remaining / 248 working days",
+          "periodDays": "26 days",
+          "amount": 0,
+          "remarks": "Leave allowance not yet paid, or no unearned days",
+          "included": true
+        },
+        {
+          "id": "notice-recovery",
+          "label": "Notice Period Recovery",
+          "description": "Unserved notice days recovered from final pay",
+          "policyBasis": "Exit / resignation case",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "No unserved notice days",
+          "included": true
+        },
+        {
+          "id": "other-deductions",
+          "label": "Other Deductions",
+          "description": "Other recoveries",
+          "policyBasis": "HR / Finance",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        }
+      ],
+      "entitlement": {
+        "leaveYear": 2026,
+        "daysWorkedInYear": 222,
+        "totalWorkingDays": 248,
+        "remainingWorkingDays": 26,
+        "annualLeaveAllowance": 0,
+        "leaveAllowancePaid": false,
+        "leaveAllowanceCredit": 0,
+        "proratedLeaveRecovery": 0
+      },
+      "statutory": [
+        {
+          "id": "paye",
+          "label": "PAYE",
+          "description": "Pay-as-you-earn tax",
+          "policyBasis": "Statutory",
+          "periodDays": "22 days",
+          "amount": 129532.11,
+          "remarks": "PAYE on prorated earnings for the days worked",
+          "included": true
+        },
+        {
+          "id": "pension",
+          "label": "Pension (Employee)",
+          "description": "Employee pension contribution",
+          "policyBasis": "Statutory",
+          "periodDays": "22 days",
+          "amount": 0,
+          "remarks": "Prorated 22/30 days on monthly statutory",
+          "included": true
+        },
+        {
+          "id": "nhf",
+          "label": "NHF",
+          "description": "National Housing Fund",
+          "policyBasis": "Statutory",
+          "periodDays": "22 days",
+          "amount": 0,
+          "remarks": "Not applicable for this employee",
+          "included": false
+        },
+        {
+          "id": "union-dues",
+          "label": "Union Dues",
+          "description": "Employee union contribution",
+          "policyBasis": "Statutory",
+          "periodDays": "22 days",
+          "amount": 0,
+          "remarks": "Not applicable for this employee",
+          "included": false
+        }
+      ],
+      "comments": [
+        {
+          "id": "cmt-1795447692942-0",
+          "body": "Submitted for HR Manager approval. Email sent to omololubankole@dormanlongeng.com.",
+          "actor": "Mr. FAWAZ ADESEGUN ADESHINA",
+          "createdAt": "2026-11-23T15:28:12.942Z"
+        },
+        {
+          "id": "cmt-1795447884072-0",
+          "body": "Submitted for HR Manager approval. Email sent to omololubankole@dormanlongeng.com.",
+          "actor": "Mr. FAWAZ ADESEGUN ADESHINA",
+          "createdAt": "2026-11-23T15:31:24.072Z"
+        },
+        {
+          "id": "cmt-1795448130231-0",
+          "body": "Approved. Posted as Nov 2026 payroll and employee marked Inactive.",
+          "actor": "Mr. OMOLOLU BANKOLE",
+          "createdAt": "2026-11-23T15:35:30.231Z"
+        }
+      ],
+      "createdAt": "2026-11-23T15:28:06.771Z",
+      "updatedAt": "2026-11-23T15:35:30.231Z",
+      "createdBy": "Mr. FAWAZ ADESEGUN ADESHINA",
+      "updatedBy": "Mr. OMOLOLU BANKOLE",
+      "hrManagerName": "Mr. OMOLOLU BANKOLE",
+      "hrManagerCode": "P0468",
+      "notifyDetail": "Email sent to omololubankole@dormanlongeng.com.",
+      "approvedAt": "2026-11-23T15:35:30.230Z",
+      "approvedBy": "Mr. OMOLOLU BANKOLE",
+      "payrollAppliedAt": "2026-11-23T15:35:31.609Z",
+      "deactivatedAt": "2026-11-23T15:35:31.609Z"
+    },
+    {
+      "id": "FPS-202611-P0443",
+      "period": "2026-11",
+      "employeeId": "P0443",
+      "employeeCode": "P0443",
+      "employeeName": "Mr. OSIREGBEMHE SOLOMON ALEX",
+      "department": "CORPORATE OFFICE",
+      "employmentType": "Permanent",
+      "jobTitle": "PJT18 - ENVIRON. SOCIAL & GOV.OFFICER",
+      "grade": "SS3",
+      "currency": "NGN",
+      "basicSalary": 297656.79,
+      "allowanceMonthly": 392610.36,
+      "grossSalary": 690267.15,
+      "dateOfJoining": "2025-01-13",
+      "serviceLength": "1 Year 10 Months",
+      "exitType": "Resignation",
+      "resignationDate": "2026-10-30",
+      "lastWorkingDay": "2026-11-30",
+      "noticePeriod": "1 Month",
+      "reasonForLeaving": "Career Growth",
+      "remarks": "",
+      "lastRegularPayroll": "Nov 2026",
+      "nextPayrollExcluded": true,
+      "status": "Approved",
+      "clearance": [
+        {
+          "id": "hr",
+          "label": "HR Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "it",
+          "label": "IT Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "finance",
+          "label": "Finance Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "admin",
+          "label": "Administration",
+          "status": "Pending"
+        },
+        {
+          "id": "asset",
+          "label": "Asset Return",
+          "status": "Pending",
+          "note": "Laptop outstanding."
+        },
+        {
+          "id": "access",
+          "label": "Access Deactivation",
+          "status": "Completed"
+        },
+        {
+          "id": "handover",
+          "label": "Handover Checklist",
+          "status": "Completed"
+        }
+      ],
+      "approvalStages": [
+        {
+          "id": "prep",
+          "label": "Payroll Preparation",
+          "status": "Completed"
+        },
+        {
+          "id": "hr",
+          "label": "HR Manager Approval",
+          "status": "Completed"
+        },
+        {
+          "id": "applied",
+          "label": "Payroll Applied & Employee Exited",
+          "status": "Completed"
+        }
+      ],
+      "earnings": [
+        {
+          "id": "leave-allowance",
+          "label": "2026 Leave Allowance",
+          "description": "Earned annual leave allowance for the exit year",
+          "policyBasis": "Days worked / 248 working days",
+          "periodDays": "0",
+          "amount": 0,
+          "remarks": "Already paid for 2026 — unearned days recovered under deductions",
+          "included": true
+        },
+        {
+          "id": "gross-salary",
+          "label": "Salary Earned",
+          "description": "Salary Earned (1st - 30th November 2026)",
+          "policyBasis": "Actual days worked / pro-rated package",
+          "periodDays": "30 days",
+          "amount": 690267.15,
+          "remarks": "Nov 1 – 30 Nov 2026 · Allowances: HOUSING ₦72,576 · Meal Allowance ₦22,000 · MEDICAL ₦33,007 · OTHER ALLOWANCE ₦210,394 · SNR UNION ₦15,000 · +2 more",
+          "included": true
+        },
+        {
+          "id": "outstanding-salary",
+          "label": "Outstanding Salary",
+          "description": "Unpaid salary (if any)",
+          "policyBasis": "Payroll records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "unpaid-arrears",
+          "label": "Unpaid Salary / Arrears",
+          "description": "Salary arrears due",
+          "policyBasis": "Payroll records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "leave-encashment",
+          "label": "Leave Encashment",
+          "description": "Unused annual leave (only if separately approved)",
+          "policyBasis": "Not encashable unless HR / Payroll approve",
+          "periodDays": "10 days",
+          "amount": 0,
+          "remarks": "10 unused day(s) on file — official sheet uses leave-allowance recovery instead. Enter an amount only if encashment is approved.",
+          "included": true
+        },
+        {
+          "id": "overtime",
+          "label": "Overtime",
+          "description": "Approved overtime",
+          "policyBasis": "Timesheet records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "bonus",
+          "label": "Bonus / Commission",
+          "description": "Outstanding bonus/commission",
+          "policyBasis": "Approval records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "gratuity",
+          "label": "Gratuity",
+          "description": "Terminal gratuity benefit",
+          "policyBasis": "1× monthly basic × completed years (min 5 yrs)",
+          "periodDays": "1 yr",
+          "amount": 0,
+          "remarks": "Below 5-year qualifying service (1 completed)",
+          "included": true
+        },
+        {
+          "id": "severance",
+          "label": "Severance / Retrenchment Pay",
+          "description": "Terminal severance where exit type qualifies",
+          "policyBasis": "Company exit policy",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "Not applicable for this exit type",
+          "included": false
+        },
+        {
+          "id": "notice-pay",
+          "label": "Notice Pay (In Lieu)",
+          "description": "Employer pay in lieu of notice",
+          "policyBasis": "Exit case",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "Use Notice Period Recovery under deductions if employee short-serves",
+          "included": true
+        }
+      ],
+      "deductions": [
+        {
+          "id": "staff-loan",
+          "label": "Staff Loan Balance",
+          "description": "Outstanding staff loan",
+          "policyBasis": "Loan register",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "cash-advance",
+          "label": "Unretired Cash Advance",
+          "description": "Open cash advances",
+          "policyBasis": "Treasury records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "prorated-leave",
+          "label": "Prorated Leave (less remaining days in 2026)",
+          "description": "Unearned leave allowance recovered from final pay",
+          "policyBasis": "Days remaining / 248 working days",
+          "periodDays": "20 days",
+          "amount": 19489,
+          "remarks": "Unearned 2026 leave allowance for 20 remaining working days",
+          "included": true
+        },
+        {
+          "id": "notice-recovery",
+          "label": "Notice Period Recovery",
+          "description": "Unserved notice days recovered from final pay",
+          "policyBasis": "Exit / resignation case",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "No unserved notice days",
+          "included": true
+        },
+        {
+          "id": "other-deductions",
+          "label": "Other Deductions",
+          "description": "Other recoveries",
+          "policyBasis": "HR / Finance",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        }
+      ],
+      "entitlement": {
+        "leaveYear": 2026,
+        "daysWorkedInYear": 228,
+        "totalWorkingDays": 248,
+        "remainingWorkingDays": 20,
+        "annualLeaveAllowance": 241663.2,
+        "leaveAllowancePaid": true,
+        "leaveAllowanceCredit": 0,
+        "proratedLeaveRecovery": 19489
+      },
+      "statutory": [
+        {
+          "id": "paye",
+          "label": "PAYE",
+          "description": "Pay-as-you-earn tax",
+          "policyBasis": "Statutory",
+          "periodDays": "30 days",
+          "amount": 93535.94,
+          "remarks": "PAYE on prorated earnings for the days worked",
+          "included": true
+        },
+        {
+          "id": "pension",
+          "label": "Pension (Employee)",
+          "description": "Employee pension contribution",
+          "policyBasis": "Statutory",
+          "periodDays": "30 days",
+          "amount": 31734.16,
+          "remarks": "From payroll tax / pension engines",
+          "included": true
+        },
+        {
+          "id": "nhf",
+          "label": "NHF",
+          "description": "National Housing Fund",
+          "policyBasis": "Statutory",
+          "periodDays": "30 days",
+          "amount": 0,
+          "remarks": "Not applicable for this employee",
+          "included": false
+        },
+        {
+          "id": "union-dues",
+          "label": "Union Dues",
+          "description": "Employee union contribution",
+          "policyBasis": "Statutory",
+          "periodDays": "30 days",
+          "amount": 7441.42,
+          "remarks": "From payroll tax / pension engines",
+          "included": true
+        }
+      ],
+      "comments": [
+        {
+          "id": "cmt-1795522497531-0",
+          "body": "Submitted for HR Manager approval. Email sent to omololubankole@dormanlongeng.com.",
+          "actor": "Mr. FAWAZ ADESEGUN ADESHINA",
+          "createdAt": "2026-11-24T12:14:57.531Z"
+        },
+        {
+          "id": "cmt-1795526873443-0",
+          "body": "Approved. Posted as Nov 2026 payroll and employee marked Inactive.",
+          "actor": "Mr. OMOLOLU BANKOLE",
+          "createdAt": "2026-11-24T13:27:53.443Z"
+        }
+      ],
+      "createdAt": "2026-11-23T15:30:31.752Z",
+      "updatedAt": "2026-11-24T13:27:53.443Z",
+      "createdBy": "Mr. FAWAZ ADESEGUN ADESHINA",
+      "updatedBy": "Mr. OMOLOLU BANKOLE",
+      "hrManagerName": "Mr. OMOLOLU BANKOLE",
+      "hrManagerCode": "P0468",
+      "notifyDetail": "Email sent to omololubankole@dormanlongeng.com.",
+      "approvedAt": "2026-11-24T13:27:53.442Z",
+      "approvedBy": "Mr. OMOLOLU BANKOLE",
+      "payrollAppliedAt": "2026-11-24T13:27:53.515Z",
+      "deactivatedAt": "2026-11-24T13:27:53.515Z"
+    },
+    {
+      "id": "FPS-202611-P0448",
+      "period": "2026-11",
+      "employeeId": "P0448",
+      "employeeCode": "P0448",
+      "employeeName": "Mr. CHARLES OSI IHUARULAM",
+      "department": "PROCUREMENT",
+      "employmentType": "Permanent",
+      "jobTitle": "JB - JUNIOR BUYER",
+      "grade": "JS2B",
+      "currency": "NGN",
+      "basicSalary": 205390.34,
+      "allowanceMonthly": 267503.5,
+      "grossSalary": 472893.84,
+      "dateOfJoining": "2025-04-08",
+      "serviceLength": "1 Year 7 Months",
+      "exitType": "Resignation",
+      "resignationDate": "2026-10-23",
+      "lastWorkingDay": "2026-11-23",
+      "noticePeriod": "1 Month",
+      "reasonForLeaving": "Career Growth",
+      "remarks": "",
+      "lastRegularPayroll": "Nov 2026",
+      "nextPayrollExcluded": true,
+      "status": "Approved",
+      "clearance": [
+        {
+          "id": "hr",
+          "label": "HR Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "it",
+          "label": "IT Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "finance",
+          "label": "Finance Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "admin",
+          "label": "Administration",
+          "status": "Pending"
+        },
+        {
+          "id": "asset",
+          "label": "Asset Return",
+          "status": "Pending",
+          "note": "Laptop outstanding."
+        },
+        {
+          "id": "access",
+          "label": "Access Deactivation",
+          "status": "Completed"
+        },
+        {
+          "id": "handover",
+          "label": "Handover Checklist",
+          "status": "Completed"
+        }
+      ],
+      "approvalStages": [
+        {
+          "id": "prep",
+          "label": "Payroll Preparation",
+          "status": "Completed"
+        },
+        {
+          "id": "hr",
+          "label": "HR Manager Approval",
+          "status": "Completed"
+        },
+        {
+          "id": "applied",
+          "label": "Payroll Applied & Employee Exited",
+          "status": "Completed"
+        }
+      ],
+      "earnings": [
+        {
+          "id": "leave-allowance",
+          "label": "2026 Leave Allowance",
+          "description": "Earned annual leave allowance for the exit year",
+          "policyBasis": "Days worked / 248 working days",
+          "periodDays": "0",
+          "amount": 0,
+          "remarks": "Already paid for 2026 — unearned days recovered under deductions",
+          "included": true
+        },
+        {
+          "id": "gross-salary",
+          "label": "Salary Earned",
+          "description": "Salary Earned (1st - 23rd November 2026)",
+          "policyBasis": "Actual days worked / pro-rated package",
+          "periodDays": "23 days",
+          "amount": 362551.95,
+          "remarks": "Nov 1 – 23 Nov 2026 · Allowances: HOUSING ₦30,518 · JNR MEDICAL ₦26,309 · JNR OTHER ALLOWANCE ₦156,799 · Jnr Staff_Meal Allowance ₦8,800 · JNR UTILITY ₦8,770 · +2 more",
+          "included": true
+        },
+        {
+          "id": "outstanding-salary",
+          "label": "Outstanding Salary",
+          "description": "Unpaid salary (if any)",
+          "policyBasis": "Payroll records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "unpaid-arrears",
+          "label": "Unpaid Salary / Arrears",
+          "description": "Salary arrears due",
+          "policyBasis": "Payroll records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "leave-encashment",
+          "label": "Leave Encashment",
+          "description": "Unused annual leave (only if separately approved)",
+          "policyBasis": "Not encashable unless HR / Payroll approve",
+          "periodDays": "0 days",
+          "amount": 0,
+          "remarks": "Official DLE sheet does not encash unused leave unless separately approved",
+          "included": true
+        },
+        {
+          "id": "overtime",
+          "label": "Overtime",
+          "description": "Approved overtime",
+          "policyBasis": "Timesheet records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "bonus",
+          "label": "Bonus / Commission",
+          "description": "Outstanding bonus/commission",
+          "policyBasis": "Approval records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "gratuity",
+          "label": "Gratuity",
+          "description": "Terminal gratuity benefit",
+          "policyBasis": "1× monthly basic × completed years (min 5 yrs)",
+          "periodDays": "1 yr",
+          "amount": 0,
+          "remarks": "Below 5-year qualifying service (1 completed)",
+          "included": true
+        },
+        {
+          "id": "severance",
+          "label": "Severance / Retrenchment Pay",
+          "description": "Terminal severance where exit type qualifies",
+          "policyBasis": "Company exit policy",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "Not applicable for this exit type",
+          "included": false
+        },
+        {
+          "id": "notice-pay",
+          "label": "Notice Pay (In Lieu)",
+          "description": "Employer pay in lieu of notice",
+          "policyBasis": "Exit case",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "Use Notice Period Recovery under deductions if employee short-serves",
+          "included": true
+        }
+      ],
+      "deductions": [
+        {
+          "id": "staff-loan",
+          "label": "Staff Loan Balance",
+          "description": "Outstanding staff loan",
+          "policyBasis": "Loan register",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "cash-advance",
+          "label": "Unretired Cash Advance",
+          "description": "Open cash advances",
+          "policyBasis": "Treasury records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "prorated-leave",
+          "label": "Prorated Leave (less remaining days in 2026)",
+          "description": "Unearned leave allowance recovered from final pay",
+          "policyBasis": "Days remaining / 248 working days",
+          "periodDays": "25 days",
+          "amount": 17398,
+          "remarks": "Unearned 2026 leave allowance for 25 remaining working days",
+          "included": true
+        },
+        {
+          "id": "notice-recovery",
+          "label": "Notice Period Recovery",
+          "description": "Unserved notice days recovered from final pay",
+          "policyBasis": "Exit / resignation case",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "No unserved notice days",
+          "included": true
+        },
+        {
+          "id": "other-deductions",
+          "label": "Other Deductions",
+          "description": "Other recoveries",
+          "policyBasis": "HR / Finance",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        }
+      ],
+      "entitlement": {
+        "leaveYear": 2026,
+        "daysWorkedInYear": 223,
+        "totalWorkingDays": 248,
+        "remainingWorkingDays": 25,
+        "annualLeaveAllowance": 172584.12,
+        "leaveAllowancePaid": true,
+        "leaveAllowanceCredit": 0,
+        "proratedLeaveRecovery": 17398
+      },
+      "statutory": [
+        {
+          "id": "paye",
+          "label": "PAYE",
+          "description": "Pay-as-you-earn tax",
+          "policyBasis": "Statutory",
+          "periodDays": "23 days",
+          "amount": 37364.48,
+          "remarks": "PAYE on prorated earnings for the days worked",
+          "included": true
+        },
+        {
+          "id": "pension",
+          "label": "Pension (Employee)",
+          "description": "Employee pension contribution",
+          "policyBasis": "Statutory",
+          "periodDays": "23 days",
+          "amount": 16082.63,
+          "remarks": "Prorated 23/30 days on monthly statutory",
+          "included": true
+        },
+        {
+          "id": "nhf",
+          "label": "NHF",
+          "description": "National Housing Fund",
+          "policyBasis": "Statutory",
+          "periodDays": "23 days",
+          "amount": 0,
+          "remarks": "Not applicable for this employee",
+          "included": false
+        },
+        {
+          "id": "union-dues",
+          "label": "Union Dues",
+          "description": "Employee union contribution",
+          "policyBasis": "Statutory",
+          "periodDays": "23 days",
+          "amount": 4723.98,
+          "remarks": "Prorated 23/30 days on monthly statutory",
+          "included": true
+        }
+      ],
+      "comments": [
+        {
+          "id": "cmt-1795449808723-0",
+          "body": "Submitted for HR Manager approval. Email sent to omololubankole@dormanlongeng.com.",
+          "actor": "Mr. FAWAZ ADESEGUN ADESHINA",
+          "createdAt": "2026-11-23T16:03:28.723Z"
+        },
+        {
+          "id": "cmt-1795526898579-0",
+          "body": "Approved. Posted as Nov 2026 payroll and employee marked Inactive.",
+          "actor": "Mr. OMOLOLU BANKOLE",
+          "createdAt": "2026-11-24T13:28:18.579Z"
+        }
+      ],
+      "createdAt": "2026-11-23T16:03:26.230Z",
+      "updatedAt": "2026-11-24T13:28:18.579Z",
+      "createdBy": "Mr. FAWAZ ADESEGUN ADESHINA",
+      "updatedBy": "Mr. OMOLOLU BANKOLE",
+      "hrManagerName": "Mr. OMOLOLU BANKOLE",
+      "hrManagerCode": "P0468",
+      "notifyDetail": "Email sent to omololubankole@dormanlongeng.com.",
+      "approvedAt": "2026-11-24T13:28:18.579Z",
+      "approvedBy": "Mr. OMOLOLU BANKOLE",
+      "payrollAppliedAt": "2026-11-24T13:28:18.662Z",
+      "deactivatedAt": "2026-11-24T13:28:18.662Z"
+    },
+    {
+      "id": "FPS-202612-NYSC0030",
+      "period": "2026-12",
+      "employeeId": "NYSC0030",
+      "employeeCode": "NYSC0030",
+      "employeeName": "Mr. DAVID INYANG",
+      "department": "PROJECT",
+      "employmentType": "NYSC",
+      "jobTitle": "NYSC - NATIONAL YOUTH SERVICE CORPS",
+      "grade": "IT_NYSC_REM - IT_NYSC",
+      "currency": "NGN",
+      "basicSalary": 0,
+      "allowanceMonthly": 150000,
+      "grossSalary": 150000,
+      "dateOfJoining": "2026-01-01",
+      "serviceLength": "0 Years 11 Months",
+      "exitType": "Resignation",
+      "resignationDate": "2026-12-07",
+      "lastWorkingDay": "2026-12-17",
+      "noticePeriod": "2 Weeks",
+      "reasonForLeaving": "Career Growth",
+      "remarks": "",
+      "lastRegularPayroll": "Dec 2026",
+      "nextPayrollExcluded": true,
+      "status": "Approved",
+      "clearance": [
+        {
+          "id": "hr",
+          "label": "HR Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "it",
+          "label": "IT Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "finance",
+          "label": "Finance Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "admin",
+          "label": "Administration",
+          "status": "Pending"
+        },
+        {
+          "id": "asset",
+          "label": "Asset Return",
+          "status": "Pending",
+          "note": "Laptop outstanding."
+        },
+        {
+          "id": "access",
+          "label": "Access Deactivation",
+          "status": "Completed"
+        },
+        {
+          "id": "handover",
+          "label": "Handover Checklist",
+          "status": "Completed"
+        }
+      ],
+      "approvalStages": [
+        {
+          "id": "prep",
+          "label": "Payroll Preparation",
+          "status": "Completed"
+        },
+        {
+          "id": "hr",
+          "label": "HR Manager Approval",
+          "status": "Completed"
+        },
+        {
+          "id": "applied",
+          "label": "Payroll Applied & Employee Exited",
+          "status": "Completed"
+        }
+      ],
+      "earnings": [
+        {
+          "id": "leave-allowance",
+          "label": "2026 Leave Allowance",
+          "description": "Earned annual leave allowance for the exit year",
+          "policyBasis": "Days worked / 248 working days",
+          "periodDays": "0",
+          "amount": 0,
+          "remarks": "No 2026 leave allowance on file",
+          "included": true
+        },
+        {
+          "id": "gross-salary",
+          "label": "Salary Earned",
+          "description": "Salary Earned",
+          "policyBasis": "Actual days worked / pro-rated package",
+          "periodDays": "31 days",
+          "amount": 150000,
+          "remarks": "Dec 1 – — · Allowances: NYSC ALLOWANCE ₦150,000",
+          "included": true
+        },
+        {
+          "id": "outstanding-salary",
+          "label": "Outstanding Salary",
+          "description": "Unpaid salary (if any)",
+          "policyBasis": "Payroll records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "unpaid-arrears",
+          "label": "Unpaid Salary / Arrears",
+          "description": "Salary arrears due",
+          "policyBasis": "Payroll records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "leave-encashment",
+          "label": "Leave Encashment",
+          "description": "Unused annual leave (only if separately approved)",
+          "policyBasis": "Not encashable unless HR / Payroll approve",
+          "periodDays": "14 days",
+          "amount": 0,
+          "remarks": "14 unused day(s) on file — official sheet uses leave-allowance recovery instead. Enter an amount only if encashment is approved.",
+          "included": true
+        },
+        {
+          "id": "overtime",
+          "label": "Overtime",
+          "description": "Approved overtime",
+          "policyBasis": "Timesheet records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "bonus",
+          "label": "Bonus / Commission",
+          "description": "Outstanding bonus/commission",
+          "policyBasis": "Approval records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "gratuity",
+          "label": "Gratuity",
+          "description": "Terminal gratuity benefit",
+          "policyBasis": "1× monthly basic × completed years (min 5 yrs)",
+          "periodDays": "0 yrs",
+          "amount": 0,
+          "remarks": "Service length not available — enter manually if due",
+          "included": true
+        },
+        {
+          "id": "severance",
+          "label": "Severance / Retrenchment Pay",
+          "description": "Terminal severance where exit type qualifies",
+          "policyBasis": "Company exit policy",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "Not applicable for this exit type",
+          "included": false
+        },
+        {
+          "id": "notice-pay",
+          "label": "Notice Pay (In Lieu)",
+          "description": "Employer pay in lieu of notice",
+          "policyBasis": "Exit case",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "Use Notice Period Recovery under deductions if employee short-serves",
+          "included": true
+        }
+      ],
+      "deductions": [
+        {
+          "id": "staff-loan",
+          "label": "Staff Loan Balance",
+          "description": "Outstanding staff loan",
+          "policyBasis": "Loan register",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "cash-advance",
+          "label": "Unretired Cash Advance",
+          "description": "Open cash advances",
+          "policyBasis": "Treasury records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "prorated-leave",
+          "label": "Prorated Leave (less remaining days in 2026)",
+          "description": "Unearned leave allowance recovered from final pay",
+          "policyBasis": "Days remaining / 248 working days",
+          "periodDays": "248 days",
+          "amount": 0,
+          "remarks": "Leave allowance not yet paid, or no unearned days",
+          "included": true
+        },
+        {
+          "id": "notice-recovery",
+          "label": "Notice Period Recovery",
+          "description": "Unserved notice days recovered from final pay",
+          "policyBasis": "Exit / resignation case",
+          "periodDays": "-",
+          "amount": 36181,
+          "remarks": "No unserved notice days",
+          "included": true
+        },
+        {
+          "id": "other-deductions",
+          "label": "Other Deductions",
+          "description": "Other recoveries",
+          "policyBasis": "HR / Finance",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        }
+      ],
+      "entitlement": {
+        "leaveYear": 2026,
+        "daysWorkedInYear": 241,
+        "totalWorkingDays": 248,
+        "remainingWorkingDays": 7,
+        "annualLeaveAllowance": 0,
+        "leaveAllowancePaid": false,
+        "leaveAllowanceCredit": 0,
+        "proratedLeaveRecovery": 0
+      },
+      "statutory": [
+        {
+          "id": "paye",
+          "label": "PAYE",
+          "description": "Pay-as-you-earn tax",
+          "policyBasis": "Statutory",
+          "periodDays": "31 days",
+          "amount": 0,
+          "remarks": "PAYE on prorated earnings for the days worked",
+          "included": true
+        },
+        {
+          "id": "pension",
+          "label": "Pension (Employee)",
+          "description": "Employee pension contribution",
+          "policyBasis": "Statutory",
+          "periodDays": "31 days",
+          "amount": 0,
+          "remarks": "From payroll tax / pension engines",
+          "included": true
+        },
+        {
+          "id": "nhf",
+          "label": "NHF",
+          "description": "National Housing Fund",
+          "policyBasis": "Statutory",
+          "periodDays": "31 days",
+          "amount": 0,
+          "remarks": "Not applicable for this employee",
+          "included": false
+        },
+        {
+          "id": "union-dues",
+          "label": "Union Dues",
+          "description": "Employee union contribution",
+          "policyBasis": "Statutory",
+          "periodDays": "31 days",
+          "amount": 0,
+          "remarks": "Not applicable for this employee",
+          "included": false
+        }
+      ],
+      "comments": [
+        {
+          "id": "cmt-1797347059135-0",
+          "body": "Submitted for HR Manager approval. Email sent to omololubankole@dormanlongeng.com.",
+          "actor": "Mr. FAWAZ ADESEGUN ADESHINA",
+          "createdAt": "2026-12-15T15:04:19.135Z"
+        },
+        {
+          "id": "cmt-1797347490122-0",
+          "body": "Approved. Posted as Dec 2026 payroll and employee marked Inactive.",
+          "actor": "Mr. OMOLOLU BANKOLE",
+          "createdAt": "2026-12-15T15:11:30.122Z"
+        }
+      ],
+      "createdAt": "2026-12-15T15:04:16.544Z",
+      "updatedAt": "2026-12-15T15:11:30.122Z",
+      "createdBy": "Mr. FAWAZ ADESEGUN ADESHINA",
+      "updatedBy": "Mr. OMOLOLU BANKOLE",
+      "hrManagerName": "Mr. OMOLOLU BANKOLE",
+      "hrManagerCode": "P0468",
+      "notifyDetail": "Email sent to omololubankole@dormanlongeng.com.",
+      "approvedAt": "2026-12-15T15:11:30.122Z",
+      "approvedBy": "Mr. OMOLOLU BANKOLE",
+      "payrollAppliedAt": "2026-12-15T15:11:30.221Z",
+      "deactivatedAt": "2026-12-15T15:11:30.222Z"
+    },
+    {
+      "id": "FPS-202612-L2753",
+      "period": "2026-12",
+      "employeeId": "L2753",
+      "employeeCode": "L2753",
+      "employeeName": "JOSEPH OWEIWARI NUREN",
+      "department": "QUALITY ASSURANCE CONTROL",
+      "employmentType": "Lumpsum",
+      "jobTitle": "QAQCI - QA /QC INSPECTOR",
+      "grade": "LUMPSUM_REM - LUMPSUM REMUNERATION",
+      "currency": "NGN",
+      "basicSalary": 708608.93,
+      "allowanceMonthly": 0,
+      "grossSalary": 708608.93,
+      "dateOfJoining": "2024-07-15",
+      "serviceLength": "2 Years 5 Months",
+      "exitType": "Resignation",
+      "resignationDate": "2026-11-18",
+      "lastWorkingDay": "2026-12-08",
+      "noticePeriod": "2 Weeks",
+      "reasonForLeaving": "Career Growth",
+      "remarks": "",
+      "lastRegularPayroll": "Dec 2026",
+      "nextPayrollExcluded": true,
+      "status": "Approved",
+      "clearance": [
+        {
+          "id": "hr",
+          "label": "HR Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "it",
+          "label": "IT Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "finance",
+          "label": "Finance Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "admin",
+          "label": "Administration",
+          "status": "Pending"
+        },
+        {
+          "id": "asset",
+          "label": "Asset Return",
+          "status": "Pending",
+          "note": "Laptop outstanding."
+        },
+        {
+          "id": "access",
+          "label": "Access Deactivation",
+          "status": "Completed"
+        },
+        {
+          "id": "handover",
+          "label": "Handover Checklist",
+          "status": "Completed"
+        }
+      ],
+      "approvalStages": [
+        {
+          "id": "prep",
+          "label": "Payroll Preparation",
+          "status": "Completed"
+        },
+        {
+          "id": "hr",
+          "label": "HR Manager Approval",
+          "status": "Completed"
+        },
+        {
+          "id": "applied",
+          "label": "Payroll Applied & Employee Exited",
+          "status": "Completed"
+        }
+      ],
+      "earnings": [
+        {
+          "id": "leave-allowance",
+          "label": "2026 Leave Allowance",
+          "description": "Earned annual leave allowance for the exit year",
+          "policyBasis": "Days worked / 248 working days",
+          "periodDays": "0",
+          "amount": 0,
+          "remarks": "No 2026 leave allowance on file",
+          "included": true
+        },
+        {
+          "id": "gross-salary",
+          "label": "Salary Earned",
+          "description": "Salary Earned (1st - 8th December 2026)",
+          "policyBasis": "Actual days worked / pro-rated package",
+          "periodDays": "8 days",
+          "amount": 182866.82,
+          "remarks": "Dec 1 – 08 Dec 2026 · Monthly allowances ₦0",
+          "included": true
+        },
+        {
+          "id": "outstanding-salary",
+          "label": "Outstanding Salary",
+          "description": "Unpaid salary (if any)",
+          "policyBasis": "Payroll records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "unpaid-arrears",
+          "label": "Unpaid Salary / Arrears",
+          "description": "Salary arrears due",
+          "policyBasis": "Payroll records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "leave-encashment",
+          "label": "Leave Encashment",
+          "description": "Unused annual leave (only if separately approved)",
+          "policyBasis": "Not encashable unless HR / Payroll approve",
+          "periodDays": "0 days",
+          "amount": 0,
+          "remarks": "Official DLE sheet does not encash unused leave unless separately approved",
+          "included": true
+        },
+        {
+          "id": "overtime",
+          "label": "Overtime",
+          "description": "Approved overtime",
+          "policyBasis": "Timesheet records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "bonus",
+          "label": "Bonus / Commission",
+          "description": "Outstanding bonus/commission",
+          "policyBasis": "Approval records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "gratuity",
+          "label": "Gratuity",
+          "description": "Terminal gratuity benefit",
+          "policyBasis": "1× monthly basic × completed years (min 5 yrs)",
+          "periodDays": "2 yrs",
+          "amount": 0,
+          "remarks": "Below 5-year qualifying service (2 completed)",
+          "included": true
+        },
+        {
+          "id": "severance",
+          "label": "Severance / Retrenchment Pay",
+          "description": "Terminal severance where exit type qualifies",
+          "policyBasis": "Company exit policy",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "Not applicable for this exit type",
+          "included": false
+        },
+        {
+          "id": "notice-pay",
+          "label": "Notice Pay (In Lieu)",
+          "description": "Employer pay in lieu of notice",
+          "policyBasis": "Exit case",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "Use Notice Period Recovery under deductions if employee short-serves",
+          "included": true
+        }
+      ],
+      "deductions": [
+        {
+          "id": "staff-loan",
+          "label": "Staff Loan Balance",
+          "description": "Outstanding staff loan",
+          "policyBasis": "Loan register",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "cash-advance",
+          "label": "Unretired Cash Advance",
+          "description": "Open cash advances",
+          "policyBasis": "Treasury records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "prorated-leave",
+          "label": "Prorated Leave (less remaining days in 2026)",
+          "description": "Unearned leave allowance recovered from final pay",
+          "policyBasis": "Days remaining / 248 working days",
+          "periodDays": "14 days",
+          "amount": 0,
+          "remarks": "Leave allowance not yet paid, or no unearned days",
+          "included": true
+        },
+        {
+          "id": "notice-recovery",
+          "label": "Notice Period Recovery",
+          "description": "Unserved notice days recovered from final pay",
+          "policyBasis": "Exit / resignation case",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "No unserved notice days",
+          "included": true
+        },
+        {
+          "id": "other-deductions",
+          "label": "Other Deductions",
+          "description": "Other recoveries",
+          "policyBasis": "HR / Finance",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        }
+      ],
+      "entitlement": {
+        "leaveYear": 2026,
+        "daysWorkedInYear": 234,
+        "totalWorkingDays": 248,
+        "remainingWorkingDays": 14,
+        "annualLeaveAllowance": 0,
+        "leaveAllowancePaid": false,
+        "leaveAllowanceCredit": 0,
+        "proratedLeaveRecovery": 0
+      },
+      "statutory": [
+        {
+          "id": "paye",
+          "label": "PAYE",
+          "description": "Pay-as-you-earn tax",
+          "policyBasis": "Statutory",
+          "periodDays": "8 days",
+          "amount": 11180.02,
+          "remarks": "PAYE on prorated earnings for the days worked",
+          "included": true
+        },
+        {
+          "id": "pension",
+          "label": "Pension (Employee)",
+          "description": "Employee pension contribution",
+          "policyBasis": "Statutory",
+          "periodDays": "8 days",
+          "amount": 0,
+          "remarks": "Prorated 8/31 days on monthly statutory",
+          "included": true
+        },
+        {
+          "id": "nhf",
+          "label": "NHF",
+          "description": "National Housing Fund",
+          "policyBasis": "Statutory",
+          "periodDays": "8 days",
+          "amount": 0,
+          "remarks": "Not applicable for this employee",
+          "included": false
+        },
+        {
+          "id": "union-dues",
+          "label": "Union Dues",
+          "description": "Employee union contribution",
+          "policyBasis": "Statutory",
+          "periodDays": "8 days",
+          "amount": 0,
+          "remarks": "Not applicable for this employee",
+          "included": false
+        }
+      ],
+      "comments": [
+        {
+          "id": "cmt-1797503961638-0",
+          "body": "Submitted for HR Manager approval. HR Manager notified in-app. Email not delivered (Mr. OMOLOLU BANKOLE: fetch failed).",
+          "actor": "Mr. FAWAZ ADESEGUN ADESHINA",
+          "createdAt": "2026-12-17T10:39:21.638Z"
+        },
+        {
+          "id": "cmt-1797848035071-0",
+          "body": "Submitted for HR Manager approval. Email sent to omololubankole@dormanlongeng.com.",
+          "actor": "Mr. OMOLOLU BANKOLE",
+          "createdAt": "2026-12-21T10:13:55.071Z"
+        },
+        {
+          "id": "cmt-1797848057329-0",
+          "body": "Submitted for HR Manager approval. Email sent to omololubankole@dormanlongeng.com.",
+          "actor": "Mr. FAWAZ ADESEGUN ADESHINA",
+          "createdAt": "2026-12-21T10:14:17.329Z"
+        },
+        {
+          "id": "cmt-1797848074480-0",
+          "body": "Submitted for HR Manager approval. Email sent to omololubankole@dormanlongeng.com.",
+          "actor": "Mr. FAWAZ ADESEGUN ADESHINA",
+          "createdAt": "2026-12-21T10:14:34.480Z"
+        },
+        {
+          "id": "cmt-1797848119727-0",
+          "body": "Submitted for HR Manager approval. Email sent to omololubankole@dormanlongeng.com.",
+          "actor": "Mr. FAWAZ ADESEGUN ADESHINA",
+          "createdAt": "2026-12-21T10:15:19.727Z"
+        },
+        {
+          "id": "cmt-1797848150887-0",
+          "body": "Submitted for HR Manager approval. Email sent to omololubankole@dormanlongeng.com.",
+          "actor": "Mr. FAWAZ ADESEGUN ADESHINA",
+          "createdAt": "2026-12-21T10:15:50.887Z"
+        },
+        {
+          "id": "cmt-1797848305107-0",
+          "body": "Approved. Posted as Dec 2026 payroll and employee marked Inactive.",
+          "actor": "Mr. OMOLOLU BANKOLE",
+          "createdAt": "2026-12-21T10:18:25.107Z"
+        }
+      ],
+      "createdAt": "2026-12-17T10:39:00.520Z",
+      "updatedAt": "2026-12-21T10:18:25.107Z",
+      "createdBy": "Mr. FAWAZ ADESEGUN ADESHINA",
+      "updatedBy": "Mr. OMOLOLU BANKOLE",
+      "hrManagerName": "Mr. OMOLOLU BANKOLE",
+      "hrManagerCode": "P0468",
+      "notifyDetail": "Email sent to omololubankole@dormanlongeng.com.",
+      "approvedAt": "2026-12-21T10:18:25.107Z",
+      "approvedBy": "Mr. OMOLOLU BANKOLE",
+      "payrollAppliedAt": "2026-12-21T10:18:25.799Z",
+      "deactivatedAt": "2026-12-21T10:18:25.799Z"
+    },
+    {
+      "id": "FPS-202612-L2803",
+      "period": "2026-12",
+      "employeeId": "L2803",
+      "employeeCode": "L2803",
+      "employeeName": "Mr. DAVID INYANG",
+      "department": "PROJECT",
+      "employmentType": "Lumpsum",
+      "jobTitle": "GRADTRA - GRADUATE TRAINEE",
+      "grade": "Lumpsum",
+      "currency": "NGN",
+      "basicSalary": 398780.49,
+      "allowanceMonthly": 0,
+      "grossSalary": 398780.49,
+      "dateOfJoining": "2026-12-01",
+      "serviceLength": "0 Years 0 Months",
+      "exitType": "Resignation",
+      "resignationDate": "2026-12-07",
+      "lastWorkingDay": "2026-12-17",
+      "noticePeriod": "2 Weeks",
+      "reasonForLeaving": "Career Growth",
+      "remarks": "",
+      "lastRegularPayroll": "Dec 2026",
+      "nextPayrollExcluded": true,
+      "status": "Approved",
+      "clearance": [
+        {
+          "id": "hr",
+          "label": "HR Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "it",
+          "label": "IT Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "finance",
+          "label": "Finance Clearance",
+          "status": "Completed"
+        },
+        {
+          "id": "admin",
+          "label": "Administration",
+          "status": "Pending"
+        },
+        {
+          "id": "asset",
+          "label": "Asset Return",
+          "status": "Pending",
+          "note": "Laptop outstanding."
+        },
+        {
+          "id": "access",
+          "label": "Access Deactivation",
+          "status": "Completed"
+        },
+        {
+          "id": "handover",
+          "label": "Handover Checklist",
+          "status": "Completed"
+        }
+      ],
+      "approvalStages": [
+        {
+          "id": "prep",
+          "label": "Payroll Preparation",
+          "status": "Completed"
+        },
+        {
+          "id": "hr",
+          "label": "HR Manager Approval",
+          "status": "Completed"
+        },
+        {
+          "id": "applied",
+          "label": "Payroll Applied & Employee Exited",
+          "status": "Completed"
+        }
+      ],
+      "earnings": [
+        {
+          "id": "leave-allowance",
+          "label": "2026 Leave Allowance",
+          "description": "Earned annual leave allowance for the exit year",
+          "policyBasis": "Days worked / 248 working days",
+          "periodDays": "0",
+          "amount": 0,
+          "remarks": "No 2026 leave allowance on file",
+          "included": true
+        },
+        {
+          "id": "gross-salary",
+          "label": "Salary Earned",
+          "description": "Salary Earned (1st - 17th December 2026)",
+          "policyBasis": "Actual days worked / pro-rated package",
+          "periodDays": "17 days",
+          "amount": 218686.08,
+          "remarks": "Dec 1 – 17 Dec 2026 · Monthly allowances ₦0",
+          "included": true
+        },
+        {
+          "id": "outstanding-salary",
+          "label": "Outstanding Salary",
+          "description": "Unpaid salary (if any)",
+          "policyBasis": "Payroll records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "unpaid-arrears",
+          "label": "Unpaid Salary / Arrears",
+          "description": "Salary arrears due",
+          "policyBasis": "Payroll records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "leave-encashment",
+          "label": "Leave Encashment",
+          "description": "Unused annual leave (only if separately approved)",
+          "policyBasis": "Not encashable unless HR / Payroll approve",
+          "periodDays": "0 days",
+          "amount": 0,
+          "remarks": "Official DLE sheet does not encash unused leave unless separately approved",
+          "included": true
+        },
+        {
+          "id": "overtime",
+          "label": "Overtime",
+          "description": "Approved overtime",
+          "policyBasis": "Timesheet records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "bonus",
+          "label": "Bonus / Commission",
+          "description": "Outstanding bonus/commission",
+          "policyBasis": "Approval records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "gratuity",
+          "label": "Gratuity",
+          "description": "Terminal gratuity benefit",
+          "policyBasis": "1× monthly basic × completed years (min 5 yrs)",
+          "periodDays": "0 yrs",
+          "amount": 0,
+          "remarks": "Service length not available — enter manually if due",
+          "included": true
+        },
+        {
+          "id": "severance",
+          "label": "Severance / Retrenchment Pay",
+          "description": "Terminal severance where exit type qualifies",
+          "policyBasis": "Company exit policy",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "Not applicable for this exit type",
+          "included": false
+        },
+        {
+          "id": "notice-pay",
+          "label": "Notice Pay (In Lieu)",
+          "description": "Employer pay in lieu of notice",
+          "policyBasis": "Exit case",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "Use Notice Period Recovery under deductions if employee short-serves",
+          "included": true
+        }
+      ],
+      "deductions": [
+        {
+          "id": "staff-loan",
+          "label": "Staff Loan Balance",
+          "description": "Outstanding staff loan",
+          "policyBasis": "Loan register",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "cash-advance",
+          "label": "Unretired Cash Advance",
+          "description": "Open cash advances",
+          "policyBasis": "Treasury records",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        },
+        {
+          "id": "prorated-leave",
+          "label": "Prorated Leave (less remaining days in 2026)",
+          "description": "Unearned leave allowance recovered from final pay",
+          "policyBasis": "Days remaining / 248 working days",
+          "periodDays": "235 days",
+          "amount": 0,
+          "remarks": "Leave allowance not yet paid, or no unearned days",
+          "included": true
+        },
+        {
+          "id": "notice-recovery",
+          "label": "Notice Period Recovery",
+          "description": "Unserved notice days recovered from final pay",
+          "policyBasis": "Exit / resignation case",
+          "periodDays": "4 days",
+          "amount": 53170.73,
+          "remarks": "Daily basic × 4 unserved notice days",
+          "included": true
+        },
+        {
+          "id": "other-deductions",
+          "label": "Other Deductions",
+          "description": "Other recoveries",
+          "policyBasis": "HR / Finance",
+          "periodDays": "-",
+          "amount": 0,
+          "remarks": "-",
+          "included": true
+        }
+      ],
+      "entitlement": {
+        "leaveYear": 2026,
+        "daysWorkedInYear": 13,
+        "totalWorkingDays": 248,
+        "remainingWorkingDays": 235,
+        "annualLeaveAllowance": 0,
+        "leaveAllowancePaid": false,
+        "leaveAllowanceCredit": 0,
+        "proratedLeaveRecovery": 0
+      },
+      "statutory": [
+        {
+          "id": "paye",
+          "label": "PAYE",
+          "description": "Pay-as-you-earn tax",
+          "policyBasis": "Statutory",
+          "periodDays": "17 days",
+          "amount": 16552.91,
+          "remarks": "PAYE on prorated earnings for the days worked",
+          "included": true
+        },
+        {
+          "id": "pension",
+          "label": "Pension (Employee)",
+          "description": "Employee pension contribution",
+          "policyBasis": "Statutory",
+          "periodDays": "17 days",
+          "amount": 0,
+          "remarks": "Prorated 17/31 days on monthly statutory",
+          "included": true
+        },
+        {
+          "id": "nhf",
+          "label": "NHF",
+          "description": "National Housing Fund",
+          "policyBasis": "Statutory",
+          "periodDays": "17 days",
+          "amount": 0,
+          "remarks": "Not applicable for this employee",
+          "included": false
+        },
+        {
+          "id": "union-dues",
+          "label": "Union Dues",
+          "description": "Employee union contribution",
+          "policyBasis": "Statutory",
+          "periodDays": "17 days",
+          "amount": 0,
+          "remarks": "Not applicable for this employee",
+          "included": false
+        }
+      ],
+      "comments": [
+        {
+          "id": "cmt-1797857442609-0",
+          "body": "Submitted for HR Manager approval. Email sent to omololubankole@dormanlongeng.com.",
+          "actor": "Mr. FAWAZ ADESEGUN ADESHINA",
+          "createdAt": "2026-12-21T12:50:42.609Z"
+        },
+        {
+          "id": "cmt-1797857499362-0",
+          "body": "Approved. Posted as Dec 2026 payroll and employee marked Inactive.",
+          "actor": "Mr. OMOLOLU BANKOLE",
+          "createdAt": "2026-12-21T12:51:39.362Z"
+        }
+      ],
+      "createdAt": "2026-12-21T12:50:40.346Z",
+      "updatedAt": "2026-12-21T12:51:39.362Z",
+      "createdBy": "Mr. FAWAZ ADESEGUN ADESHINA",
+      "updatedBy": "Mr. OMOLOLU BANKOLE",
+      "hrManagerName": "Mr. OMOLOLU BANKOLE",
+      "hrManagerCode": "P0468",
+      "notifyDetail": "Email sent to omololubankole@dormanlongeng.com.",
+      "approvedAt": "2026-12-21T12:51:39.362Z",
+      "approvedBy": "Mr. OMOLOLU BANKOLE",
+      "payrollAppliedAt": "2026-12-21T12:51:40.808Z",
+      "deactivatedAt": "2026-12-21T12:51:40.808Z"
+    }
+  ],
+  "updatedAt": "2026-12-21T12:51:41.602Z"
 }
