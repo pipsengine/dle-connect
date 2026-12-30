@@ -66,7 +66,7 @@ const compact = (value: unknown) => String(value || '').trim();
 const smtpConfigured = () => Boolean(
   process.env.DLE_SMTP_HOST
   && process.env.DLE_SMTP_FROM
-  && (process.env.DLE_SMTP_USER ? process.env.DLE_SMTP_PASSWORD : true),
+  && (process.env.DLE_SMTP_USER ? process.env.DLE_SMTP_PASSWORD && !/^YOUR_/i.test(process.env.DLE_SMTP_PASSWORD) : true),
 );
 
 export const resolveMailProvider = (): MailProvider | null => {

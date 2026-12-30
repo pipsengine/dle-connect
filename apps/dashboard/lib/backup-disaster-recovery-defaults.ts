@@ -66,6 +66,9 @@ export const defaultBackupDisasterRecoveryState = (): BackupDisasterRecoveryStat
     requireBeforeNextPeriodOpen: true,
     records: [],
   },
+  offsiteConfirmations: [],
+  offsiteBatches: [],
+  offsiteNotifySince: '',
   updatedAt: new Date().toISOString(),
   updatedBy: 'System',
 });

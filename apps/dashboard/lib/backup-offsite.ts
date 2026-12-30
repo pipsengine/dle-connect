@@ -2,6 +2,11 @@ import { createHash } from 'node:crypto';
 import { copyFile, mkdir, open, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { backupRootFromLocation, disasterRecoveryCopyPath } from '@/lib/backup-paths';
+import {
+  defaultOneDriveBackupLocation,
+  isOneDriveBackupConfigured,
+  uploadBackupToOneDrive,
+} from '@/lib/backup-onedrive';
 
 const BLOCK_SIZE = 8 * 1024 * 1024;
 
@@ -14,9 +19,9 @@ const cloudSas = () => {
 
 export const defaultSecondaryBackupRoot = () => String(process.env.DLE_BACKUP_SECONDARY_ROOT || '').trim();
 
-export const defaultCloudBackupLocation = () => cloudContainerUrl();
+export const defaultCloudBackupLocation = () => cloudContainerUrl() || defaultOneDriveBackupLocation();
 
-export const isCloudBackupConfigured = () => Boolean(cloudContainerUrl() && cloudSas());
+export const isCloudBackupConfigured = () => Boolean(cloudContainerUrl() && cloudSas()) || isOneDriveBackupConfigured();
 
 const blobNameFor = (sourcePath: string, primaryRoot: string) => {
   const relative = disasterRecoveryCopyPath(sourcePath, primaryRoot, 'cloud').replace(/^cloud\\/, '');
@@ -126,11 +131,16 @@ export const replicateBackupOffsite = async (options: {
       if (destination) copied.push(destination);
     }
 
-    if (isCloudBackupConfigured()) {
+    if (cloudContainerUrl() && cloudSas()) {
       const blobName = blobNameFor(sourcePath, primaryRoot);
       const blobUrl = `${cloudContainerUrl()}/${blobName.split('/').map(encodeURIComponent).join('/')}${cloudSas()}`;
       await putAzureBlockBlob(sourcePath, blobUrl);
       uploaded.push(blobName);
+    }
+
+    if (isOneDriveBackupConfigured()) {
+      const oneDrive = await uploadBackupToOneDrive(sourcePath, primaryRoot);
+      if (oneDrive.uploaded) uploaded.push(oneDrive.remotePath);
     }
   }
 

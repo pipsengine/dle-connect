@@ -4,6 +4,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { disasterRecoveryCopyPath } from '@/lib/backup-paths';
 import { replicateBackupOffsite } from '@/lib/backup-offsite';
+import { notifyBackupZipCompleted } from '@/lib/backup-notification-service';
 
 const execFileAsync = promisify(execFile);
 
@@ -111,5 +112,10 @@ export const finalizeBackupArtifacts = async (options: {
     sourcePaths: [zipPath],
     primaryRoot: options.primaryRoot,
   });
+  try {
+    await notifyBackupZipCompleted(zipPath, options.primaryRoot);
+  } catch (error) {
+    console.error('[backup-zip] completion notification failed', error);
+  }
   return { zipPath, copies, offsite };
 };

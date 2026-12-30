@@ -17,6 +17,8 @@ import type {
   BackupDisasterRecoveryState,
   BackupFailureRecoveryRule,
   BackupMetric,
+  BackupOffsiteBatch,
+  BackupOffsiteConfirmation,
   BackupPolicy,
   BackupReplicationTarget,
   BackupStorageAutomation,
@@ -250,6 +252,18 @@ export default function BackupDisasterRecoveryClient({ initialState }: { initial
     setPolicyDrafts(initialState.backupPolicies.length ? initialState.backupPolicies : [newPolicy()]);
   }, [initialState]);
 
+  useEffect(() => {
+    void (async () => {
+      try {
+        const response = await fetch('/api/admin/backup-disaster-recovery', { method: 'GET', cache: 'no-store' });
+        const parsed = await parseApiResponse<BackupCentreState>(response);
+        if (parsed.data) applyState(parsed.data);
+      } catch {
+        // Keep the server-rendered backup centre state if the live refresh fails.
+      }
+    })();
+  }, []);
+
   const applyState = (next: BackupCentreState) => {
     setState(next);
     setLocationDrafts(locationDraftsFrom(next.replicationTargets));
@@ -409,6 +423,35 @@ export default function BackupDisasterRecoveryClient({ initialState }: { initial
       showMessage('Backup completed and RESTORE VERIFYONLY passed.', 'success');
     } catch (error) {
       showMessage(error instanceof Error ? error.message : 'Backup could not be started.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const confirmOffsiteBackup = async (confirmationId: string, takenOffServer: boolean) => {
+    setSaving(true);
+    try {
+      const response = await fetch('/api/admin/backup-offsite-confirm', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ confirmationId, takenOffServer }),
+      });
+      const parsed = await parseApiResponse<{ batch: BackupOffsiteBatch | null; records: BackupOffsiteConfirmation[] }>(response);
+      if (parsed.error || !parsed.data) {
+        showMessage(parsed.error || 'Backup confirmation could not be saved.', 'error');
+        return;
+      }
+      const refreshed = await fetch('/api/admin/backup-disaster-recovery', { method: 'GET', cache: 'no-store' });
+      const next = await parseApiResponse<BackupCentreState>(refreshed);
+      if (next.data) applyState(next.data);
+      showMessage(
+        takenOffServer
+          ? 'Backup recorded as taken off the server.'
+          : 'Backup recorded as still on the server. Reminders will continue.',
+        'success',
+      );
+    } catch (error) {
+      showMessage(error instanceof Error ? error.message : 'Backup confirmation could not be saved.', 'error');
     } finally {
       setSaving(false);
     }
@@ -800,6 +843,60 @@ export default function BackupDisasterRecoveryClient({ initialState }: { initial
             );
           })}
         </section>
+
+        <Panel
+          title="Off-Server Confirmation"
+          action={<StatusBadge value={(state.offsiteBatches || []).some((item) => item.takenOffServer !== true) || (state.offsiteConfirmations || []).some((item) => item.takenOffServer !== true) ? 'Awaiting confirmation' : 'Up to date'} />}
+        >
+          <div className="space-y-2">
+            {(state.offsiteBatches || []).slice(0, 3).map((batch) => (
+              <div key={batch.id} className="rounded-lg border border-blue-200 bg-blue-50 p-3">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="font-black text-slate-950">{batch.label}</p>
+                    <p className="mt-1 text-xs font-bold text-slate-600">
+                      {(state.offsiteConfirmations || []).filter((item) => batch.itemIds.includes(item.id)).map((item) => item.backupType).join(' · ')}
+                    </p>
+                  </div>
+                  <StatusBadge value={batch.takenOffServer === true ? 'Off server' : batch.takenOffServer === false ? 'Still on server' : 'Pending'} />
+                </div>
+                {batch.takenOffServer !== true ? (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button disabled={saving} onClick={() => void confirmOffsiteBackup(batch.id, true)} className="inline-flex h-9 items-center rounded-lg bg-emerald-600 px-3 text-xs font-black text-white disabled:opacity-60">Taken off the server</button>
+                    <button disabled={saving} onClick={() => void confirmOffsiteBackup(batch.id, false)} className="inline-flex h-9 items-center rounded-lg bg-amber-500 px-3 text-xs font-black text-white disabled:opacity-60">Still on the server</button>
+                  </div>
+                ) : null}
+              </div>
+            ))}
+            {(state.offsiteConfirmations || []).length ? (state.offsiteConfirmations || []).slice(0, 8).map((item) => (
+              <div key={item.id} className="rounded-lg border border-slate-200 p-3">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="font-black text-slate-950">{item.backupType}</p>
+                    <p className="mt-1 break-all text-xs font-semibold text-slate-500">{item.zipPath}</p>
+                    <p className="mt-1 text-xs font-bold text-slate-600">
+                      OneDrive: {item.oneDriveStatus}{item.oneDrivePath ? ` · ${item.oneDrivePath}` : ''}
+                    </p>
+                    <p className="mt-1 text-xs font-bold text-slate-600">
+                      {item.takenOffServer === true
+                        ? `Taken off the server by ${item.confirmedBy || 'P0146'}`
+                        : item.takenOffServer === false
+                          ? `Still on the server · confirmed by ${item.confirmedBy || 'P0146'}`
+                          : 'Waiting for P0146 to confirm whether this backup has been taken off the server'}
+                    </p>
+                  </div>
+                  <StatusBadge value={item.takenOffServer === true ? 'Off server' : item.takenOffServer === false ? 'Still on server' : 'Pending'} />
+                </div>
+                {item.takenOffServer !== true ? (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button disabled={saving} onClick={() => void confirmOffsiteBackup(item.id, true)} className="inline-flex h-9 items-center rounded-lg bg-emerald-600 px-3 text-xs font-black text-white disabled:opacity-60">Taken off the server</button>
+                    <button disabled={saving} onClick={() => void confirmOffsiteBackup(item.id, false)} className="inline-flex h-9 items-center rounded-lg bg-amber-500 px-3 text-xs font-black text-white disabled:opacity-60">Still on the server</button>
+                  </div>
+                ) : null}
+              </div>
+            )) : <EmptyState message="Completed backups will appear here for P0146 to confirm whether they have been taken off the server." />}
+          </div>
+        </Panel>
 
         <Panel title="DLE_Enterprise Persistence Audit" action={<StatusBadge value={`Updated by ${state.updatedBy}`} />}>
           <div className="space-y-2">

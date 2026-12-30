@@ -22,7 +22,8 @@ export type DleEmailModule =
   | 'Corporate Office'
   | 'Procurement'
   | 'Commercial'
-  | 'Document Management';
+  | 'Document Management'
+  | 'Backup & Disaster Recovery';
 
 export type DleEmailTone = 'info' | 'success' | 'warning' | 'danger' | 'neutral';
 

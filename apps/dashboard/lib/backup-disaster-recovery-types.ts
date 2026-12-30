@@ -92,6 +92,38 @@ export type PayrollCutoverBackupSettings = {
   records: PayrollCutoverBackupRecord[];
 };
 
+export type BackupOffsiteConfirmation = {
+  id: string;
+  backupType: string;
+  zipPath: string;
+  completedAt: string;
+  notifiedAt?: string;
+  lastReminderAt?: string;
+  reminderCount: number;
+  lastMailStatus?: string;
+  oneDrivePath?: string;
+  oneDriveStatus: 'uploaded' | 'pending' | 'failed' | 'not-configured';
+  oneDriveDetail?: string;
+  takenOffServer: boolean | null;
+  confirmedAt?: string;
+  confirmedBy?: string;
+  confirmationNote?: string;
+};
+
+export type BackupOffsiteBatch = {
+  id: string;
+  label: string;
+  itemIds: string[];
+  notifiedAt?: string;
+  lastReminderAt?: string;
+  reminderCount: number;
+  lastMailStatus?: string;
+  takenOffServer: boolean | null;
+  confirmedAt?: string;
+  confirmedBy?: string;
+  confirmationNote?: string;
+};
+
 export type BackupDisasterRecoveryState = {
   schemaVersion: 1;
   serviceMetrics: BackupMetric[];
@@ -105,6 +137,9 @@ export type BackupDisasterRecoveryState = {
   audit: BackupAuditEvent[];
   lastOperation?: BackupLastOperation | null;
   payrollCutover?: PayrollCutoverBackupSettings;
+  offsiteConfirmations?: BackupOffsiteConfirmation[];
+  offsiteBatches?: BackupOffsiteBatch[];
+  offsiteNotifySince?: string;
   updatedAt: string;
   updatedBy: string;
 };

@@ -3,6 +3,8 @@ import { readBackupDisasterRecoveryStateSafe } from '@/lib/backup-disaster-recov
 import { enrichBackupDisasterRecoveryState } from '@/lib/backup-disaster-recovery-service';
 import { ensureBackupSchedulerStarted, getBackupSchedulerStatus } from '@/lib/backup-scheduler';
 
+export const dynamic = 'force-dynamic';
+
 export const metadata = {
   title: 'Backup & Disaster Recovery Centre',
 };

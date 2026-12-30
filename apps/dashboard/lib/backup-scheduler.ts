@@ -9,6 +9,7 @@ import {
 } from '@/lib/backup-disaster-recovery-service';
 import { readBackupDisasterRecoveryState } from '@/lib/backup-disaster-recovery-store';
 import { isPolicyDue, policyKind } from '@/lib/backup-schedule';
+import { syncBackupOffsiteNotifications } from '@/lib/backup-notification-service';
 import type { BackupPolicy } from '@/lib/backup-disaster-recovery-types';
 
 const ACTOR = 'DLE Backup Scheduler';
@@ -93,6 +94,12 @@ export const runBackupSchedulerTick = async (options?: { force?: boolean }) => {
       // SQL Agent may be unavailable in some environments; app scheduler still runs.
     }
 
+    try {
+      await syncBackupOffsiteNotifications();
+    } catch (error) {
+      console.error('[backup-scheduler] offsite notification sync failed', error);
+    }
+
     const due = state.backupPolicies.filter((policy) => options?.force || isPolicyDue(policy));
     if (!due.length) {
       const automated = state.backupPolicies.filter((policy) => String(policy.status).toLowerCase() === 'automated').length;
@@ -106,6 +113,11 @@ export const runBackupSchedulerTick = async (options?: { force?: boolean }) => {
     for (const policy of due) {
       // Run policies sequentially to avoid competing BACKUP DATABASE commands.
       results.push(await runPolicy(policy));
+    }
+    try {
+      await syncBackupOffsiteNotifications();
+    } catch (error) {
+      console.error('[backup-scheduler] offsite notification sync failed', error);
     }
     lastTickSummary = results.map((item) => `${item.type}:${item.status}`).join(', ');
     return { skipped: false, reason: lastTickSummary, results };

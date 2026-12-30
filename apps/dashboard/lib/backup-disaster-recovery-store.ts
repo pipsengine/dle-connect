@@ -5,7 +5,7 @@ import { defaultCloudBackupLocation, defaultSecondaryBackupRoot } from '@/lib/ba
 import { defaultDisasterRecoveryRoot } from '@/lib/backup-paths';
 import { defaultBackupRoot } from '@/lib/backup-schedule';
 import { existsSync } from 'node:fs';
-import type { BackupAuditEvent, BackupDisasterRecoveryState, BackupPolicy } from '@/lib/backup-disaster-recovery-types';
+import type { BackupAuditEvent, BackupDisasterRecoveryState, BackupOffsiteBatch, BackupOffsiteConfirmation, BackupPolicy } from '@/lib/backup-disaster-recovery-types';
 
 const STATE_KEY = 'backup-disaster-recovery-centre';
 
@@ -124,9 +124,9 @@ const normalizeState = (value: unknown): BackupDisasterRecoveryState => {
       const location = defaultSecondaryBackupRoot();
       return { ...target, location, status: location ? 'Configured' : 'Not configured' };
     }
-    if (target?.target === 'Cloud Backup' && !String(target.location || '').trim()) {
-      const location = defaultCloudBackupLocation();
-      return { ...target, location, status: location ? 'Configured' : 'Not configured' };
+    if (target?.target === 'Cloud Backup') {
+      const location = String(target.location || '').trim() || defaultCloudBackupLocation();
+      return { ...target, location, status: location ? (target.status === 'Verified' ? target.status : 'Configured') : 'Not configured' };
     }
     if (target?.location?.trim() && target.status === 'Not configured') {
       return { ...target, status: 'Configured' };
@@ -167,6 +167,13 @@ const normalizeState = (value: unknown): BackupDisasterRecoveryState => {
           records: Array.isArray(parsed.payrollCutover.records) ? parsed.payrollCutover.records : [],
         }
       : fallback.payrollCutover,
+    offsiteConfirmations: Array.isArray(parsed.offsiteConfirmations)
+      ? parsed.offsiteConfirmations.filter((item): item is BackupOffsiteConfirmation => Boolean(item && item.id && item.zipPath)).slice(0, 80)
+      : [],
+    offsiteBatches: Array.isArray(parsed.offsiteBatches)
+      ? parsed.offsiteBatches.filter((item): item is BackupOffsiteBatch => Boolean(item && item.id && Array.isArray(item.itemIds))).slice(0, 40)
+      : [],
+    offsiteNotifySince: parsed.offsiteNotifySince ? String(parsed.offsiteNotifySince) : '',
     updatedAt: parsed.updatedAt || fallback.updatedAt,
     updatedBy: parsed.updatedBy || fallback.updatedBy,
   };

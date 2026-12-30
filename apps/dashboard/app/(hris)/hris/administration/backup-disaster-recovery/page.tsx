@@ -2,6 +2,8 @@ import BackupDisasterRecoveryClient from '@/app/(dashboard)/administration/backu
 import { readBackupDisasterRecoveryStateSafe } from '@/lib/backup-disaster-recovery-store';
 import { enrichBackupDisasterRecoveryState } from '@/lib/backup-disaster-recovery-service';
 
+export const dynamic = 'force-dynamic';
+
 export const metadata = {
   title: 'Backup & Disaster Recovery Centre',
 };

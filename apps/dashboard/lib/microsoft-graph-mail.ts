@@ -1,3 +1,5 @@
+import { graphAppConfigured } from '@/lib/graph-credentials';
+
 const compact = (value: unknown) => String(value || '').trim();
 
 export type GraphMailResult = {
@@ -14,9 +16,7 @@ type TokenCache = {
 let tokenCache: TokenCache | null = null;
 
 export const graphMailConfigured = () => Boolean(
-  process.env.MS_GRAPH_TENANT_ID
-  && process.env.MS_GRAPH_CLIENT_ID
-  && process.env.MS_GRAPH_CLIENT_SECRET
+  graphAppConfigured()
   && graphSenderEmail(),
 );
 

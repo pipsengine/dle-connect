@@ -48,7 +48,9 @@ const administrationRoutePermissions = (pathname: string): string[] => {
   if (path.startsWith('/administration/audit-trail') || path.startsWith('/administration/compliance-and-governance')) return ['audit.view'];
   if (path.startsWith('/administration/approval-workflow')) return ['workflow.configure'];
   if (path.startsWith('/administration/system-settings')) return ['security.configure'];
-  if (path.startsWith('/administration/backup-disaster-recovery')) return ['backup.view', 'backup.configure'];
+  if (path.startsWith('/administration/backup-disaster-recovery') || path.startsWith('/administration/backup-offsite-confirm')) {
+    return ['backup.view', 'backup.configure'];
+  }
   if (path.startsWith('/administration/integrations')) return ['integration.view'];
   if (path.startsWith('/administration/ai-and-automation')) return ['it.view'];
   return ['admin.roles.view', 'admin.users.view'];
