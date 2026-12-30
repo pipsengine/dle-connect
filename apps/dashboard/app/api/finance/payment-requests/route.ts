@@ -289,7 +289,12 @@ export async function POST(request: Request) {
   try {
     const actor = await resolveActor();
     if (!actor.authenticated) return jsonErr(401, 'Sign in required.');
-    const body = await request.json().catch(() => ({}));
+    let body: Record<string, unknown> = {};
+    try {
+      body = await request.json() as Record<string, unknown>;
+    } catch {
+      return jsonErr(400, 'The payment request could not be read. Keep each supporting document under 8 MB and try again.');
+    }
     const action = String(body.action || 'create').trim();
 
     if (action === 'create') {

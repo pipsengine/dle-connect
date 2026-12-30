@@ -672,12 +672,27 @@ export default function PaymentRequestsClient({
       reader.readAsDataURL(file);
     });
 
+  const paymentSubmitErrorMessage = (error: unknown) => {
+    const message = error instanceof Error ? error.message : 'Unable to create request.';
+    if (/failed to fetch|networkerror|load failed/i.test(message)) {
+      return 'The payment request could not reach the server. Keep each supporting document under 8 MB and try again.';
+    }
+    return message;
+  };
+
   const addSupportingFiles = (fileList: FileList | null) => {
     if (!fileList?.length) return;
     const next = Array.from(fileList);
+    const oversized = next.filter((file) => file.size > 8 * 1024 * 1024);
+    if (oversized.length) {
+      const message = `${oversized[0].name} exceeds the 8 MB limit.`;
+      setFormErrors([message]);
+      setToast(message);
+    }
     setSupportingFiles((current) => {
       const merged = [...current];
       for (const file of next) {
+        if (file.size > 8 * 1024 * 1024) continue;
         if (merged.some((item) => item.name === file.name && item.size === file.size)) continue;
         if (merged.length >= 8) break;
         merged.push(file);
@@ -1493,6 +1508,12 @@ export default function PaymentRequestsClient({
       }
       if (!form.costCentre.trim()) errors.push('Cost Centre is required.');
     }
+    const oversized = supportingFiles.find((file) => file.size > 8 * 1024 * 1024);
+    if (oversized) errors.push(`${oversized.name} exceeds the 8 MB limit.`);
+    const totalAttachmentBytes = supportingFiles.reduce((sum, file) => sum + file.size, 0);
+    if (totalAttachmentBytes > 48 * 1024 * 1024) {
+      errors.push('Supporting documents together must stay under 48 MB.');
+    }
     setFormErrors(errors);
     if (errors.length) return;
 
@@ -1572,7 +1593,7 @@ export default function PaymentRequestsClient({
       setFormErrors([]);
       setToast(json.data.message || (editingRequestId ? 'Payment request resent for approval.' : 'Payment request saved.'));
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unable to create request.';
+      const message = paymentSubmitErrorMessage(error);
       setFormErrors([message]);
       setToast(message);
       if (form.employeeCode) void loadEligibility(form.employeeCode);

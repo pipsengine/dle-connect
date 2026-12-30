@@ -4,8 +4,8 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   experimental: {
     externalDir: true,
-    // Middleware clones bodies; default 10MB truncates base64 tender uploads (12MB file ≈ 16MB JSON).
-    middlewareClientMaxBodySize: '20mb',
+    // Middleware clones bodies; keep this above payment/HR/procurement base64 uploads (8 x 8 MB files).
+    middlewareClientMaxBodySize: '100mb',
   },
   // Keep SQL/native deps out of the webpack graph (instrumentation + server routes).
   serverExternalPackages: [

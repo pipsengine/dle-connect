@@ -2,6 +2,303 @@
   "schemaVersion": 1,
   "notifications": [
     {
+      "id": "ntf-1798641427709-8wjfpn",
+      "recipientUserId": "P0429",
+      "recipientUsername": "P0429",
+      "recipientEmployeeCode": "P0429",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Mr. KAYODE OGBETAH submitted Cash Advance Payment DLE261288 (NGN 162,500) for Finance Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1798641328167",
+      "createdAt": "2026-12-30T14:37:07.709Z",
+      "actor": "Mr. CHRISTIAN ONUWABHAGBE OGBAISI",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1798641328167",
+        "requestNumber": "DLE261288",
+        "stage": "Finance Manager",
+        "recipientCode": "P0429",
+        "recipientName": "RAPHEAL OLAITAN IYANDA"
+      }
+    },
+    {
+      "id": "ntf-1798641425616-wfhxvf",
+      "recipientUserId": "L2796",
+      "recipientUsername": "L2796",
+      "recipientEmployeeCode": "L2796",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval progressed",
+      "body": "DLE261288 cleared Reporting Manager. Now awaiting Finance Manager.",
+      "severity": "info",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1798641328167",
+      "createdAt": "2026-12-30T14:37:05.616Z",
+      "actor": "Mr. CHRISTIAN ONUWABHAGBE OGBAISI",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1798641328167",
+        "event": "stage-advanced"
+      }
+    },
+    {
+      "id": "ntf-1798641328769-tn9q4q",
+      "recipientUserId": "P0146",
+      "recipientUsername": "P0146",
+      "recipientEmployeeCode": "P0146",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Mr. KAYODE OGBETAH submitted Cash Advance Payment DLE261288 (NGN 162,500) for Reporting Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1798641328167",
+      "createdAt": "2026-12-30T14:35:28.769Z",
+      "actor": "Mr. KAYODE OGBETAH",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1798641328167",
+        "requestNumber": "DLE261288",
+        "stage": "Reporting Manager",
+        "recipientCode": "P0146",
+        "recipientName": "Mr. CHRISTIAN ONUWABHAGBE OGBAISI"
+      }
+    },
+    {
+      "id": "ntf-1798640385979-617dum",
+      "recipientUserId": "P0429",
+      "recipientUsername": "P0429",
+      "recipientEmployeeCode": "P0429",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Mr. NNAMDI FRANKLYN AGHANYA submitted Supplier Invoice Payment DLE261269 (NGN 179,999.9) for Finance Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1796915903933",
+      "createdAt": "2026-12-30T14:19:45.979Z",
+      "actor": "Mr. CHRISTIAN ONUWABHAGBE OGBAISI",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1796915903933",
+        "requestNumber": "DLE261269",
+        "stage": "Finance Manager",
+        "recipientCode": "P0429",
+        "recipientName": "RAPHEAL OLAITAN IYANDA"
+      }
+    },
+    {
+      "id": "ntf-1798640384643-7y1wsd",
+      "recipientUserId": "P0181",
+      "recipientUsername": "P0181",
+      "recipientEmployeeCode": "P0181",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval progressed",
+      "body": "DLE261269 cleared Reporting Manager. Now awaiting Finance Manager.",
+      "severity": "info",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1796915903933",
+      "createdAt": "2026-12-30T14:19:44.643Z",
+      "actor": "Mr. CHRISTIAN ONUWABHAGBE OGBAISI",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1796915903933",
+        "event": "stage-advanced"
+      }
+    },
+    {
+      "id": "ntf-1798640233368-8cujsm",
+      "recipientUserId": "P0429",
+      "recipientUsername": "P0429",
+      "recipientEmployeeCode": "P0429",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Mr. CHRISTIAN ONUWABHAGBE OGBAISI submitted Supplier Invoice Payment DLE261287 (NGN 225,000) for Finance Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1798640145025",
+      "createdAt": "2026-12-30T14:17:13.368Z",
+      "actor": "Mr. CHRISTIAN ONUWABHAGBE OGBAISI",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1798640145025",
+        "requestNumber": "DLE261287",
+        "stage": "Finance Manager",
+        "recipientCode": "P0429",
+        "recipientName": "RAPHEAL OLAITAN IYANDA"
+      }
+    },
+    {
+      "id": "ntf-1798640231120-u7olut",
+      "recipientUserId": "P0146",
+      "recipientUsername": "P0146",
+      "recipientEmployeeCode": "P0146",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval progressed",
+      "body": "DLE261287 cleared Cost Centre Manager. Now awaiting Finance Manager.",
+      "severity": "info",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1798640145025",
+      "createdAt": "2026-12-30T14:17:11.120Z",
+      "actor": "Mr. CHRISTIAN ONUWABHAGBE OGBAISI",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1798640145025",
+        "event": "stage-advanced"
+      }
+    },
+    {
+      "id": "ntf-1798640146574-vk5w7s",
+      "recipientUserId": "P0146",
+      "recipientUsername": "P0146",
+      "recipientEmployeeCode": "P0146",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Mr. CHRISTIAN ONUWABHAGBE OGBAISI submitted Supplier Invoice Payment DLE261287 (NGN 225,000) for Cost Centre Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1798640145025",
+      "createdAt": "2026-12-30T14:15:46.574Z",
+      "actor": "Mr. CHRISTIAN ONUWABHAGBE OGBAISI",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1798640145025",
+        "requestNumber": "DLE261287",
+        "stage": "Cost Centre Manager",
+        "recipientCode": "P0146",
+        "recipientName": "Mr. CHRISTIAN ONUWABHAGBE OGBAISI"
+      }
+    },
+    {
+      "id": "ntf-1798639301452-ee8970",
+      "recipientUserId": "L2793",
+      "recipientUsername": "L2793",
+      "recipientEmployeeCode": "L2793",
+      "recipientRoles": [],
+      "kind": "Workflow",
+      "module": "Commercial",
+      "title": "Deadline reminder · DLE-T-2026-103",
+      "body": "NEWCROSS OPERATION AND GENERAL MAINTENANCE CALL-OFF CONTRACT FOR EKULAMA 1, 2 AND AWOBA FLOWSTATIONS IN PML 55, PML 56 & PML 57 FIELDS ITT for NEWCROSS. afternoon reminder on 2026-12-30 for the external deadline (2026-12-30). Responsible officer(s): Mrs. NKECHI EKE KALU; Mr. CHIBUZO EDEH.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/commercial/tenders/workspace?id=TOP-mwdazuty-r8xgo",
+      "createdAt": "2026-12-30T14:01:41.452Z",
+      "actor": "Tender deadline service",
+      "channels": [
+        "In-App",
+        "Email"
+      ]
+    },
+    {
+      "id": "ntf-1798639299839-bezimc",
+      "recipientUserId": "P0051",
+      "recipientUsername": "P0051",
+      "recipientEmployeeCode": "P0051",
+      "recipientRoles": [],
+      "kind": "Workflow",
+      "module": "Commercial",
+      "title": "Deadline reminder · DLE-T-2026-103",
+      "body": "NEWCROSS OPERATION AND GENERAL MAINTENANCE CALL-OFF CONTRACT FOR EKULAMA 1, 2 AND AWOBA FLOWSTATIONS IN PML 55, PML 56 & PML 57 FIELDS ITT for NEWCROSS. afternoon reminder on 2026-12-30 for the external deadline (2026-12-30). Responsible officer(s): Mrs. NKECHI EKE KALU; Mr. CHIBUZO EDEH.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/commercial/tenders/workspace?id=TOP-mwdazuty-r8xgo",
+      "createdAt": "2026-12-30T14:01:39.839Z",
+      "actor": "Tender deadline service",
+      "channels": [
+        "In-App",
+        "Email"
+      ]
+    },
+    {
+      "id": "ntf-1798639057252-bfgfep",
+      "recipientUserId": "P0146",
+      "recipientUsername": "P0146",
+      "recipientEmployeeCode": "P0146",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment request cancelled",
+      "body": "DLE261284 was cancelled by the requester before approval. It is no longer in your inbox.",
+      "severity": "info",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1798639054980",
+      "createdAt": "2026-12-30T13:57:37.252Z",
+      "actor": "Mr. CHRISTIAN ONUWABHAGBE OGBAISI",
+      "channels": [
+        "In-App"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1798639054980",
+        "event": "cancelled"
+      }
+    },
+    {
+      "id": "ntf-1798639055740-6xkzws",
+      "recipientUserId": "P0146",
+      "recipientUsername": "P0146",
+      "recipientEmployeeCode": "P0146",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Mr. CHRISTIAN ONUWABHAGBE OGBAISI submitted Supplier Invoice Payment DLE261284 (NGN 25,000) for Cost Centre Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1798639054980",
+      "createdAt": "2026-12-30T13:57:35.740Z",
+      "actor": "Mr. CHRISTIAN ONUWABHAGBE OGBAISI",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1798639054980",
+        "requestNumber": "DLE261284",
+        "stage": "Cost Centre Manager",
+        "recipientCode": "P0146",
+        "recipientName": "Mr. CHRISTIAN ONUWABHAGBE OGBAISI"
+      }
+    },
+    {
       "id": "ntf-1798634032540-v42jhu",
       "recipientUserId": "P0442",
       "recipientUsername": "P0442",
