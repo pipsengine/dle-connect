@@ -53,6 +53,12 @@ export const applicationBackupRoot = (location: string, kind: string) => {
   return joinWin(root, 'Application', folder);
 };
 
+export const combinedBackupDirectory = (location: string) => {
+  const root = backupRootFromLocation(location);
+  if (usesEnterpriseBackupLayout(root)) return joinWin(root, 'Combined');
+  return joinWin(root, 'Combined');
+};
+
 export const payrollCutoverDirectory = (location: string, payrollPeriod: string) => {
   const periodToken = payrollPeriod.replace(/[^0-9-]/g, '') || 'period';
   const root = backupRootFromLocation(location);

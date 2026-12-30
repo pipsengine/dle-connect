@@ -3,6 +3,7 @@ import path from 'node:path';
 import { applicationBackupRoot } from '@/lib/backup-paths';
 import { parseRetentionDays } from '@/lib/backup-schedule';
 import { finalizeBackupArtifacts } from '@/lib/backup-zip';
+import { assertBackupSafeForUpload } from '@/lib/backup-ransomware-guard';
 
 const resolveDashboardRoot = () => {
   if (process.env.DLE_DASHBOARD_ROOT) return path.resolve(process.env.DLE_DASHBOARD_ROOT);
@@ -109,7 +110,6 @@ export const runApplicationFileBackup = async (options: {
   if (!sources.length) {
     throw new Error(`No local ${options.kind} data directories found to back up.`);
   }
-
   const rootDir = applicationBackupDirectory(options.primaryLocation, options.kind);
   const targetDir = path.join(rootDir, stamp());
   await mkdir(targetDir, { recursive: true });
@@ -124,6 +124,7 @@ export const runApplicationFileBackup = async (options: {
     });
     copied.push(source.label);
   }
+  await assertBackupSafeForUpload([targetDir]);
 
   const days = parseRetentionDays(options.retention);
   if (days && days > 0) {

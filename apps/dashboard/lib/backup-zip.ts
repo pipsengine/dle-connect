@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 import { disasterRecoveryCopyPath } from '@/lib/backup-paths';
 import { replicateBackupOffsite } from '@/lib/backup-offsite';
 import { notifyBackupZipCompleted } from '@/lib/backup-notification-service';
+import { assertBackupSafeForUpload } from '@/lib/backup-ransomware-guard';
 
 const execFileAsync = promisify(execFile);
 
@@ -102,7 +103,9 @@ export const finalizeBackupArtifacts = async (options: {
   primaryRoot: string;
   recoveryRoot?: string;
 }) => {
+  await assertBackupSafeForUpload([options.sourcePath]);
   const zipPath = await zipBackupArtifact(options.sourcePath);
+  await assertBackupSafeForUpload([zipPath]);
   const copies = await replicateBackupArtifacts({
     sourcePaths: [options.sourcePath, zipPath],
     primaryRoot: options.primaryRoot,

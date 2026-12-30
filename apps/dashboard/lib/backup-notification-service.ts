@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { readdir, stat } from 'node:fs/promises';
-import path from 'node:path';
+import { stat } from 'node:fs/promises';
 import { readUsers } from '@/lib/auth/auth-store';
+import { ensureCombinedBackupPackage } from '@/lib/backup-combined-package';
 import { backupRootFromLocation } from '@/lib/backup-paths';
 import { defaultBackupRoot } from '@/lib/backup-schedule';
 import { readBackupDisasterRecoveryState, writeBackupDisasterRecoveryState } from '@/lib/backup-disaster-recovery-store';
@@ -24,12 +24,6 @@ export { backupTypeFromZipPath, shouldNotifyBackupZip };
 const NOTIFY_EMPLOYEE = () => String(process.env.DLE_BACKUP_NOTIFY_EMPLOYEE || 'P0146').trim().toUpperCase();
 const REMINDER_HOURS = () => Math.max(1, Number(process.env.DLE_BACKUP_REMINDER_HOURS || 12));
 const ACTOR = 'DLE Backup Notifier';
-const SET_TYPES = [
-  'Full database backup',
-  'Differential database backup',
-  'Application backup',
-  'Configuration backup',
-];
 
 const compact = (value: unknown) => String(value || '').trim();
 
@@ -41,34 +35,6 @@ const localDateKey = (value = new Date()) => {
   const month = String(value.getMonth() + 1).padStart(2, '0');
   const day = String(value.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
-};
-
-const walkZipFiles = async (directory: string): Promise<string[]> => {
-  const found: string[] = [];
-  let entries;
-  try {
-    entries = await readdir(directory, { withFileTypes: true });
-  } catch {
-    return found;
-  }
-  for (const entry of entries) {
-    const full = path.win32.join(directory, entry.name);
-    if (entry.isDirectory()) {
-      found.push(...await walkZipFiles(full));
-      continue;
-    }
-    if (entry.isFile() && entry.name.toLowerCase().endsWith('.zip')) found.push(full);
-  }
-  return found;
-};
-
-const notifyableZipRoots = (primaryRoot: string) => {
-  const root = backupRootFromLocation(primaryRoot);
-  return [
-    path.win32.join(root, 'SQL', 'Full'),
-    path.win32.join(root, 'SQL', 'Differential'),
-    path.win32.join(root, 'Applications'),
-  ];
 };
 
 const resolveNotifyRecipient = async () => {
@@ -98,29 +64,30 @@ const upsertBatch = (
   next: BackupOffsiteBatch,
 ) => [next, ...batches.filter((item) => item.id !== next.id)].slice(0, 40);
 
-const uploadIfNeeded = async (record: BackupOffsiteConfirmation, primaryRoot: string) => {
-  if (record.oneDriveStatus === 'uploaded') return record;
+const uploadCombinedIfNeeded = async (batch: BackupOffsiteBatch, primaryRoot: string) => {
+  if (!batch.combinedZipPath) return batch;
+  if (batch.oneDriveStatus === 'uploaded' && batch.packageFingerprint) return batch;
   if (!isOneDriveBackupConfigured()) {
     return {
-      ...record,
+      ...batch,
       oneDriveStatus: 'not-configured' as const,
       oneDriveDetail: 'Microsoft Graph credentials are required before OneDrive upload can run.',
     };
   }
   try {
-    const uploaded = await uploadBackupToOneDrive(record.zipPath, primaryRoot);
+    const uploaded = await uploadBackupToOneDrive(batch.combinedZipPath, primaryRoot);
     if (!uploaded.uploaded) {
-      return { ...record, oneDriveStatus: 'pending' as const, oneDriveDetail: uploaded.reason };
+      return { ...batch, oneDriveStatus: 'pending' as const, oneDriveDetail: uploaded.reason };
     }
     return {
-      ...record,
+      ...batch,
       oneDriveStatus: 'uploaded' as const,
       oneDrivePath: uploaded.remotePath,
       oneDriveDetail: uploaded.webUrl,
     };
   } catch (error) {
     return {
-      ...record,
+      ...batch,
       oneDriveStatus: 'failed' as const,
       oneDriveDetail: error instanceof Error ? error.message : 'OneDrive upload failed.',
     };
@@ -132,21 +99,7 @@ const persistState = async (
   extra: Partial<BackupDisasterRecoveryState>,
 ) => writeBackupDisasterRecoveryState({ ...state, ...extra }, ACTOR);
 
-const latestRecordsForSet = (records: BackupOffsiteConfirmation[]) => {
-  const latest = new Map<string, BackupOffsiteConfirmation>();
-  for (const record of records) {
-    if (!SET_TYPES.includes(record.backupType)) continue;
-    const current = latest.get(record.backupType);
-    if (!current || record.completedAt > current.completedAt) latest.set(record.backupType, record);
-  }
-  return sortBackupSetRecords([...latest.values()]);
-};
-
-const sendBatchEmail = async (
-  batch: BackupOffsiteBatch,
-  records: BackupOffsiteConfirmation[],
-  reminder: boolean,
-) => {
+const sendBatchEmail = async (batch: BackupOffsiteBatch, reminder: boolean) => {
   const recipient = await resolveNotifyRecipient();
   const token = createBackupOffsiteConfirmToken({
     confirmationId: batch.id,
@@ -156,7 +109,6 @@ const sendBatchEmail = async (
   const email = buildBackupCompletedEmail({
     recipientName: recipient.fullName,
     batch,
-    records,
     confirmUrl: backupOffsiteConfirmPageUrl(token),
     reminder,
   });
@@ -170,8 +122,8 @@ const sendBatchEmail = async (
 
 export const notifyBackupZipCompleted = async (zipPath: string, primaryRoot?: string) => {
   if (!shouldNotifyBackupZip(zipPath)) return null;
+  if (backupTypeFromZipPath(zipPath) === 'Combined database and application backup') return null;
   const state = await readBackupDisasterRecoveryState();
-  const root = backupRootFromLocation(primaryRoot || state.replicationTargets.find((item) => item.target === 'Primary Backup')?.location || defaultBackupRoot());
   const id = confirmationIdFor(zipPath);
   const existing = (state.offsiteConfirmations || []).find((item) => item.id === id);
   let record: BackupOffsiteConfirmation = existing || {
@@ -189,16 +141,11 @@ export const notifyBackupZipCompleted = async (zipPath: string, primaryRoot?: st
   } catch {
     // Keep the current timestamp if the zip cannot be stated.
   }
-  record = await uploadIfNeeded(record, root);
 
   const latest = await readBackupDisasterRecoveryState();
   const records = upsertConfirmation(latest.offsiteConfirmations || [], record);
-  const cloud = latest.replicationTargets.map((target) => target.target === 'Cloud Backup' && record.oneDriveStatus === 'uploaded'
-    ? { ...target, lastCopy: new Date().toISOString(), status: 'Verified', lag: '0 min' }
-    : target);
   await persistState(latest, {
     offsiteConfirmations: records,
-    replicationTargets: cloud,
     audit: [{
       at: new Date().toISOString(),
       actor: ACTOR,
@@ -216,26 +163,6 @@ const reminderDue = (batch: BackupOffsiteBatch) => {
   return Date.now() - new Date(last).getTime() >= REMINDER_HOURS() * 60 * 60 * 1000;
 };
 
-const ensureLatestRecords = async (primaryRoot: string) => {
-  const zipFiles = (await Promise.all(notifyableZipRoots(primaryRoot).map((directory) => walkZipFiles(directory)))).flat();
-  const latestByType = new Map<string, { zipPath: string; mtimeMs: number }>();
-  for (const zipPath of zipFiles) {
-    if (!shouldNotifyBackupZip(zipPath)) continue;
-    try {
-      const info = await stat(zipPath);
-      const backupType = backupTypeFromZipPath(zipPath);
-      if (!SET_TYPES.includes(backupType)) continue;
-      const current = latestByType.get(backupType);
-      if (!current || info.mtimeMs > current.mtimeMs) latestByType.set(backupType, { zipPath, mtimeMs: info.mtimeMs });
-    } catch {
-      // Skip unreadable zip files.
-    }
-  }
-  for (const item of latestByType.values()) {
-    await notifyBackupZipCompleted(item.zipPath, primaryRoot);
-  }
-};
-
 export const syncBackupOffsiteNotifications = async () => {
   const state = await readBackupDisasterRecoveryState();
   const primaryRoot = backupRootFromLocation(
@@ -245,38 +172,78 @@ export const syncBackupOffsiteNotifications = async () => {
     await writeBackupDisasterRecoveryState({ ...state, offsiteNotifySince: new Date().toISOString() }, ACTOR);
   }
 
-  await ensureLatestRecords(primaryRoot);
-
+  let packaged = null as Awaited<ReturnType<typeof ensureCombinedBackupPackage>>;
+  try {
+    packaged = await ensureCombinedBackupPackage(primaryRoot);
+  } catch (error) {
+    const latest = await readBackupDisasterRecoveryState();
+    const message = error instanceof Error ? error.message : 'Backup upload blocked by ransomware or locked-file checks.';
+    await persistState(latest, {
+      incidents: [{
+        severity: 'Critical',
+        message,
+        owner: 'Backup ransomware guard',
+        status: 'Open',
+      }, ...latest.incidents].slice(0, 50),
+      audit: [{
+        at: new Date().toISOString(),
+        actor: ACTOR,
+        action: 'Backup upload blocked',
+        detail: message,
+      }, ...latest.audit].slice(0, 100),
+    });
+    return { records: latest.offsiteConfirmations || [], batches: latest.offsiteBatches || [] };
+  }
   const latest = await readBackupDisasterRecoveryState();
   let records = [...(latest.offsiteConfirmations || [])];
-  for (const record of records) {
-    if (record.oneDriveStatus === 'uploaded') continue;
-    const uploaded = await uploadIfNeeded(record, primaryRoot);
-    records = upsertConfirmation(records, uploaded);
-  }
-
-  const setRecords = latestRecordsForSet(records);
-  const hasDatabase = setRecords.some((item) => item.backupType === 'Full database backup');
-  const hasApplication = setRecords.some((item) => item.backupType === 'Application backup');
   let batches = [...(latest.offsiteBatches || [])];
 
-  if (hasDatabase && hasApplication) {
+  if (packaged) {
+    for (const member of packaged.members) {
+      const recorded = await notifyBackupZipCompleted(member.zipPath, primaryRoot);
+      if (recorded) records = upsertConfirmation(records, recorded);
+    }
+
     const dateKey = localDateKey();
     const batchId = `set-${dateKey}`;
     const existing = batches.find((item) => item.id === batchId);
-    let batch: BackupOffsiteBatch = existing || {
+    const fingerprintChanged = Boolean(existing?.packageFingerprint && existing.packageFingerprint !== packaged.fingerprint);
+    let batch: BackupOffsiteBatch = {
+      ...(existing || {
+        id: batchId,
+        reminderCount: 0,
+        takenOffServer: null,
+      }),
       id: batchId,
-      label: `${dateKey} database and application backups`,
-      itemIds: setRecords.map((item) => item.id),
-      reminderCount: 0,
-      takenOffServer: null,
+      label: `${dateKey} combined database and application backup`,
+      itemIds: packaged.members.map((item) => confirmationIdFor(item.zipPath)),
+      combinedZipPath: packaged.zipPath,
+      packageFingerprint: packaged.fingerprint,
+      completedAt: packaged.completedAt,
+      memberZipPaths: packaged.members.map((item) => item.zipPath),
+      reminderCount: existing?.reminderCount || 0,
+      takenOffServer: existing?.takenOffServer ?? null,
     };
-    batch = { ...batch, itemIds: setRecords.map((item) => item.id), label: `${dateKey} database and application backups` };
-    const batchRecords = setRecords.filter((item) => batch.itemIds.includes(item.id));
 
-    if (!batch.notifiedAt || reminderDue(batch)) {
+    if (fingerprintChanged && batch.takenOffServer !== true) {
+      batch = {
+        ...batch,
+        notifiedAt: undefined,
+        lastReminderAt: undefined,
+        oneDriveStatus: 'pending',
+        oneDrivePath: undefined,
+        oneDriveDetail: undefined,
+      };
+    }
+
+    if (batch.oneDriveStatus !== 'uploaded' || fingerprintChanged) {
+      batch = await uploadCombinedIfNeeded({ ...batch, oneDriveStatus: batch.oneDriveStatus === 'uploaded' && !fingerprintChanged ? 'uploaded' : 'pending' }, primaryRoot);
+    }
+
+    const uploaded = batch.oneDriveStatus === 'uploaded';
+    if (uploaded && batch.takenOffServer !== true && (!batch.notifiedAt || reminderDue(batch))) {
       const reminder = Boolean(batch.notifiedAt);
-      const mail = await sendBatchEmail(batch, batchRecords, reminder);
+      const mail = await sendBatchEmail(batch, reminder);
       batch = {
         ...batch,
         notifiedAt: batch.notifiedAt || (mail.sent ? new Date().toISOString() : batch.notifiedAt),
@@ -286,8 +253,25 @@ export const syncBackupOffsiteNotifications = async () => {
           ? (reminder ? 'Combined reminder email sent' : 'Combined completion email sent')
           : (mail.reason || 'Combined backup email not sent'),
       };
+    } else if (!uploaded && !batch.notifiedAt) {
+      batch = {
+        ...batch,
+        lastMailStatus: batch.oneDriveDetail || 'Waiting for the combined backup zip to upload before sending email.',
+      };
     }
+
     batches = upsertBatch(batches, batch);
+
+    const afterNotify = await readBackupDisasterRecoveryState();
+    const cloud = afterNotify.replicationTargets.map((target) => target.target === 'Cloud Backup' && uploaded
+      ? { ...target, lastCopy: new Date().toISOString(), status: 'Verified', lag: '0 min' }
+      : target);
+    await persistState(afterNotify, {
+      offsiteConfirmations: records,
+      offsiteBatches: batches,
+      replicationTargets: cloud,
+    });
+    return { records, batches };
   }
 
   await persistState(latest, {
@@ -345,7 +329,7 @@ export const confirmBackupOffsiteStatus = async (input: {
         at: confirmedAt,
         actor: input.actor,
         action: input.takenOffServer ? 'Backup set confirmed off server' : 'Backup set confirmed still on server',
-        detail: updatedBatch.label,
+        detail: updatedBatch.combinedZipPath || updatedBatch.label,
       }, ...state.audit].slice(0, 100),
     });
     return {

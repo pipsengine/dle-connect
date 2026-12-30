@@ -1,10 +1,10 @@
 import { buildDleEmail, formatEmailDateTime, resolveEmailLogoUrl } from '@/lib/email-templates';
 import type { BackupOffsiteBatch, BackupOffsiteConfirmation } from '@/lib/backup-disaster-recovery-types';
 
-const oneDriveLabel = (record: BackupOffsiteConfirmation) => {
-  if (record.oneDriveStatus === 'uploaded') return record.oneDrivePath || 'Uploaded to OneDrive';
-  if (record.oneDriveStatus === 'failed') return record.oneDriveDetail || 'OneDrive upload failed';
-  if (record.oneDriveStatus === 'pending') return 'OneDrive upload pending';
+const oneDriveLabel = (batch: BackupOffsiteBatch) => {
+  if (batch.oneDriveStatus === 'uploaded') return batch.oneDriveDetail || batch.oneDrivePath || 'Uploaded to OneDrive';
+  if (batch.oneDriveStatus === 'failed') return batch.oneDriveDetail || 'OneDrive upload failed';
+  if (batch.oneDriveStatus === 'pending') return 'OneDrive upload pending';
   return 'OneDrive upload waiting for Microsoft Graph credentials';
 };
 
@@ -15,6 +15,7 @@ const SET_ORDER = [
   'Configuration backup',
   'Document repository backup',
   'System snapshot',
+  'Combined database and application backup',
 ];
 
 export const sortBackupSetRecords = (records: BackupOffsiteConfirmation[]) =>
@@ -27,34 +28,34 @@ export const sortBackupSetRecords = (records: BackupOffsiteConfirmation[]) =>
 export const buildBackupCompletedEmail = (input: {
   recipientName: string;
   batch: BackupOffsiteBatch;
-  records: BackupOffsiteConfirmation[];
+  records?: BackupOffsiteConfirmation[];
   confirmUrl: string;
   reminder?: boolean;
   baseUrl?: string | null;
 }) => {
   const reminder = Boolean(input.reminder);
-  const records = sortBackupSetRecords(input.records);
+  const zipPath = input.batch.combinedZipPath || input.records?.[0]?.zipPath || 'Combined backup zip';
+  const completedAt = input.batch.completedAt || input.records?.[0]?.completedAt;
   return buildDleEmail({
     recipientName: input.recipientName,
     subject: reminder
-      ? `Reminder: confirm DLE Connect backups moved off the server — ${input.batch.label}`
-      : `DLE Connect backups completed — ${input.batch.label}`,
+      ? `Reminder: confirm DLE Connect backup moved off the server — ${input.batch.label}`
+      : `DLE Connect backup completed — ${input.batch.label}`,
     module: 'Backup & Disaster Recovery',
-    headline: reminder ? 'Backups still need off-server confirmation' : 'Database and application backups completed',
+    headline: reminder ? 'Backup still needs off-server confirmation' : 'Database and application backup completed',
     intro: reminder
-      ? 'These backups are still waiting for your confirmation that they have been taken off the DLE Connect server.'
-      : 'The DLE Connect database and application backups have completed. Please confirm whether this backup set has been taken off the server.',
+      ? 'The combined backup zip is still waiting for your confirmation that it has been taken off the DLE Connect server.'
+      : 'The DLE Connect database and application backups have been combined into one zip and uploaded. Please confirm whether this backup has been taken off the server.',
     tone: reminder ? 'warning' : 'success',
     logoUrl: resolveEmailLogoUrl(input.baseUrl),
     details: [
       { label: 'Backup set', value: input.batch.label },
-      ...records.flatMap((record) => ([
-        { label: record.backupType, value: `${formatEmailDateTime(record.completedAt)} · ${record.zipPath}` },
-        { label: `${record.backupType} OneDrive`, value: oneDriveLabel(record) },
-      ])),
+      { label: 'Completed', value: formatEmailDateTime(completedAt) },
+      { label: 'Zip file', value: zipPath },
+      { label: 'OneDrive', value: oneDriveLabel(input.batch) },
     ],
     actions: [{ href: input.confirmUrl, label: 'Confirm off-server status', tone: 'primary' }],
-    footerNote: 'Open the confirmation page, sign in as P0146, and record whether this backup set has been taken off the server.',
+    footerNote: 'Open the confirmation page, sign in as P0146, and record whether this combined backup zip has been taken off the server.',
     preheader: reminder
       ? `Reminder to confirm ${input.batch.label}`
       : `${input.batch.label} completed`,

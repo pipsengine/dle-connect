@@ -122,6 +122,13 @@ export type BackupOffsiteBatch = {
   confirmedAt?: string;
   confirmedBy?: string;
   confirmationNote?: string;
+  combinedZipPath?: string;
+  packageFingerprint?: string;
+  completedAt?: string;
+  memberZipPaths?: string[];
+  oneDriveStatus?: 'uploaded' | 'pending' | 'failed' | 'not-configured';
+  oneDrivePath?: string;
+  oneDriveDetail?: string;
 };
 
 export type BackupDisasterRecoveryState = {

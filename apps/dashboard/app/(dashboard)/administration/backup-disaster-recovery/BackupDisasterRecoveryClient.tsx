@@ -246,6 +246,12 @@ export default function BackupDisasterRecoveryClient({ initialState }: { initial
   const showCriticalAlert = Boolean(criticalAlert && criticalAlert.message !== dismissedAlert);
   const scheduler = state.scheduler;
 
+  const applyState = (next: BackupCentreState) => {
+    setState(next);
+    setLocationDrafts(locationDraftsFrom(next.replicationTargets));
+    setPolicyDrafts(next.backupPolicies.length ? next.backupPolicies : [newPolicy()]);
+  };
+
   useEffect(() => {
     setState(initialState);
     setLocationDrafts(locationDraftsFrom(initialState.replicationTargets));
@@ -263,12 +269,6 @@ export default function BackupDisasterRecoveryClient({ initialState }: { initial
       }
     })();
   }, []);
-
-  const applyState = (next: BackupCentreState) => {
-    setState(next);
-    setLocationDrafts(locationDraftsFrom(next.replicationTargets));
-    setPolicyDrafts(next.backupPolicies.length ? next.backupPolicies : [newPolicy()]);
-  };
 
   const showMessage = (text: string, tone: 'success' | 'error' | 'info' = 'info') => {
     setMessage(text);
@@ -854,8 +854,11 @@ export default function BackupDisasterRecoveryClient({ initialState }: { initial
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <p className="font-black text-slate-950">{batch.label}</p>
+                    <p className="mt-1 break-all text-xs font-bold text-slate-600">
+                      {batch.combinedZipPath || 'Combined database and application backup zip'}
+                    </p>
                     <p className="mt-1 text-xs font-bold text-slate-600">
-                      {(state.offsiteConfirmations || []).filter((item) => batch.itemIds.includes(item.id)).map((item) => item.backupType).join(' · ')}
+                      OneDrive: {batch.oneDriveStatus || 'pending'}{batch.oneDrivePath ? ` · ${batch.oneDrivePath}` : ''}
                     </p>
                   </div>
                   <StatusBadge value={batch.takenOffServer === true ? 'Off server' : batch.takenOffServer === false ? 'Still on server' : 'Pending'} />
@@ -868,33 +871,7 @@ export default function BackupDisasterRecoveryClient({ initialState }: { initial
                 ) : null}
               </div>
             ))}
-            {(state.offsiteConfirmations || []).length ? (state.offsiteConfirmations || []).slice(0, 8).map((item) => (
-              <div key={item.id} className="rounded-lg border border-slate-200 p-3">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p className="font-black text-slate-950">{item.backupType}</p>
-                    <p className="mt-1 break-all text-xs font-semibold text-slate-500">{item.zipPath}</p>
-                    <p className="mt-1 text-xs font-bold text-slate-600">
-                      OneDrive: {item.oneDriveStatus}{item.oneDrivePath ? ` · ${item.oneDrivePath}` : ''}
-                    </p>
-                    <p className="mt-1 text-xs font-bold text-slate-600">
-                      {item.takenOffServer === true
-                        ? `Taken off the server by ${item.confirmedBy || 'P0146'}`
-                        : item.takenOffServer === false
-                          ? `Still on the server · confirmed by ${item.confirmedBy || 'P0146'}`
-                          : 'Waiting for P0146 to confirm whether this backup has been taken off the server'}
-                    </p>
-                  </div>
-                  <StatusBadge value={item.takenOffServer === true ? 'Off server' : item.takenOffServer === false ? 'Still on server' : 'Pending'} />
-                </div>
-                {item.takenOffServer !== true ? (
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <button disabled={saving} onClick={() => void confirmOffsiteBackup(item.id, true)} className="inline-flex h-9 items-center rounded-lg bg-emerald-600 px-3 text-xs font-black text-white disabled:opacity-60">Taken off the server</button>
-                    <button disabled={saving} onClick={() => void confirmOffsiteBackup(item.id, false)} className="inline-flex h-9 items-center rounded-lg bg-amber-500 px-3 text-xs font-black text-white disabled:opacity-60">Still on the server</button>
-                  </div>
-                ) : null}
-              </div>
-            )) : <EmptyState message="Completed backups will appear here for P0146 to confirm whether they have been taken off the server." />}
+            {(state.offsiteBatches || []).length ? null : <EmptyState message="The combined database and application backup zip will appear here for P0146 to confirm whether it has been taken off the server." />}
           </div>
         </Panel>
 

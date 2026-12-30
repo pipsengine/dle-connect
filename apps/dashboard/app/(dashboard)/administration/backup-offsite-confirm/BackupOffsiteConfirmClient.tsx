@@ -71,6 +71,9 @@ export default function BackupOffsiteConfirmClient() {
         records: json.data!.records,
         record: json.data!.records[0] || current.record,
       } : current);
+      if (takenOffServer) {
+        router.push('/administration/backup-disaster-recovery');
+      }
     } catch (event) {
       setError(event instanceof Error ? event.message : 'Unable to save backup confirmation.');
     } finally {
@@ -78,11 +81,16 @@ export default function BackupOffsiteConfirmClient() {
     }
   };
 
-  const records = preview?.records || [];
-  const decidedValue = preview?.batch ? preview.batch.takenOffServer : preview?.record?.takenOffServer;
+  const batch = preview?.batch || null;
+  const record = preview?.record || preview?.records[0] || null;
+  const zipPath = batch?.combinedZipPath || record?.zipPath || '';
+  const completedAt = batch?.completedAt || record?.completedAt;
+  const oneDrive = batch?.oneDriveDetail || batch?.oneDrivePath || record?.oneDriveDetail || record?.oneDriveStatus || '';
+  const decidedValue = batch ? batch.takenOffServer : record?.takenOffServer;
   const decided = decidedValue !== null && decidedValue !== undefined;
-  const confirmedBy = preview?.batch?.confirmedBy || preview?.record?.confirmedBy;
-  const confirmedAt = preview?.batch?.confirmedAt || preview?.record?.confirmedAt;
+  const confirmedBy = batch?.confirmedBy || record?.confirmedBy;
+  const confirmedAt = batch?.confirmedAt || record?.confirmedAt;
+  const ready = Boolean(zipPath);
 
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-8">
@@ -90,37 +98,35 @@ export default function BackupOffsiteConfirmClient() {
         <p className="text-xs font-black uppercase tracking-wide text-blue-700">Backup & Disaster Recovery</p>
         <h1 className="mt-2 text-2xl font-black text-slate-950">Confirm backup off-server status</h1>
         <p className="mt-2 text-sm font-semibold text-slate-600">
-          Record whether this completed database and application backup set has been taken off the DLE Connect server.
+          Record whether this combined database and application backup zip has been taken off the DLE Connect server.
         </p>
 
         {loading ? <p className="mt-6 text-sm font-bold text-slate-500">Loading confirmation details...</p> : null}
         {error ? <p className="mt-6 rounded-lg border border-red-200 bg-red-50 p-3 text-sm font-bold text-red-700">{error}</p> : null}
 
-        {records.length ? (
+        {ready ? (
           <div className="mt-6 space-y-4">
-            {preview?.batch ? (
-              <p className="text-sm font-black text-slate-900">{preview.batch.label}</p>
+            {batch ? (
+              <p className="text-sm font-black text-slate-900">{batch.label}</p>
             ) : null}
-            {records.map((record) => (
-              <dl key={record.id} className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
-                <div>
-                  <dt className="text-xs font-black uppercase text-slate-500">Backup type</dt>
-                  <dd className="font-bold text-slate-900">{record.backupType}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs font-black uppercase text-slate-500">Completed</dt>
-                  <dd className="font-bold text-slate-900">{formatTime(record.completedAt)}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs font-black uppercase text-slate-500">Zip file</dt>
-                  <dd className="break-all font-bold text-slate-900">{record.zipPath}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs font-black uppercase text-slate-500">OneDrive</dt>
-                  <dd className="font-bold text-slate-900">{record.oneDriveDetail || record.oneDriveStatus}</dd>
-                </div>
-              </dl>
-            ))}
+            <dl className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
+              <div>
+                <dt className="text-xs font-black uppercase text-slate-500">Backup type</dt>
+                <dd className="font-bold text-slate-900">Combined database and application backup</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-black uppercase text-slate-500">Completed</dt>
+                <dd className="font-bold text-slate-900">{formatTime(completedAt)}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-black uppercase text-slate-500">Zip file</dt>
+                <dd className="break-all font-bold text-slate-900">{zipPath}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-black uppercase text-slate-500">OneDrive</dt>
+                <dd className="break-all font-bold text-slate-900">{oneDrive}</dd>
+              </div>
+            </dl>
 
             {preview && !preview.authorized ? (
               <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm font-bold text-amber-800">
@@ -136,7 +142,7 @@ export default function BackupOffsiteConfirmClient() {
               </p>
             ) : null}
 
-            {preview?.authorized ? (
+            {preview?.authorized && !decidedValue ? (
               <>
                 <label className="block">
                   <span className="text-xs font-black uppercase text-slate-500">Note</span>
