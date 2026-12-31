@@ -2,6 +2,921 @@
   "schemaVersion": 1,
   "notifications": [
     {
+      "id": "ntf-1798705869739-vu1j5j",
+      "recipientUserId": "P0458",
+      "recipientUsername": "P0458",
+      "recipientEmployeeCode": "P0458",
+      "recipientRoles": [],
+      "kind": "Workflow",
+      "module": "Corporate Office",
+      "title": "Letter — Correspondence response is due today",
+      "body": "DLE/IN/2026/000032 — FINANCE AND ACCOUNT — due 31 Dec 2026.",
+      "severity": "critical",
+      "status": "Unread",
+      "href": "/corporate-office?item=cor-mxhjiidj-g33lm",
+      "createdAt": "2026-12-31T08:31:09.739Z",
+      "actor": "Corporate Office",
+      "channels": [
+        "In-App"
+      ],
+      "metadata": {
+        "dedupeKey": "fd:cor-mxhjiidj-g33lm:rte-mxhm63jm-sbc47:2026-12-31:due-1:P0458",
+        "correspondenceId": "cor-mxhjiidj-g33lm"
+      }
+    },
+    {
+      "id": "ntf-1798672036204-eaurei",
+      "recipientUserId": "L2793",
+      "recipientUsername": "L2793",
+      "recipientEmployeeCode": "L2793",
+      "recipientRoles": [],
+      "kind": "Workflow",
+      "module": "Commercial",
+      "title": "Deadline escalation · DLE-T-2026-103",
+      "body": "NEWCROSS OPERATION AND GENERAL MAINTENANCE CALL-OFF CONTRACT FOR EKULAMA 1, 2 AND AWOBA FLOWSTATIONS IN PML 55, PML 56 & PML 57 FIELDS ITT for NEWCROSS. external deadline missed (2026-12-30). Responsible officer(s): Mrs. NKECHI EKE KALU; Mr. CHIBUZO EDEH.",
+      "severity": "critical",
+      "status": "Unread",
+      "href": "/commercial/tenders/workspace?id=TOP-mwdazuty-r8xgo",
+      "createdAt": "2026-12-30T23:07:16.204Z",
+      "actor": "Tender deadline service",
+      "channels": [
+        "In-App",
+        "Email"
+      ]
+    },
+    {
+      "id": "ntf-1798672035340-mmnuas",
+      "recipientUserId": "P0051",
+      "recipientUsername": "P0051",
+      "recipientEmployeeCode": "P0051",
+      "recipientRoles": [],
+      "kind": "Workflow",
+      "module": "Commercial",
+      "title": "Deadline escalation · DLE-T-2026-103",
+      "body": "NEWCROSS OPERATION AND GENERAL MAINTENANCE CALL-OFF CONTRACT FOR EKULAMA 1, 2 AND AWOBA FLOWSTATIONS IN PML 55, PML 56 & PML 57 FIELDS ITT for NEWCROSS. external deadline missed (2026-12-30). Responsible officer(s): Mrs. NKECHI EKE KALU; Mr. CHIBUZO EDEH.",
+      "severity": "critical",
+      "status": "Unread",
+      "href": "/commercial/tenders/workspace?id=TOP-mwdazuty-r8xgo",
+      "createdAt": "2026-12-30T23:07:15.340Z",
+      "actor": "Tender deadline service",
+      "channels": [
+        "In-App",
+        "Email"
+      ]
+    },
+    {
+      "id": "ntf-1798657542809-w4cvng",
+      "recipientUserId": "P0455",
+      "recipientUsername": "P0455",
+      "recipientEmployeeCode": "P0455",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment disbursed",
+      "body": "DLE261112 has been paid by Treasury. Payment evidence uploaded (Evidence: 2149908013_04123335415.pdf).",
+      "severity": "success",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1793634429284",
+      "createdAt": "2026-12-30T19:05:42.809Z",
+      "actor": "Mr. IFEANYICHUKWU EMESIANA",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1793634429284",
+        "event": "paid"
+      }
+    },
+    {
+      "id": "ntf-1798657519956-c6zfni",
+      "recipientUserId": "P0455",
+      "recipientUsername": "P0455",
+      "recipientEmployeeCode": "P0455",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment disbursed",
+      "body": "DLE2611149 has been paid by Treasury. Payment evidence uploaded (Evidence: 2149908013_04123335415.pdf). Please submit retirement with receipts.",
+      "severity": "success",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1795870229097",
+      "createdAt": "2026-12-30T19:05:19.956Z",
+      "actor": "Mr. IFEANYICHUKWU EMESIANA",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1795870229097",
+        "event": "paid"
+      }
+    },
+    {
+      "id": "ntf-1798657474986-4kfsiq",
+      "recipientUserId": "P0467",
+      "recipientUsername": "P0467",
+      "recipientEmployeeCode": "P0467",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment disbursed",
+      "body": "DLE261014 has been paid by Treasury. Payment evidence uploaded (Evidence: 2149908013_18123051855.pdf).",
+      "severity": "success",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1791216344928",
+      "createdAt": "2026-12-30T19:04:34.986Z",
+      "actor": "Mr. IFEANYICHUKWU EMESIANA",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1791216344928",
+        "event": "paid"
+      }
+    },
+    {
+      "id": "ntf-1798657408311-jykzwo",
+      "recipientUserId": "L2770",
+      "recipientUsername": "L2770",
+      "recipientEmployeeCode": "L2770",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment disbursed",
+      "body": "DLE260932 has been paid by Treasury. Payment evidence uploaded (Evidence: 2149908013_49122713156.pdf).",
+      "severity": "success",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1788451602780",
+      "createdAt": "2026-12-30T19:03:28.311Z",
+      "actor": "Mr. IFEANYICHUKWU EMESIANA",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1788451602780",
+        "event": "paid"
+      }
+    },
+    {
+      "id": "ntf-1798652246457-v1y7y0",
+      "recipientUserId": "L2792",
+      "recipientUsername": "L2792",
+      "recipientEmployeeCode": "L2792",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "UDUAK CLETUS ESAU submitted Expense Payment DLE261280 (NGN 15,000) for Reporting Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1797267341396",
+      "createdAt": "2026-12-30T17:37:26.457Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1797267341396",
+        "requestNumber": "DLE261280",
+        "stage": "Reporting Manager",
+        "recipientCode": "L2792",
+        "recipientName": "Mr. CLETUS AGAH BASSEY"
+      }
+    },
+    {
+      "id": "ntf-1798652246120-xen64o",
+      "recipientUserId": "P0413",
+      "recipientUsername": "P0413",
+      "recipientEmployeeCode": "P0413",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Ms. KEHINDE ADENUBI submitted Supplier Invoice Payment DLE261274 (NGN 96,120,155) for MD/CEO approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1797005683101",
+      "createdAt": "2026-12-30T17:37:26.120Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1797005683101",
+        "requestNumber": "DLE261274",
+        "stage": "MD/CEO",
+        "recipientCode": "P0413",
+        "recipientName": "Mr. CHRIS IJELI"
+      }
+    },
+    {
+      "id": "ntf-1798652245796-vw4kng",
+      "recipientUserId": "P0442",
+      "recipientUsername": "P0442",
+      "recipientEmployeeCode": "P0442",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "JACOB AKPO submitted Cash Advance Payment DLPC261215 (NGN 180,000) for GM approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1796998783885",
+      "createdAt": "2026-12-30T17:37:25.796Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1796998783885",
+        "requestNumber": "DLPC261215",
+        "stage": "GM",
+        "recipientCode": "P0442",
+        "recipientName": "Mrs. TEMITOPE ABIODUN ODULATE"
+      }
+    },
+    {
+      "id": "ntf-1798652245469-oac2km",
+      "recipientUserId": "P0455",
+      "recipientUsername": "P0455",
+      "recipientEmployeeCode": "P0455",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Mr. FAWAZ ADESEGUN ADESHINA submitted Cash Advance Payment DLE261278 (NGN 966,432) for Project Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1797261464379",
+      "createdAt": "2026-12-30T17:37:25.469Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1797261464379",
+        "requestNumber": "DLE261278",
+        "stage": "Project Manager",
+        "recipientCode": "P0455",
+        "recipientName": "IDRIS ASIPITA ABUBAKAR"
+      }
+    },
+    {
+      "id": "ntf-1798652245130-9ozn64",
+      "recipientUserId": "P0442",
+      "recipientUsername": "P0442",
+      "recipientEmployeeCode": "P0442",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Mr. ABUBAKRI Babatunde ADEGBOYEGA submitted Expense Payment DLPC261216 (NGN 253,203.46) for GM approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1797258595161",
+      "createdAt": "2026-12-30T17:37:25.130Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1797258595161",
+        "requestNumber": "DLPC261216",
+        "stage": "GM",
+        "recipientCode": "P0442",
+        "recipientName": "Mrs. TEMITOPE ABIODUN ODULATE"
+      }
+    },
+    {
+      "id": "ntf-1798652244809-1dthl0",
+      "recipientUserId": "P0442",
+      "recipientUsername": "P0442",
+      "recipientEmployeeCode": "P0442",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Ms. KEHINDE ADENUBI submitted Supplier Invoice Payment DLE261264 (NGN 11,756,313.41) for GM approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1796910295878",
+      "createdAt": "2026-12-30T17:37:24.809Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1796910295878",
+        "requestNumber": "DLE261264",
+        "stage": "GM",
+        "recipientCode": "P0442",
+        "recipientName": "Mrs. TEMITOPE ABIODUN ODULATE"
+      }
+    },
+    {
+      "id": "ntf-1798652244480-brtw22",
+      "recipientUserId": "P0467",
+      "recipientUsername": "P0467",
+      "recipientEmployeeCode": "P0467",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "EDET OKPOK submitted Expense Payment DLE261249 (NGN 332,250) for Cost Centre Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1796801416876",
+      "createdAt": "2026-12-30T17:37:24.480Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1796801416876",
+        "requestNumber": "DLE261249",
+        "stage": "Cost Centre Manager",
+        "recipientCode": "P0467",
+        "recipientName": "Mr. FAWAZ ADESEGUN ADESHINA"
+      }
+    },
+    {
+      "id": "ntf-1798652244083-u392ly",
+      "recipientUserId": "P0392",
+      "recipientUsername": "P0392",
+      "recipientEmployeeCode": "P0392",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Mrs. OLAJUMOKE AJOKE AINA submitted Supplier Invoice Payment DLE261252 (NGN 640,000) for Reporting Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1796813465413",
+      "createdAt": "2026-12-30T17:37:24.083Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1796813465413",
+        "requestNumber": "DLE261252",
+        "stage": "Reporting Manager",
+        "recipientCode": "P0392",
+        "recipientName": "Mr. JUDE UMUKORO"
+      }
+    },
+    {
+      "id": "ntf-1798652243730-5lwthi",
+      "recipientUserId": "P0467",
+      "recipientUsername": "P0467",
+      "recipientEmployeeCode": "P0467",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "EDET OKPOK submitted Expense Payment DLE261248 (NGN 676,250) for Cost Centre Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1796801019123",
+      "createdAt": "2026-12-30T17:37:23.730Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1796801019123",
+        "requestNumber": "DLE261248",
+        "stage": "Cost Centre Manager",
+        "recipientCode": "P0467",
+        "recipientName": "Mr. FAWAZ ADESEGUN ADESHINA"
+      }
+    },
+    {
+      "id": "ntf-1798652243399-678ght",
+      "recipientUserId": "P0392",
+      "recipientUsername": "P0392",
+      "recipientEmployeeCode": "P0392",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Mr. ADEKUNLE ADESINA submitted Supplier Invoice Payment DLPC261142 (NGN 318,630) for Reporting Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1795780875587",
+      "createdAt": "2026-12-30T17:37:23.399Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1795780875587",
+        "requestNumber": "DLPC261142",
+        "stage": "Reporting Manager",
+        "recipientCode": "P0392",
+        "recipientName": "Mr. JUDE UMUKORO"
+      }
+    },
+    {
+      "id": "ntf-1798652243057-n1wtll",
+      "recipientUserId": "P0442",
+      "recipientUsername": "P0442",
+      "recipientEmployeeCode": "P0442",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Ms. KEHINDE ADENUBI submitted Supplier Invoice Payment DLE261236 (NGN 10,105,000) for GM approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1796378353994",
+      "createdAt": "2026-12-30T17:37:23.057Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1796378353994",
+        "requestNumber": "DLE261236",
+        "stage": "GM",
+        "recipientCode": "P0442",
+        "recipientName": "Mrs. TEMITOPE ABIODUN ODULATE"
+      }
+    },
+    {
+      "id": "ntf-1798652242717-apamvm",
+      "recipientUserId": "P0442",
+      "recipientUsername": "P0442",
+      "recipientEmployeeCode": "P0442",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Miss VICTORIA ILESANMI submitted Expense Payment DLE261222 (NGN 50,000) for GM approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1796223080998",
+      "createdAt": "2026-12-30T17:37:22.717Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1796223080998",
+        "requestNumber": "DLE261222",
+        "stage": "GM",
+        "recipientCode": "P0442",
+        "recipientName": "Mrs. TEMITOPE ABIODUN ODULATE"
+      }
+    },
+    {
+      "id": "ntf-1798652242356-dlzz51",
+      "recipientUserId": "P0442",
+      "recipientUsername": "P0442",
+      "recipientEmployeeCode": "P0442",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Mr. IHUARULAM OSI CHARLES submitted Supplier Invoice Payment DLPC260941 (NGN 180,000) for Cost Centre Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1790255492681",
+      "createdAt": "2026-12-30T17:37:22.356Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1790255492681",
+        "requestNumber": "DLPC260941",
+        "stage": "Cost Centre Manager",
+        "recipientCode": "P0442",
+        "recipientName": "Mrs. TEMITOPE ABIODUN ODULATE"
+      }
+    },
+    {
+      "id": "ntf-1798652242035-wsvbtx",
+      "recipientUserId": "P0442",
+      "recipientUsername": "P0442",
+      "recipientEmployeeCode": "P0442",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Mr. IHUARULAM OSI CHARLES submitted Supplier Invoice Payment DLPC260942 (NGN 252,000) for Cost Centre Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1790256184457",
+      "createdAt": "2026-12-30T17:37:22.035Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1790256184457",
+        "requestNumber": "DLPC260942",
+        "stage": "Cost Centre Manager",
+        "recipientCode": "P0442",
+        "recipientName": "Mrs. TEMITOPE ABIODUN ODULATE"
+      }
+    },
+    {
+      "id": "ntf-1798652241721-n2l9xz",
+      "recipientUserId": "P0442",
+      "recipientUsername": "P0442",
+      "recipientEmployeeCode": "P0442",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Miss OLUFUNKE COMFORT ABE submitted Supplier Invoice Payment DLE2611139 (NGN 282,375) for Project Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1795705108315",
+      "createdAt": "2026-12-30T17:37:21.721Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1795705108315",
+        "requestNumber": "DLE2611139",
+        "stage": "Project Manager",
+        "recipientCode": "P0442",
+        "recipientName": "Mrs. TEMITOPE ABIODUN ODULATE"
+      }
+    },
+    {
+      "id": "ntf-1798652241373-jbgv8o",
+      "recipientUserId": "P0467",
+      "recipientUsername": "P0467",
+      "recipientEmployeeCode": "P0467",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "EDET OKPOK submitted Expense Payment DLE2611156 (NGN 1,506,200) for Cost Centre Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1796031248058",
+      "createdAt": "2026-12-30T17:37:21.373Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1796031248058",
+        "requestNumber": "DLE2611156",
+        "stage": "Cost Centre Manager",
+        "recipientCode": "P0467",
+        "recipientName": "Mr. FAWAZ ADESEGUN ADESHINA"
+      }
+    },
+    {
+      "id": "ntf-1798652241052-0doras",
+      "recipientUserId": "P0442",
+      "recipientUsername": "P0442",
+      "recipientEmployeeCode": "P0442",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Ms. KEHINDE ADENUBI submitted Supplier Invoice Payment DLPC261114 (NGN 817,537.5) for GM approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1794497410892",
+      "createdAt": "2026-12-30T17:37:21.052Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1794497410892",
+        "requestNumber": "DLPC261114",
+        "stage": "GM",
+        "recipientCode": "P0442",
+        "recipientName": "Mrs. TEMITOPE ABIODUN ODULATE"
+      }
+    },
+    {
+      "id": "ntf-1798652240715-fbod48",
+      "recipientUserId": "P0442",
+      "recipientUsername": "P0442",
+      "recipientEmployeeCode": "P0442",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Miss OLUFUNKE COMFORT ABE submitted Supplier Invoice Payment DLE2610161 (NGN 4,257,000) for GM approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1793277041621",
+      "createdAt": "2026-12-30T17:37:20.715Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1793277041621",
+        "requestNumber": "DLE2610161",
+        "stage": "GM",
+        "recipientCode": "P0442",
+        "recipientName": "Mrs. TEMITOPE ABIODUN ODULATE"
+      }
+    },
+    {
+      "id": "ntf-1798652240367-1x4oac",
+      "recipientUserId": "P0467",
+      "recipientUsername": "P0467",
+      "recipientEmployeeCode": "P0467",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Mr. SUNDAY OKEWU submitted Expense Payment DLE261172 (NGN 124,362.51) for Cost Centre Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1794391515765",
+      "createdAt": "2026-12-30T17:37:20.367Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1794391515765",
+        "requestNumber": "DLE261172",
+        "stage": "Cost Centre Manager",
+        "recipientCode": "P0467",
+        "recipientName": "Mr. FAWAZ ADESEGUN ADESHINA"
+      }
+    },
+    {
+      "id": "ntf-1798652240019-d4e9bg",
+      "recipientUserId": "P0468",
+      "recipientUsername": "P0468",
+      "recipientEmployeeCode": "P0468",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Mr. EMESIANA IFEANYICHUKWU submitted Expense Payment DLE2610117 (NGN 779,500) for Cost Centre Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1792575683606",
+      "createdAt": "2026-12-30T17:37:20.019Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1792575683606",
+        "requestNumber": "DLE2610117",
+        "stage": "Cost Centre Manager",
+        "recipientCode": "P0468",
+        "recipientName": "Mr. BANKOLE OMOLOLU P0468"
+      }
+    },
+    {
+      "id": "ntf-1798652239705-v9dzvq",
+      "recipientUserId": "P0467",
+      "recipientUsername": "P0467",
+      "recipientEmployeeCode": "P0467",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Mr. OKEWU SUNDAY submitted Expense Payment DLPC261011 (NGN 830,805.9) for Cost Centre Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1791818369684",
+      "createdAt": "2026-12-30T17:37:19.705Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1791818369684",
+        "requestNumber": "DLPC261011",
+        "stage": "Cost Centre Manager",
+        "recipientCode": "P0467",
+        "recipientName": "Mr. ADESHINA ADESEGUN FAWAZ"
+      }
+    },
+    {
+      "id": "ntf-1798652239135-6neoyz",
+      "recipientUserId": "P0072",
+      "recipientUsername": "P0072",
+      "recipientEmployeeCode": "P0072",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Ms. KEHINDE ADENUBI submitted Supplier Invoice Payment DLPC26108 (NGN 38,406,400.03) for Cost Centre Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1791556637674",
+      "createdAt": "2026-12-30T17:37:19.135Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1791556637674",
+        "requestNumber": "DLPC26108",
+        "stage": "Cost Centre Manager",
+        "recipientCode": "P0072",
+        "recipientName": "Mr. AKANDE OWOLOJA"
+      }
+    },
+    {
+      "id": "ntf-1798652238815-r6ql2v",
+      "recipientUserId": "P0467",
+      "recipientUsername": "P0467",
+      "recipientEmployeeCode": "P0467",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "OKPOK EDET submitted Expense Payment DLE2609160 (NGN 595,125) for Cost Centre Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1790321997903",
+      "createdAt": "2026-12-30T17:37:18.815Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1790321997903",
+        "requestNumber": "DLE2609160",
+        "stage": "Cost Centre Manager",
+        "recipientCode": "P0467",
+        "recipientName": "Mr. ADESHINA ADESEGUN FAWAZ"
+      }
+    },
+    {
+      "id": "ntf-1798652238478-9gotof",
+      "recipientUserId": "P0467",
+      "recipientUsername": "P0467",
+      "recipientEmployeeCode": "P0467",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "OKPOK EDET submitted Expense Payment DLE2609164 (NGN 1,482,750) for Cost Centre Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1790328064735",
+      "createdAt": "2026-12-30T17:37:18.478Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1790328064735",
+        "requestNumber": "DLE2609164",
+        "stage": "Cost Centre Manager",
+        "recipientCode": "P0467",
+        "recipientName": "Mr. ADESHINA ADESEGUN FAWAZ"
+      }
+    },
+    {
+      "id": "ntf-1798652238146-vfg80l",
+      "recipientUserId": "P0467",
+      "recipientUsername": "P0467",
+      "recipientEmployeeCode": "P0467",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "OKPOK EDET submitted Expense Payment DLE2609166 (NGN 332,250) for Cost Centre Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1790328973727",
+      "createdAt": "2026-12-30T17:37:18.146Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1790328973727",
+        "requestNumber": "DLE2609166",
+        "stage": "Cost Centre Manager",
+        "recipientCode": "P0467",
+        "recipientName": "Mr. ADESHINA ADESEGUN FAWAZ"
+      }
+    },
+    {
+      "id": "ntf-1798652237791-93975x",
+      "recipientUserId": "P0467",
+      "recipientUsername": "P0467",
+      "recipientEmployeeCode": "P0467",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "OKPOK EDET submitted Expense Payment DLE2609162 (NGN 676,250) for Cost Centre Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1790322739930",
+      "createdAt": "2026-12-30T17:37:17.791Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1790322739930",
+        "requestNumber": "DLE2609162",
+        "stage": "Cost Centre Manager",
+        "recipientCode": "P0467",
+        "recipientName": "Mr. ADESHINA ADESEGUN FAWAZ"
+      }
+    },
+    {
+      "id": "ntf-1798652237454-5ghb81",
+      "recipientUserId": "P0442",
+      "recipientUsername": "P0442",
+      "recipientEmployeeCode": "P0442",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Miss OLUFUNKE COMFORT ABE submitted Supplier Invoice Payment DLE260940 (NGN 618,125) for Project Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1788776598499",
+      "createdAt": "2026-12-30T17:37:17.454Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1788776598499",
+        "requestNumber": "DLE260940",
+        "stage": "Project Manager",
+        "recipientCode": "P0442",
+        "recipientName": "Mrs. ODULATE ABIODUN TEMITOPE"
+      }
+    },
+    {
+      "id": "ntf-1798652236168-ppzz4o",
+      "recipientUserId": "P0442",
+      "recipientUsername": "P0442",
+      "recipientEmployeeCode": "P0442",
+      "recipientRoles": [],
+      "kind": "Approval",
+      "module": "Finance Approvals",
+      "title": "Payment approval required",
+      "body": "Miss OLUFUNKE COMFORT ABE submitted Supplier Invoice Payment DLE260939 (NGN 20,277,720) for Project Manager approval.",
+      "severity": "warning",
+      "status": "Unread",
+      "href": "/finance/approvals/request/PREQ-1788776151332",
+      "createdAt": "2026-12-30T17:37:16.168Z",
+      "actor": "Payment Approval Reminder",
+      "channels": [
+        "In-App",
+        "Email"
+      ],
+      "metadata": {
+        "requestId": "PREQ-1788776151332",
+        "requestNumber": "DLE260939",
+        "stage": "Project Manager",
+        "recipientCode": "P0442",
+        "recipientName": "Mrs TEMITOPE ABIODUN ODULATE"
+      }
+    },
+    {
       "id": "ntf-1798641427709-8wjfpn",
       "recipientUserId": "P0429",
       "recipientUsername": "P0429",
@@ -27910,7 +28825,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-25T08:38:43.459Z",
       "actor": "Mrs. NWANKWO ONYINYE CLAUDIA",
@@ -27920,7 +28835,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:07.033Z",
+      "readAt": "2026-12-30T17:11:07.033Z"
     },
     {
       "id": "ntf-1790325518095-lvjfwr",
@@ -28071,7 +28988,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-25T08:38:11.106Z",
       "actor": "Mr. OKEREKE OTUSI MICHAEL",
@@ -28081,7 +28998,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:09.884Z",
+      "readAt": "2026-12-30T17:11:09.884Z"
     },
     {
       "id": "ntf-1790325489839-frjzez",
@@ -28232,7 +29151,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-25T08:37:25.113Z",
       "actor": "Mr. OKEREKE OTUSI MICHAEL",
@@ -28242,7 +29161,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:10.609Z",
+      "readAt": "2026-12-30T17:11:10.609Z"
     },
     {
       "id": "ntf-1790325442612-aggw69",
@@ -28439,7 +29360,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-25T08:35:30.583Z",
       "actor": "ABAH CLETUS",
@@ -28449,7 +29370,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:15.144Z",
+      "readAt": "2026-12-30T17:11:15.144Z"
     },
     {
       "id": "ntf-1790325327849-ke3y4m",
@@ -28623,7 +29546,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-25T08:32:46.947Z",
       "actor": "ABAH CLETUS",
@@ -28633,7 +29556,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:16.682Z",
+      "readAt": "2026-12-30T17:11:16.682Z"
     },
     {
       "id": "ntf-1790325165461-cjv60e",
@@ -28934,7 +29859,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-25T08:21:13.868Z",
       "actor": "Mr. CHRISTIAN ONUWABHAGBE OGBAISI",
@@ -28944,7 +29869,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:18.619Z",
+      "readAt": "2026-12-30T17:11:18.619Z"
     },
     {
       "id": "ntf-1790324473240-g7fvzi",
@@ -29172,7 +30099,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-25T06:11:57.611Z",
       "actor": "EZENWA CHIBUZOR",
@@ -29182,7 +30109,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:20.687Z",
+      "readAt": "2026-12-30T17:11:20.687Z"
     },
     {
       "id": "ntf-1790316717042-0n2tay",
@@ -29333,7 +30262,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-25T06:09:30.995Z",
       "actor": "EZENWA CHIBUZOR",
@@ -29343,7 +30272,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:21.439Z",
+      "readAt": "2026-12-30T17:11:21.439Z"
     },
     {
       "id": "ntf-1790316570306-wvylbt",
@@ -29545,7 +30476,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-25T04:26:30.067Z",
       "actor": "ABUBAKAR ASIPITA IDRIS",
@@ -29555,7 +30486,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:22.336Z",
+      "readAt": "2026-12-30T17:11:22.336Z"
     },
     {
       "id": "ntf-1790310389511-qqwg85",
@@ -29706,7 +30639,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-25T03:53:37.744Z",
       "actor": "FRED MICAH",
@@ -29716,7 +30649,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:23.182Z",
+      "readAt": "2026-12-30T17:11:23.182Z"
     },
     {
       "id": "ntf-1790308417209-nwtrt3",
@@ -29890,7 +30825,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-24T23:14:48.530Z",
       "actor": "ADEBAYO OLUWATOSIN",
@@ -29900,7 +30835,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:24.977Z",
+      "readAt": "2026-12-30T17:11:24.977Z"
     },
     {
       "id": "ntf-1790291688022-9on706",
@@ -30100,7 +31037,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-24T22:20:31.060Z",
       "actor": "Mr. VICTOR SAMUEL",
@@ -30110,7 +31047,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:25.667Z",
+      "readAt": "2026-12-30T17:11:25.667Z"
     },
     {
       "id": "ntf-1790288430513-v8e16k",
@@ -30261,7 +31200,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Read",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-24T21:59:12.971Z",
       "actor": "Mr. VICTOR SAMUEL",
@@ -30271,7 +31210,8 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "readAt": "2026-12-30T17:11:26.233Z"
     },
     {
       "id": "ntf-1790287152378-p93190",
@@ -30422,7 +31362,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-24T20:07:05.192Z",
       "actor": "Mr. VICTOR SAMUEL",
@@ -30432,7 +31372,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:32.443Z",
+      "readAt": "2026-12-30T17:11:32.443Z"
     },
     {
       "id": "ntf-1790280424629-5z2one",
@@ -30583,7 +31525,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-24T19:59:09.725Z",
       "actor": "Mr. VICTOR SAMUEL",
@@ -30593,7 +31535,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:33.607Z",
+      "readAt": "2026-12-30T17:11:33.607Z"
     },
     {
       "id": "ntf-1790279949105-cc8gxz",
@@ -30790,7 +31734,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-24T19:54:38.923Z",
       "actor": "RABIU GBOLAGADE",
@@ -30800,7 +31744,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:34.835Z",
+      "readAt": "2026-12-30T17:11:34.835Z"
     },
     {
       "id": "ntf-1790279678364-72nvy7",
@@ -30974,7 +31920,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-24T19:53:07.723Z",
       "actor": "RABIU GBOLAGADE",
@@ -30984,7 +31930,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:35.565Z",
+      "readAt": "2026-12-30T17:11:35.565Z"
     },
     {
       "id": "ntf-1790279586951-1cnzpy",
@@ -31181,7 +32129,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-24T19:50:42.613Z",
       "actor": "RABIU GBOLAGADE",
@@ -31191,7 +32139,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:36.573Z",
+      "readAt": "2026-12-30T17:11:36.573Z"
     },
     {
       "id": "ntf-1790279442119-m6ckf1",
@@ -31342,7 +32292,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-24T19:46:56.905Z",
       "actor": "RABIU GBOLAGADE",
@@ -31352,7 +32302,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:37.215Z",
+      "readAt": "2026-12-30T17:11:37.215Z"
     },
     {
       "id": "ntf-1790279216354-qfdp3a",
@@ -31503,7 +32455,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-24T19:42:36.918Z",
       "actor": "RABIU GBOLAGADE",
@@ -31513,7 +32465,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:37.778Z",
+      "readAt": "2026-12-30T17:11:37.778Z"
     },
     {
       "id": "ntf-1790278956385-l2yutp",
@@ -31715,7 +32669,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-24T18:47:54.444Z",
       "actor": "Mr. CHRISTIAN ONUWABHAGBE OGBAISI",
@@ -31725,7 +32679,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:39.913Z",
+      "readAt": "2026-12-30T17:11:39.913Z"
     },
     {
       "id": "ntf-1790275673977-pq6uqg",
@@ -31876,7 +32832,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-24T18:15:23.207Z",
       "actor": "ADEBAYO OLUWATOSIN",
@@ -31886,7 +32842,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:42.373Z",
+      "readAt": "2026-12-30T17:11:42.373Z"
     },
     {
       "id": "ntf-1790273722603-bkwip3",
@@ -32234,7 +33192,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-24T17:35:00.944Z",
       "actor": "Mr. VICTOR SAMUEL",
@@ -32244,7 +33202,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:43.007Z",
+      "readAt": "2026-12-30T17:11:43.007Z"
     },
     {
       "id": "ntf-1790271299872-gz0q54",
@@ -32537,7 +33497,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-24T17:29:07.209Z",
       "actor": "Mr. VICTOR SAMUEL",
@@ -32547,7 +33507,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:43.838Z",
+      "readAt": "2026-12-30T17:11:43.838Z"
     },
     {
       "id": "ntf-1790270947015-iiw1lk",
@@ -32560,7 +33522,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-24T17:29:07.015Z",
       "actor": "Mr. VICTOR SAMUEL",
@@ -32570,7 +33532,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:44.391Z",
+      "readAt": "2026-12-30T17:11:44.391Z"
     },
     {
       "id": "ntf-1790270941651-84mjxu",
@@ -32744,7 +33708,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-24T16:50:48.383Z",
       "actor": "Mr. ADETUNJI ADEYEMI",
@@ -32754,7 +33718,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:44.986Z",
+      "readAt": "2026-12-30T17:11:44.986Z"
     },
     {
       "id": "ntf-1790268647379-hb71ye",
@@ -32905,7 +33871,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-24T16:39:21.213Z",
       "actor": "Mr. ADETUNJI ADEYEMI",
@@ -32915,7 +33881,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:45.406Z",
+      "readAt": "2026-12-30T17:11:45.406Z"
     },
     {
       "id": "ntf-1790267960292-tteeun",
@@ -33066,7 +34034,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-24T16:25:44.363Z",
       "actor": "Mr. ADETUNJI ADEYEMI",
@@ -33076,7 +34044,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:45.900Z",
+      "readAt": "2026-12-30T17:11:45.900Z"
     },
     {
       "id": "ntf-1790267142704-6dhxzj",
@@ -33390,7 +34360,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-24T16:03:32.850Z",
       "actor": "EZENWA CHIBUZOR",
@@ -33400,7 +34370,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:46.150Z",
+      "readAt": "2026-12-30T17:11:46.150Z"
     },
     {
       "id": "ntf-1790265812248-fn8yk7",
@@ -33555,7 +34527,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-24T15:52:20.257Z",
       "actor": "JACOB AKPO",
@@ -33565,7 +34537,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:47.288Z",
+      "readAt": "2026-12-30T17:11:47.288Z"
     },
     {
       "id": "ntf-1790265139719-j1ywmk",
@@ -33770,7 +34744,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-24T15:44:55.798Z",
       "actor": "EKEH GRACE IJEOMA",
@@ -33780,7 +34754,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:48.631Z",
+      "readAt": "2026-12-30T17:11:48.631Z"
     },
     {
       "id": "ntf-1790264694736-2biam2",
@@ -33931,7 +34907,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-24T15:38:51.995Z",
       "actor": "DAVID ANTHONY UDEH",
@@ -33941,7 +34917,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:49.149Z",
+      "readAt": "2026-12-30T17:11:49.149Z"
     },
     {
       "id": "ntf-1790264331454-ywz4lv",
@@ -34409,7 +35387,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-24T15:21:33.107Z",
       "actor": "Mr. ALABI TIMOTHY OLAMILEKAN",
@@ -34419,7 +35397,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:50.790Z",
+      "readAt": "2026-12-30T17:11:50.790Z"
     },
     {
       "id": "ntf-1790263292562-cmuqp4",
@@ -34570,7 +35550,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-24T15:20:30.481Z",
       "actor": "Mr. OKEREKE OTUSI MICHAEL",
@@ -34580,7 +35560,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:51.880Z",
+      "readAt": "2026-12-30T17:11:51.880Z"
     },
     {
       "id": "ntf-1790263229368-ue7k76",
@@ -35019,7 +36001,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-24T14:50:12.835Z",
       "actor": "Mr. ALEX SOLOMON OSIREGBEMHE",
@@ -35029,7 +36011,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:52.576Z",
+      "readAt": "2026-12-30T17:11:52.576Z"
     },
     {
       "id": "ntf-1790261411981-mhh9ho",
@@ -35184,7 +36168,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-24T14:50:02.365Z",
       "actor": "ADENIJI SOLOMON SUNDAY",
@@ -35194,7 +36178,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:53.129Z",
+      "readAt": "2026-12-30T17:11:53.129Z"
     },
     {
       "id": "ntf-1790261401538-kqaoqp",
@@ -35604,7 +36590,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-24T14:31:12.682Z",
       "actor": "Mr. AKANDE OWOLOJA",
@@ -35614,7 +36600,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:54.283Z",
+      "readAt": "2026-12-30T17:11:54.283Z"
     },
     {
       "id": "ntf-1790260272202-5w7waa",
@@ -35765,7 +36753,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Archived",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-24T14:30:31.598Z",
       "actor": "Mr. OKEWU SUNDAY",
@@ -35775,7 +36763,9 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "archivedAt": "2026-12-30T17:11:55.344Z",
+      "readAt": "2026-12-30T17:11:55.344Z"
     },
     {
       "id": "ntf-1790260231060-jefpnc",
@@ -35951,7 +36941,7 @@
       "title": "Leave request awaiting your approval",
       "body": "RABIU GBOLAGADE submitted Sick Leave — RABIU GBOLAGADE (2026-09-23 to 2026-09-23). Review in ESS Approvals within 5 working days.",
       "severity": "warning",
-      "status": "Unread",
+      "status": "Read",
       "href": "/workforce-portal?tab=leave&leaveSection=Approvals",
       "createdAt": "2026-09-24T14:26:41.897Z",
       "actor": "Ms. ETOKAKPAN MONDAY MFONOBONG",
@@ -35961,7 +36951,8 @@
       ],
       "metadata": {
         "requestId": "ess-1790157794494-y7m4ex"
-      }
+      },
+      "readAt": "2026-12-30T17:11:55.655Z"
     },
     {
       "id": "ntf-1790260001398-y1vgnd",
